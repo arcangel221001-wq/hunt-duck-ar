@@ -3,387 +3,456 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hunt Duck</title>
-<meta name="description" content="Hunt Duck: un roguelike de acción donde un pato con revólver atraviesa el bosque en busca del cazador que se llevó a su pareja. Conoce la historia, los personajes y mira al Pato Rodríguez en realidad aumentada.">
+<title>Hunt Duck · Un pato, un revólver y la dulce venganza</title>
+<meta name="description" content="Hunt Duck: roguelike de acción para PC. Un pato con revólver atraviesa el bosque en busca del cazador que se llevó a su pareja. Conoce la historia, los personajes y mira al Pato Rodríguez en realidad aumentada.">
 <meta name="theme-color" content="#231f20">
+<link rel="canonical" href="https://arcangel221001-wq.github.io/hunt-duck-ar/">
+<meta property="og:type" content="website">
 <meta property="og:title" content="Hunt Duck">
-<meta property="og:description" content="Un pato, un revólver y una dulce venganza. Roguelike de acción para PC.">
-<meta property="og:image" content="assets/logo.png">
+<meta property="og:description" content="Un pato, un revólver y la dulce venganza. Míralo en realidad aumentada desde tu celular.">
+<meta property="og:url" content="https://arcangel221001-wq.github.io/hunt-duck-ar/">
+<meta property="og:image" content="https://arcangel221001-wq.github.io/hunt-duck-ar/assets/og-hunt-duck.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preload" as="image" href="assets/logo.png" fetchpriority="high">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Hermeneus+One&display=swap" rel="stylesheet">
-<script type="module" src="https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 <style>
-/* Hunt Duck — sitio del juego. Sigue la presentación: franjas de atardecer, troncos oscuros,
-   pasto en las esquinas, Alfa Slab One para títulos y Hermeneus One para el texto. */
+/* Hunt Duck — sitio del juego, en el estilo de la presentación: franjas de atardecer, troncos
+   oscuros, pasto en las esquinas; Alfa Slab One para títulos y Hermeneus One para el texto. */
 :root{
   --noche:#231f20;--tierra:#f3e3c2;--medio:#efaa3a;--ocaso:#ef7443;--atar:#ce4328;--tronco:#7c3a25;--anoch:#284b7f;
-  --teal:#2b5f75;--morado:#5a2b7e;--musgo:#6f7d52;
-  --wrap:min(1180px,100% - 40px);
+  --teal:#2b5f75;--indigo:#2d3181;--morado:#5a2b7e;--papel:#f7f1e3;--suave:#cdbb98;
+  --wrap:min(1180px,100% - 40px);--navh:64px;
   color-scheme:dark
 }
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;scroll-padding-top:72px}
-body{margin:0;background:var(--noche);color:var(--tierra);font:19px/1.5 "Hermeneus One",Georgia,serif;-webkit-text-size-adjust:100%}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + 12px)}
+body{margin:0;background:var(--noche);color:var(--tierra);font:19px/1.55 "Hermeneus One",Georgia,serif;-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility}
 img{max-width:100%;height:auto;display:block}
 a{color:inherit}
 h1,h2,h3{font-family:"Alfa Slab One",Georgia,serif;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
 h2{font-size:clamp(30px,4.6vw,52px)}
-h3{font-size:clamp(22px,2.4vw,28px)}
+h3{font-size:clamp(21px,2.3vw,27px)}
 p{margin:0 0 .8em;text-wrap:pretty}
 .wrap{width:var(--wrap);margin-inline:auto}
-.btn{font:16px/1 "Alfa Slab One",Georgia,serif;display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border:3px solid var(--noche);border-radius:6px;background:var(--tierra);color:var(--noche);text-decoration:none;box-shadow:4px 4px 0 var(--noche);cursor:pointer;transition:transform .12s,box-shadow .12s}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:3px solid var(--medio);outline-offset:3px}
+.skip{position:fixed;left:12px;top:-60px;z-index:50;background:var(--medio);color:var(--noche);padding:10px 14px;font:16px "Alfa Slab One",serif;border:3px solid var(--noche)}
+.skip:focus{top:12px}
+
+/* botones */
+.btn{font:16px/1 "Alfa Slab One",Georgia,serif;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 20px;border:3px solid var(--noche);border-radius:6px;background:var(--tierra);color:var(--noche);text-decoration:none;box-shadow:4px 4px 0 var(--noche);cursor:pointer;transition:transform .12s,box-shadow .12s;white-space:nowrap}
 .btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--noche)}
 .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--noche)}
 .btn.hot{background:var(--atar);color:var(--tierra)}
-.btn svg{width:22px;height:22px}
-:focus-visible{outline:3px solid var(--medio);outline-offset:3px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.btn.gold{background:var(--medio);color:var(--noche)}
+.btn svg{width:22px;height:22px;flex:none}
+.icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;flex:none;padding:0;border:3px solid var(--noche);border-radius:6px;background:var(--tierra);color:var(--noche);box-shadow:3px 3px 0 #000;cursor:pointer}
+.icon-btn svg{width:22px;height:22px}
 
 /* ---------- barra de navegación ---------- */
-.nav{position:sticky;top:0;z-index:20;background:rgba(35,31,32,.94);backdrop-filter:blur(6px);border-bottom:3px solid var(--tronco)}
-.nav .wrap{display:flex;align-items:center;gap:16px;min-height:62px}
-.nav .home img{height:34px;width:auto}
-.nav ul{display:flex;gap:4px;list-style:none;margin:0 auto 0 0;padding:0;overflow-x:auto;scrollbar-width:none}
-.nav ul::-webkit-scrollbar{display:none}
-.nav ul li{flex:none}
-.nav ul a{display:block;padding:10px 10px;font:15px/1 "Alfa Slab One",serif;text-decoration:none;white-space:nowrap;color:#e7d6b4;border-radius:4px}
-.nav ul a:hover{background:#3a3334;color:var(--tierra)}
-.nav .btn{min-height:42px;padding:0 14px;font-size:14px;box-shadow:3px 3px 0 #000}
-.ig{display:inline-grid;place-items:center;width:42px;height:42px;flex:none;border:3px solid var(--noche);border-radius:6px;background:var(--tierra);color:var(--noche);box-shadow:3px 3px 0 #000}
-.ig svg{width:22px;height:22px}
-@media (max-width:860px){
-  .nav .wrap{flex-wrap:wrap;gap:8px 12px;padding:8px 0}
-  .nav ul{order:3;width:100%;margin:0}
-  .nav .home{margin-right:auto}
+.nav{position:sticky;top:0;z-index:30;background:rgba(35,31,32,.95);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:3px solid var(--tronco)}
+.nav .wrap{display:flex;align-items:center;gap:14px;min-height:var(--navh)}
+.nav .home{margin-right:auto;flex:none}
+.nav .home img{height:36px;width:auto}
+.nav .links{display:none;gap:2px;list-style:none;margin:0 auto 0 0;padding:0}
+.nav .links a{display:block;padding:10px 11px;font:15px/1 "Alfa Slab One",serif;text-decoration:none;color:#e7d6b4;border-radius:4px;position:relative}
+.nav .links a:hover{background:#3a3334;color:var(--tierra)}
+.nav .links a[aria-current="true"]{color:var(--medio)}
+.nav .links a[aria-current="true"]::after{content:"";position:absolute;left:11px;right:11px;bottom:3px;height:3px;background:var(--medio)}
+.nav .cta{min-height:44px;padding:0 14px;font-size:15px;box-shadow:3px 3px 0 #000}
+.nav .qr-link,.nav .ig{display:none}
+.menu-btn{display:inline-flex;gap:8px;align-items:center;width:auto;padding:0 12px;font:15px/1 "Alfa Slab One",serif}
+@media (min-width:1000px){
+  .nav .home{margin-right:0}
+  .nav .links,.nav .qr-link,.nav .ig{display:flex}
+  .nav .qr-link,.nav .ig{display:inline-grid}
+  .menu-btn{display:none}
 }
+@media (max-width:380px){.nav .cta span{display:none}.nav .cta{padding:0 10px}}
 
-/* ---------- decoración: troncos y pasto (como en las diapositivas) ---------- */
+/* menú del celular */
+.sheet{position:fixed;inset:0;z-index:40;display:none;background:rgba(20,17,18,.6)}
+.sheet.on{display:block}
+.sheet-in{position:absolute;inset:0 0 0 auto;width:min(420px,100%);background:repeating-linear-gradient(90deg,#2a2425 0 22px,#262122 22px 23px,#2a2425 23px 58px,#241f20 58px 60px);border-left:6px solid var(--tronco);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 18px);overflow-y:auto;animation:slide .22s ease-out}
+@keyframes slide{from{transform:translateX(40px);opacity:0}}
+.sheet-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sheet-top img{height:36px;width:auto}
+.sheet ol{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px}
+.sheet ol a{display:flex;align-items:center;gap:14px;padding:12px 14px;text-decoration:none;background:rgba(0,0,0,.25);border-left:5px solid var(--c,var(--medio))}
+.sheet ol a b{display:block;font:400 19px/1.1 "Alfa Slab One",serif}
+.sheet ol a small{display:block;font-size:15px;color:var(--suave);margin-top:3px}
+.sheet ol a[aria-current="true"]{background:rgba(239,170,58,.16)}
+.sheet .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto}
+.sheet .row .btn{flex:1}
+
+/* ---------- decoración: troncos y pasto ---------- */
 .trunks{position:absolute;inset:0;pointer-events:none;z-index:0}
-.trunks svg{position:absolute;top:0;bottom:0;height:100%;width:clamp(40px,8vw,110px)}
+.trunks svg{position:absolute;top:0;bottom:0;height:100%;width:clamp(34px,8vw,110px)}
 .trunks .l{left:0}.trunks .r{right:0}
-.grass{position:absolute;bottom:-2px;width:clamp(90px,14vw,190px);height:auto;pointer-events:none;z-index:1}
+.grass{position:absolute;bottom:-2px;width:clamp(80px,14vw,190px);height:auto;pointer-events:none;z-index:1}
 .grass.l{left:0}.grass.r{right:0;transform:scaleX(-1)}
 
 /* ---------- portada ---------- */
-.hero{position:relative;overflow:hidden;background:linear-gradient(var(--medio) 0 14%,#ec9c3d 14% 28%,var(--ocaso) 28% 42%,#dd5a33 42% 56%,var(--atar) 56% 100%);padding:clamp(56px,10vw,120px) 0 clamp(120px,16vw,190px);text-align:center}
+.hero{position:relative;overflow:hidden;background:linear-gradient(var(--medio) 0 14%,#ec9c3d 14% 28%,var(--ocaso) 28% 42%,#dd5a33 42% 56%,var(--atar) 56% 100%);padding:clamp(48px,9vw,112px) 0 clamp(110px,15vw,180px);text-align:center}
 .hero .wrap{position:relative;z-index:2}
+.hero h1{margin:0 0 20px}
 .hero h1 img{width:min(860px,100%);margin:0 auto;filter:drop-shadow(0 8px 0 rgba(35,31,32,.35))}
-.hero h1{margin:0 0 22px}
-.hero .tag{font-size:clamp(20px,2.6vw,27px);max-width:30ch;margin:0 auto 26px;color:var(--noche);font-weight:400}
+.hero .tag{font-size:clamp(20px,2.6vw,27px);max-width:30ch;margin:0 auto 26px;color:var(--noche)}
 .hero .row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
-.hero .meta{margin-top:30px;font-size:15px;color:var(--noche);opacity:.85}
-.hero .ground{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:clamp(70px,10vw,120px);z-index:1}
+.hero .meta{margin:28px 0 0;font-size:15px;color:var(--noche);opacity:.85}
+.hero .ground{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:clamp(64px,10vw,120px);z-index:1}
 
 /* ---------- diapositiva separadora ---------- */
-.divider{position:relative;overflow:hidden;min-height:clamp(220px,32vw,380px);display:flex;align-items:flex-end;justify-content:flex-end;padding:40px clamp(60px,12vw,170px) clamp(36px,5vw,60px)}
+.divider{position:relative;overflow:hidden;min-height:clamp(170px,28vw,340px);display:flex;align-items:flex-end;justify-content:flex-end;padding:36px clamp(56px,12vw,170px) clamp(30px,5vw,56px)}
 .divider h2{position:relative;z-index:2;color:var(--noche);font-size:clamp(40px,8vw,96px);text-align:right;line-height:.95}
+.divider p{position:absolute;z-index:2;left:clamp(56px,12vw,170px);top:clamp(26px,4vw,44px);margin:0;font:400 15px/1 "Alfa Slab One",serif;color:var(--noche);opacity:.75}
 .d-brand{background:linear-gradient(#f2b443 0 33%,#efaa3a 33% 66%,#eca033 66%)}
 .d-narr{background:linear-gradient(#f0a637 0 33%,#ec9a35 33% 66%,#e88f2f 66%)}
 .d-jueg{background:linear-gradient(#d9431f 0 33%,#cf4e26 33% 66%,#c9532c 66%)}
 .d-arte{background:linear-gradient(#a8401f 0 33%,#9c3d20 33% 66%,#8e3a22 66%)}
-.d-arte h2,.d-jueg h2{color:var(--noche)}
 
-/* ---------- paneles de contenido ---------- */
-.band{position:relative;padding:clamp(48px,7vw,90px) 0}
-.panel{position:relative;background:var(--c,var(--tronco));color:var(--ink,var(--tierra));padding:clamp(26px,4vw,52px);clip-path:polygon(0 0,100% 0,99.2% 100%,1.4% 100%,0 96%);box-shadow:none}
-.panel .kicker{font:400 17px/1 "Hermeneus One",serif;letter-spacing:.02em;margin:0 0 12px;opacity:.9}
+/* ---------- paneles ---------- */
+.band{position:relative;padding:clamp(44px,6vw,84px) 0}
+.panel{position:relative;background:var(--c,var(--tronco));color:var(--ink,var(--tierra));padding:clamp(24px,4vw,50px);clip-path:polygon(0 0,100% 0,99.2% 100%,1.4% 100%,0 96%)}
+.kicker{font:400 16px/1 "Alfa Slab One",serif;letter-spacing:.02em;margin:0 0 12px;opacity:.8}
 .panel h2,.panel h3{margin-bottom:16px}
 .two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,4vw,56px);align-items:center}
 @media (max-width:820px){.two{grid-template-columns:1fr}}
 .lead{font-family:"Alfa Slab One",serif;font-size:clamp(20px,2.4vw,27px);line-height:1.3}
 .chip{display:inline-block;font:15px/1 "Alfa Slab One",serif;background:var(--noche);color:var(--tierra);padding:8px 12px 9px;border-radius:4px;margin:0 0 16px}
 .stack{display:grid;gap:clamp(22px,3vw,34px)}
+.sec-title{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 26px}
+.sec-title p{margin:0;color:var(--suave);font-size:17px}
 
-/* historia */
-.pitch{--c:var(--medio);--ink:var(--noche)}
-.story{--c:var(--tronco)}
-.similar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:6px}
-.similar div{background:var(--noche);padding:18px 20px;border-left:6px solid var(--medio)}
-.similar b{display:block;font:400 19px/1.1 "Alfa Slab One",serif;margin-bottom:6px;color:var(--medio)}
-.similar p{font-size:16.5px;margin:0}
-@media (max-width:640px){.similar{grid-template-columns:1fr}}
-
-/* mundo */
-.world{--c:var(--tierra);--ink:var(--noche)}
-.world figure{margin:0;border:4px solid var(--noche);box-shadow:8px 8px 0 var(--noche);transform:rotate(1deg);background:#d8d2c6}
-.world figcaption{font-size:14px;padding:6px 10px;background:var(--noche);color:var(--tierra)}
-
-/* narrativa integrada */
-.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;counter-reset:act}
-.act{background:var(--noche);color:var(--tierra);padding:22px 22px 18px;position:relative}
-.act::before{counter-increment:act;content:counter(act);position:absolute;top:-16px;left:18px;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--atar);border:3px solid var(--noche);font:16px/1 "Alfa Slab One",serif}
-.act h3{font-size:22px;margin:10px 0 10px;color:var(--medio)}
-.act p{font-size:17px;margin:0}
-@media (max-width:820px){.acts{grid-template-columns:1fr;gap:28px}}
-
-/* personajes */
-.cast{display:grid;gap:clamp(26px,4vw,40px)}
-.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--c);color:var(--ink,var(--tierra));clip-path:polygon(0 0,100% 0,100% 100%,2% 100%,0 95%)}
-.card:nth-child(even){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.card:nth-child(even) .pic{order:-1}
-.card .txt{padding:clamp(24px,4vw,48px);align-self:center}
-.card .pic{position:relative;aspect-ratio:1/1;background:#2c3134}
-.card .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.card dl{margin:18px 0 0;display:grid;gap:14px}
-.card dt{font:400 15px/1 "Alfa Slab One",serif;opacity:.85}
-.card dd{margin:4px 0 0;font-size:18.5px}
-.card .role{font:400 15px/1 "Hermeneus One",serif;display:inline-block;padding:6px 10px;margin-bottom:12px;background:var(--noche);color:var(--tierra)}
-.c-pato{--c:var(--tronco)}
-.c-caza{--c:#3b2f33}
-.c-fox{--c:var(--atar)}
-@media (max-width:760px){.card,.card:nth-child(even){grid-template-columns:1fr}.card .pic{order:-1}}
-
-/* jugabilidad */
-.g-teal{--c:var(--teal)}
-.g-blue{--c:var(--anoch)}
-.g-indigo{--c:#2d3181}
-.g-purple{--c:var(--morado)}
-.art{display:grid;place-items:center}
-.art svg,.art img{width:min(100%,380px);height:auto}
-.topdown{border:4px solid var(--noche);box-shadow:8px 8px 0 rgba(0,0,0,.45)}
-.topdown figcaption{font-size:14px;padding:6px 10px;background:var(--noche)}
-.topdown{margin:0}
-.keys{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-.keys span{font:14px/1 "Alfa Slab One",serif;background:rgba(0,0,0,.35);padding:8px 10px;border-radius:4px}
-
-/* AR: sección destacada */
-.arx{position:relative;overflow:hidden;padding:clamp(70px,9vw,120px) 0 clamp(110px,13vw,170px);
+/* ---------- AR ---------- */
+.arx{position:relative;overflow:hidden;padding:clamp(64px,8vw,112px) 0 clamp(104px,12vw,160px);
   background:radial-gradient(120% 80% at 70% 40%,rgba(239,170,58,.35),transparent 60%),linear-gradient(#1b2b48 0 22%,#223f6d 22% 40%,#284b7f 40% 56%,#7c3a25 56% 70%,#ce4328 70% 84%,#ef7443 84%)}
 .arx-grid{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(30px,5vw,70px);align-items:center}
-@media (max-width:860px){.arx-grid{grid-template-columns:1fr}}
-.arx-badge{display:inline-block;font:15px/1 "Alfa Slab One",serif;background:var(--medio);color:var(--noche);padding:9px 14px 10px;border:3px solid var(--noche);box-shadow:3px 3px 0 var(--noche);transform:rotate(-2deg);margin-bottom:18px}
-.arx h2{font-size:clamp(40px,6.4vw,78px);line-height:.98;color:var(--tierra);text-shadow:5px 5px 0 var(--noche)}
+.arx-grid{grid-template-areas:"head stage" "rest stage";grid-template-rows:auto 1fr;row-gap:0}
+.arx-head{grid-area:head;align-self:end}.arx-rest{grid-area:rest;align-self:start}.arx-stage{grid-area:stage}
+@media (max-width:860px){.arx-grid{grid-template-columns:1fr;grid-template-areas:"head" "stage" "rest";row-gap:26px}}
+.badge{display:inline-block;font:15px/1 "Alfa Slab One",serif;background:var(--medio);color:var(--noche);padding:9px 14px 10px;border:3px solid var(--noche);box-shadow:3px 3px 0 var(--noche);transform:rotate(-2deg);margin-bottom:18px}
+.arx h2{font-size:clamp(38px,6.2vw,76px);line-height:.98;text-shadow:5px 5px 0 var(--noche)}
 .arx h2 em{font-style:normal;color:var(--medio)}
-.arx-lead{font-size:clamp(19px,2vw,23px);margin:20px 0 26px;max-width:34ch}
-.arx-cta{position:relative;display:inline-flex;align-items:center;gap:16px;padding:16px 28px 16px 20px;background:var(--atar);color:var(--tierra);text-decoration:none;border:4px solid var(--noche);border-radius:10px;box-shadow:6px 6px 0 var(--noche);font:400 clamp(21px,2.4vw,27px)/1.05 "Alfa Slab One",serif;transition:transform .12s,box-shadow .12s}
+.arx-lead{font-size:clamp(19px,2vw,23px);margin:18px 0 24px;max-width:34ch}
+.arx-cta{position:relative;display:inline-flex;align-items:center;gap:16px;padding:14px 26px 14px 16px;background:var(--atar);color:var(--tierra);text-decoration:none;border:4px solid var(--noche);border-radius:10px;box-shadow:6px 6px 0 var(--noche);font:400 clamp(21px,2.4vw,27px)/1.05 "Alfa Slab One",serif;transition:transform .12s,box-shadow .12s}
 .arx-cta small{display:block;font:16px/1.2 "Hermeneus One",serif;margin-top:4px;color:#fbe6cf}
 .arx-cta svg{width:52px;height:52px;padding:9px;border-radius:50%;background:var(--tierra);color:var(--noche);flex:none}
 .arx-cta::after{content:"";position:absolute;inset:-4px;border-radius:12px;border:4px solid var(--medio);animation:pulse 1.8s ease-out infinite;pointer-events:none}
 .arx-cta:hover{transform:translate(-2px,-2px);box-shadow:8px 8px 0 var(--noche)}
 .arx-cta:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--noche)}
 @keyframes pulse{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.12)}}
-.arx-note{font-size:16px;margin:18px 0 0;opacity:.92;max-width:44ch}
-.arx-note b{font-family:"Alfa Slab One",serif;font-weight:400}
-.arx-steps{list-style:none;padding:0;margin:28px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;counter-reset:st}
-.arx-steps li{background:rgba(35,31,32,.78);border-top:4px solid var(--medio);padding:16px 14px 14px;position:relative}
-.arx-steps li::before{counter-increment:st;content:counter(st);position:absolute;top:-17px;right:12px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--medio);color:var(--noche);font:14px/1 "Alfa Slab One",serif;border:3px solid var(--noche)}
-.arx-steps b{display:block;font:400 17px/1.15 "Alfa Slab One",serif;margin-bottom:6px}
-.arx-steps span{font-size:15.5px;line-height:1.35;display:block}
-@media (max-width:520px){.arx-steps{grid-template-columns:1fr}}
-.polaroid{margin:0;background:#f7f1e3;padding:16px 16px 0;border:3px solid var(--noche);box-shadow:14px 14px 0 rgba(0,0,0,.45);transform:rotate(2.2deg);max-width:520px;justify-self:center;width:100%}
-.polaroid figcaption{display:grid;justify-items:center;gap:8px;padding:16px 10px 18px;color:var(--noche);font-size:15px;text-align:center}
-.polaroid figcaption img{width:min(78%,340px)}
-.viewer{position:relative;aspect-ratio:4/5;width:100%;background:linear-gradient(var(--medio) 0 18%,#ec9c3d 18% 34%,var(--ocaso) 34% 50%,#dd5a33 50% 66%,var(--atar) 66% 100%);border:3px solid var(--noche)}
-.viewer model-viewer{width:100%;height:100%;--poster-color:transparent;--progress-bar-color:var(--medio);background:transparent}
-.viewer .say{position:absolute;left:14px;top:14px;right:14px;max-width:300px;background:var(--tierra);color:var(--noche);border:3px solid var(--noche);box-shadow:5px 5px 0 var(--noche);padding:20px 14px 10px;font-size:16.5px;transform:rotate(-1.5deg)}
-.viewer .say b{position:absolute;top:-1px;left:10px;background:var(--atar);color:var(--tierra);font:12px/1 "Alfa Slab One",serif;padding:4px 8px 5px}
-.viewer .rec{position:absolute;right:12px;bottom:12px;font:13px/1 "Alfa Slab One",serif;background:var(--noche);color:#ff6a4a;padding:7px 10px;border-radius:4px;animation:blink 1.4s steps(2,start) infinite}
-@keyframes blink{50%{opacity:.35}}
-.viewer model-viewer{--min-hotspot-opacity:1}
-.shoot{position:absolute;left:12px;bottom:12px;z-index:3;display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 18px 0 14px;font:400 19px/1 "Alfa Slab One",serif;color:var(--tierra);background:var(--noche);border:3px solid var(--tierra);border-radius:8px;box-shadow:4px 4px 0 rgba(0,0,0,.5);cursor:pointer;transition:transform .12s}
-.shoot svg{width:34px;height:26px;color:var(--medio)}
-.shoot:hover{transform:translate(-2px,-2px)}
-.shoot:active{transform:translate(2px,2px)}
-.shoot[aria-pressed="true"]{background:var(--atar)}
+.arx-note{font-size:16px;margin:16px 0 0;opacity:.92;max-width:44ch}
+.steps{list-style:none;padding:0;margin:26px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;counter-reset:st}
+.steps li{background:rgba(35,31,32,.8);border-top:4px solid var(--medio);padding:16px 14px 14px;position:relative}
+.steps li::before{counter-increment:st;content:counter(st);position:absolute;top:-17px;right:12px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:var(--medio);color:var(--noche);font:14px/1 "Alfa Slab One",serif;border:3px solid var(--noche)}
+.steps b{display:block;font:400 17px/1.15 "Alfa Slab One",serif;margin-bottom:6px}
+.steps span{font-size:15.5px;line-height:1.35;display:block}
+@media (max-width:560px){.steps{grid-template-columns:1fr}}
+.qrmini{display:none;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:center;margin-top:26px;background:var(--tronco);border:3px solid var(--noche);box-shadow:5px 5px 0 var(--noche);padding:14px;max-width:440px}
+.qrmini .qrsvg{width:120px;border:3px solid #fff}
+.qrmini b{font:400 18px/1.1 "Alfa Slab One",serif;display:block;margin-bottom:4px}
+.qrmini p{margin:0;font-size:15.5px}
+@media (min-width:1000px) and (hover:hover){.qrmini{display:grid}}
+.polaroid{margin:0;background:var(--papel);padding:14px 14px 0;border:3px solid var(--noche);box-shadow:14px 14px 0 rgba(0,0,0,.45);transform:rotate(2deg);max-width:520px;justify-self:center;width:100%}
+.polaroid figcaption{display:grid;justify-items:center;gap:6px;padding:12px 10px 16px;color:var(--noche);font-size:15px;text-align:center}
+.polaroid figcaption img{width:min(74%,320px)}
+.viewer{position:relative;aspect-ratio:4/5;width:100%;background:linear-gradient(var(--medio) 0 18%,#ec9c3d 18% 34%,var(--ocaso) 34% 50%,#dd5a33 50% 66%,var(--atar) 66% 100%);border:3px solid var(--noche);overflow:hidden}
+.viewer model-viewer{position:absolute;inset:0;width:100%;height:100%;--poster-color:transparent;--progress-bar-color:var(--medio);--min-hotspot-opacity:1;background:transparent}
+.viewer .poster{position:absolute;inset:0;display:grid;place-items:center;transition:opacity .4s}
+.viewer .poster img{width:62%;filter:drop-shadow(0 10px 0 rgba(35,31,32,.25))}
+.viewer.loaded .poster{opacity:0;pointer-events:none}
+.say{position:absolute;left:12px;top:12px;right:12px;max-width:300px;background:var(--tierra);color:var(--noche);border:3px solid var(--noche);box-shadow:5px 5px 0 var(--noche);padding:20px 14px 10px;font-size:16.5px;transform:rotate(-1.5deg);z-index:3}
+@media (max-width:520px){.say{font-size:14.5px;max-width:72%;padding:17px 10px 7px;left:8px;top:8px}}
+.say b{position:absolute;top:-1px;left:10px;background:var(--atar);color:var(--tierra);font:12px/1 "Alfa Slab One",serif;padding:4px 8px 5px}
+.try{position:absolute;left:10px;right:10px;bottom:10px;z-index:3;display:flex;gap:7px;flex-wrap:wrap}
+@media (max-width:420px){.try button{padding:0 10px;font-size:14.5px;min-height:42px}.try button svg{width:24px}}
+.try button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 13px;font:400 15.5px/1 "Alfa Slab One",serif;color:var(--tierra);background:var(--noche);border:3px solid var(--tierra);border-radius:8px;box-shadow:3px 3px 0 rgba(0,0,0,.5);cursor:pointer}
+.try button.main{background:var(--atar)}
+.try button svg{width:30px;height:22px;color:var(--medio)}
+.try button[aria-pressed="true"]{outline:3px solid var(--medio);outline-offset:1px}
+.try button:active{transform:translate(2px,2px)}
 .bullet,.muzzle{position:relative;border:0;padding:0;min-height:0;box-shadow:none;pointer-events:none;opacity:0;background:none;display:block}
 .bullet{width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:radial-gradient(circle,#fff 0 30%,#ffd27a 45%,#ef7443 70%,rgba(239,116,67,0) 72%);filter:drop-shadow(0 0 6px #ffb347)}
 .bullet.on{opacity:1}
+model-viewer:not(:defined) .bullet,model-viewer:not(:defined) .muzzle{display:none}
 .muzzle{width:54px;height:54px;margin:-27px 0 0 -27px;background:radial-gradient(circle,#fff 0 18%,#ffe08a 30%,#ef7443 52%,rgba(206,67,40,0) 70%);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
 .muzzle.on{animation:muzzle .16s ease-out forwards}
 @keyframes muzzle{0%{opacity:1;transform:scale(.4) rotate(0)}100%{opacity:0;transform:scale(1.3) rotate(25deg)}}
-.qrbox{display:none;grid-template-columns:118px minmax(0,1fr);gap:16px;align-items:center;margin-top:28px;background:var(--tronco);border:3px solid var(--noche);box-shadow:5px 5px 0 var(--noche);padding:14px;max-width:440px}
-.qrbox.on{display:grid}
-#qr{background:#fff;padding:6px;width:118px;height:118px}
-#qr img,#qr canvas{width:106px!important;height:106px!important}
-.qrbox b{font:400 18px/1.1 "Alfa Slab One",serif;display:block;margin-bottom:4px}
-.qrbox p{margin:0;font-size:15.5px}
 
-/* botón flotante de AR */
-.fab{position:fixed;z-index:19;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:inline-flex;align-items:center;gap:10px;padding:10px 18px 10px 10px;background:var(--atar);color:var(--tierra);text-decoration:none;border:3px solid var(--noche);border-radius:40px;box-shadow:4px 4px 0 var(--noche);font:16px/1 "Alfa Slab One",serif;opacity:0;transform:translateY(20px);pointer-events:none;transition:opacity .25s,transform .25s}
-.fab svg{width:40px;height:40px;padding:7px;border-radius:50%;background:var(--tierra);color:var(--noche)}
-.fab.on{opacity:1;transform:none;pointer-events:auto}
-@media (min-width:861px){.fab{display:none}}
-
-/* compartir con QR */
-.share{position:relative;padding:clamp(56px,8vw,100px) 0;background:linear-gradient(#efaa3a 0 50%,#ec9c3d 50%)}
-.share-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(28px,5vw,64px);align-items:center}
-@media (max-width:820px){.share-grid{grid-template-columns:1fr}}
-.share h2{color:var(--noche);font-size:clamp(34px,5vw,60px)}
-.share-lead{color:var(--noche);font-size:clamp(18px,1.9vw,21px);margin:16px 0 14px;max-width:40ch}
-.share-url{margin:0 0 20px}
-.share-url a{display:inline-block;font:400 clamp(15px,1.7vw,18px)/1.2 "Alfa Slab One",serif;color:var(--tierra);background:var(--noche);padding:10px 14px;border-radius:4px;text-decoration:none;word-break:break-all}
-.share-btns{display:flex;flex-wrap:wrap;gap:12px}
-.share-msg{min-height:1.5em;margin:14px 0 0;color:var(--noche);font-family:"Alfa Slab One",serif;font-size:16px}
-.qrcard2{margin:0 auto;width:min(100%,380px);background:#fff;border:4px solid var(--noche);box-shadow:10px 10px 0 var(--noche);padding:20px 20px 14px;display:grid;justify-items:center;gap:10px;transform:rotate(-1.5deg)}
-.qrcard2 img{width:78%}
-.qrsvg{width:100%;height:auto;display:block}
-.qrcard2 figcaption{font:400 16px/1.2 "Alfa Slab One",serif;color:var(--noche);text-align:center}
-.nav .qrnav{background:var(--tierra)}
-.nav .qrnav svg{width:18px;height:18px}
-.qrfull{border:0;padding:0;background:#fff;width:100vw;height:100vh;max-width:none;max-height:none;margin:0}
-.qrfull[open]{display:grid;place-items:center}
-.qrfull-in{display:grid;justify-items:center;gap:14px;padding:20px;width:min(92vw,78vh)}
-.qrfull-in img{width:70%}
-.qrfull-in p{margin:0;font:400 clamp(16px,2.4vw,24px)/1.2 "Alfa Slab One",serif;color:var(--noche);text-align:center;word-break:break-all}
-.qrfull-in .btn{box-shadow:3px 3px 0 var(--noche)}
-
-/* arte conceptual */
-.gallery{columns:3 260px;column-gap:18px}
-.gallery button{all:unset;display:block;cursor:zoom-in;break-inside:avoid;margin:0 0 18px;background:#e9e2d4;border:4px solid var(--noche);box-shadow:6px 6px 0 #000;transition:transform .15s}
-.gallery button:nth-child(odd){transform:rotate(-.8deg)}
-.gallery button:nth-child(even){transform:rotate(.7deg)}
-.gallery button:hover{transform:rotate(0) scale(1.02)}
-.gallery button:focus-visible{outline:3px solid var(--medio);outline-offset:4px}
-.gallery span{display:block;font-size:14px;padding:6px 10px;background:var(--noche);color:var(--tierra)}
-dialog{border:4px solid var(--noche);padding:0;background:var(--noche);max-width:min(1100px,94vw);box-shadow:10px 10px 0 #000}
-dialog::backdrop{background:rgba(20,17,18,.85)}
-dialog img{max-height:80vh;width:auto;margin:auto}
-dialog .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;color:var(--tierra);font-size:16px}
-dialog .btn{min-height:40px;font-size:14px;box-shadow:none}
-
-/* branding */
+/* ---------- branding ---------- */
 .brand{--c:var(--tierra);--ink:var(--noche)}
-.logos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:center;margin:8px 0 26px}
-.logos figure{margin:0;display:grid;gap:8px;justify-items:center;text-align:center;background:#fff8ea;border:3px solid var(--noche);padding:18px 14px 12px}
-.logos img{max-height:110px;width:auto}
+.brand h3{font-size:20px;margin:24px 0 12px}
+.logos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+.logos figure{margin:0;display:grid;gap:8px;justify-items:center;align-content:center;text-align:center;background:#fff8ea;border:3px solid var(--noche);padding:16px 12px 10px}
+.logos img{max-height:104px;width:auto}
 .logos figcaption{font-size:14px}
 @media (max-width:700px){.logos{grid-template-columns:1fr 1fr}}
-.swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:8px 0 26px}
-.sw{display:grid;justify-items:center;gap:6px;padding:14px 6px 10px;background:var(--s);color:var(--t,var(--tierra));border:3px solid var(--noche);font-size:13px;text-align:center;line-height:1.2}
+.swatches{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.sw{display:grid;justify-items:center;gap:6px;padding:14px 6px 10px;background:var(--s);color:var(--t,var(--tierra));border:3px solid var(--noche);font-size:13px;text-align:center;line-height:1.2;cursor:pointer;font-family:inherit}
 .sw svg{width:22px;height:70px}
 .sw b{font:400 13px/1.1 "Alfa Slab One",serif}
+.sw:hover{transform:translateY(-3px)}
 @media (max-width:760px){.swatches{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.types{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .types div{background:#fff8ea;border:3px solid var(--noche);padding:18px 20px}
 .types .a{font:400 clamp(26px,3.4vw,40px)/1.1 "Alfa Slab One",serif}
 .types .h{font:clamp(24px,3vw,34px)/1.15 "Hermeneus One",serif}
 .types small{display:block;font:14px/1.3 "Hermeneus One",serif;margin-top:8px;word-break:break-all}
 @media (max-width:640px){.types{grid-template-columns:1fr}}
+.copied{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);z-index:45;background:var(--noche);color:var(--tierra);border:2px solid var(--medio);padding:10px 16px;font:15px "Alfa Slab One",serif;opacity:0;pointer-events:none;transition:opacity .2s}
+.copied.on{opacity:1}
 
-/* plataforma */
+/* ---------- historia ---------- */
+.pitch{--c:var(--medio);--ink:var(--noche)}
+.similar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:6px}
+.similar div{background:var(--noche);padding:18px 20px;border-left:6px solid var(--medio)}
+.similar b{display:block;font:400 19px/1.1 "Alfa Slab One",serif;margin-bottom:6px;color:var(--medio)}
+.similar p{font-size:16.5px;margin:0}
+@media (max-width:640px){.similar{grid-template-columns:1fr}}
+.world{--c:var(--tierra);--ink:var(--noche)}
+.sketch{margin:0;border:4px solid var(--noche);box-shadow:8px 8px 0 var(--noche);transform:rotate(1deg);background:#d8d2c6}
+.sketch figcaption,.topdown figcaption{font-size:14px;padding:6px 10px;background:var(--noche);color:var(--tierra)}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;counter-reset:act}
+.act{background:var(--noche);color:var(--tierra);padding:24px 22px 18px;position:relative}
+.act::before{counter-increment:act;content:counter(act);position:absolute;top:-16px;left:18px;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--atar);border:3px solid var(--noche);font:16px/1 "Alfa Slab One",serif}
+.act h3{font-size:22px;margin:8px 0 10px;color:var(--medio)}
+.act p{font-size:17px;margin:0}
+@media (max-width:820px){.acts{grid-template-columns:1fr;gap:28px}}
+
+/* ---------- personajes ---------- */
+.cast{display:grid;gap:clamp(24px,3.5vw,36px)}
+.card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);background:var(--c);clip-path:polygon(0 0,100% 0,100% 100%,2% 100%,0 95%)}
+.card:nth-child(even) .pic{order:-1}
+.card .txt{padding:clamp(24px,4vw,48px);align-self:center}
+.card .pic{position:relative;aspect-ratio:1/1;background:#2c3134}
+.card .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card dl{margin:16px 0 0;display:grid;gap:14px}
+.card dt{font:400 15px/1 "Alfa Slab One",serif;opacity:.85}
+.card dd{margin:4px 0 0;font-size:18.5px}
+.role{font-size:15px;display:inline-block;padding:6px 10px;margin-bottom:12px;background:var(--noche);color:var(--tierra)}
+@media (max-width:760px){.card{grid-template-columns:1fr}.card .pic{order:-1}}
+
+/* ---------- jugabilidad ---------- */
+.gplay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,30px)}
+@media (max-width:900px){.gplay{grid-template-columns:1fr}}
+.gcard{display:flex;flex-direction:column}
+.gcard .art{height:220px;display:flex;align-items:center;justify-content:center;margin:4px 0 20px;overflow:hidden}
+.gcard .art>svg,.gcard .art>img{max-height:220px;max-width:100%;width:auto;height:auto}
+.topdown{margin:0;border:4px solid var(--noche);box-shadow:8px 8px 0 rgba(0,0,0,.45);width:min(100%,330px)}
+.topdown img{width:100%;height:182px;object-fit:cover}
+.keys{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px}
+.keys span{font:14px/1 "Alfa Slab One",serif;background:rgba(0,0,0,.35);padding:8px 10px;border-radius:4px}
+
+/* ---------- compartir ---------- */
+.share{position:relative;padding:clamp(52px,7vw,96px) 0;background:linear-gradient(#efaa3a 0 50%,#ec9c3d 50%)}
+.share-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(28px,5vw,64px);align-items:center}
+@media (max-width:820px){.share-grid{grid-template-columns:1fr}}
+.share h2{color:var(--noche);font-size:clamp(32px,5vw,58px)}
+.share-lead{color:var(--noche);font-size:clamp(18px,1.9vw,21px);margin:16px 0 14px;max-width:40ch}
+.share-url a{display:inline-block;font:400 clamp(15px,1.7vw,18px)/1.2 "Alfa Slab One",serif;color:var(--tierra);background:var(--noche);padding:10px 14px;border-radius:4px;text-decoration:none;word-break:break-all}
+.share-btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.qrcard{margin:0 auto;width:min(100%,380px);background:#fff;border:4px solid var(--noche);box-shadow:10px 10px 0 var(--noche);padding:20px 20px 14px;display:grid;justify-items:center;gap:10px;transform:rotate(-1.5deg)}
+.qrcard img{width:78%}
+.qrsvg{width:100%;height:auto;display:block}
+.qrcard figcaption{font:400 16px/1.2 "Alfa Slab One",serif;color:var(--noche);text-align:center}
+.tabs{display:inline-flex;gap:0;margin:0 0 6px;border:3px solid var(--noche);border-radius:8px;overflow:hidden;background:var(--noche)}
+.tabs button{font:15px/1 "Alfa Slab One",serif;padding:10px 14px;border:0;background:var(--tierra);color:var(--noche);cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--atar);color:var(--tierra)}
+
+/* ---------- arte ---------- */
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.gallery button{all:unset;display:flex;flex-direction:column;cursor:zoom-in;background:#e9e2d4;border:4px solid var(--noche);box-shadow:6px 6px 0 #000;transition:transform .15s}
+.gallery button:nth-child(odd){transform:rotate(-.8deg)}
+.gallery button:nth-child(even){transform:rotate(.7deg)}
+.gallery button:hover{transform:rotate(0) scale(1.02)}
+.gallery button:focus-visible{outline:3px solid var(--medio);outline-offset:4px}
+.gallery img{aspect-ratio:4/3;width:100%;object-fit:cover}
+.gallery span{display:block;font-size:14px;padding:7px 10px;background:var(--noche);color:var(--tierra)}
+.lightbox{border:0;padding:0;background:transparent;max-width:none;max-height:none;width:100vw;height:100vh;margin:0}
+.lightbox::backdrop{background:rgba(20,17,18,.92)}
+.lightbox[open]{display:grid;grid-template-rows:1fr auto}
+.lb-stage{display:grid;place-items:center;padding:14px;min-height:0}
+.lb-stage img{max-width:100%;max-height:100%;object-fit:contain;border:4px solid var(--noche);background:#e9e2d4}
+.lb-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);color:var(--tierra)}
+.lb-bar span{font:16px "Alfa Slab One",serif;text-align:center;flex:1}
+
+/* ---------- plataforma y cierre ---------- */
 .plat{--c:var(--morado)}
 .stores{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 18px}
-.store{display:flex;align-items:center;gap:12px;background:var(--tierra);color:var(--noche);border:3px solid var(--noche);box-shadow:4px 4px 0 var(--noche);padding:12px 18px;font:400 22px/1 "Alfa Slab One",serif}
+.store{background:var(--tierra);color:var(--noche);border:3px solid var(--noche);box-shadow:4px 4px 0 var(--noche);padding:12px 18px;font:400 22px/1 "Alfa Slab One",serif}
 .store small{display:block;font:14px/1.2 "Hermeneus One",serif;margin-top:4px}
 .facts{display:flex;flex-wrap:wrap;gap:10px}
 .facts span{font:15px/1 "Alfa Slab One",serif;background:rgba(0,0,0,.3);padding:10px 12px;border-radius:4px}
-
-/* cierre */
-.thanks{position:relative;overflow:hidden;background:linear-gradient(#2f5689 0 33%,#284b7f 33% 66%,#223f6d 66%);text-align:center;padding:clamp(70px,10vw,120px) 0 clamp(110px,14vw,170px)}
-.thanks h2{font-size:clamp(40px,7vw,84px);color:var(--tierra);position:relative;z-index:2}
-.thanks p{position:relative;z-index:2;margin:18px auto 0;max-width:40ch}
-footer{padding:36px 0 48px;font-size:16px;color:#cdbb98}
-footer .wrap{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;justify-content:space-between}
-footer img{height:54px;width:auto}
-footer a.social{display:inline-flex;align-items:center;gap:12px;text-decoration:none;color:var(--tierra);font:16px/1.1 "Alfa Slab One",serif}
-footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb98}
+.thanks{position:relative;overflow:hidden;background:linear-gradient(#2f5689 0 33%,#284b7f 33% 66%,#223f6d 66%);text-align:center;padding:clamp(64px,9vw,110px) 0 clamp(104px,13vw,160px)}
+.thanks h2{font-size:clamp(40px,7vw,84px);position:relative;z-index:2}
+.thanks p{position:relative;z-index:2;margin:16px auto 22px;max-width:40ch}
+.thanks .row{position:relative;z-index:2;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+footer{padding:34px 0 calc(env(safe-area-inset-bottom) + 96px);font-size:16px;color:var(--suave)}
+footer .wrap{display:grid;grid-template-columns:auto 1fr auto;gap:22px 40px;align-items:center}
+footer img{height:52px;width:auto}
+footer nav{display:flex;flex-wrap:wrap;gap:6px 16px}
+footer nav a{text-decoration:none;color:var(--tierra)}
+footer nav a:hover{color:var(--medio)}
+footer .ig-line{display:inline-flex;align-items:center;gap:12px;text-decoration:none;color:var(--tierra);font:16px/1.1 "Alfa Slab One",serif}
+footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--suave)}
+.credits{grid-column:1 / -1;font-size:15px}
 .credits b{font:400 15px/1 "Alfa Slab One",serif;color:var(--tierra)}
+@media (max-width:760px){footer .wrap{grid-template-columns:1fr}}
 
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.gallery button,.arx-cta{transition:none}.arx-cta::after,.viewer .rec{animation:none}}
+/* ---------- botones flotantes ---------- */
+.fab{position:fixed;z-index:25;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:inline-flex;align-items:center;gap:10px;padding:8px 18px 8px 8px;background:var(--atar);color:var(--tierra);text-decoration:none;border:3px solid var(--noche);border-radius:40px;box-shadow:4px 4px 0 var(--noche);font:16px/1 "Alfa Slab One",serif;opacity:0;transform:translateY(20px);pointer-events:none;transition:opacity .25s,transform .25s}
+.fab svg{width:40px;height:40px;padding:7px;border-radius:50%;background:var(--tierra);color:var(--noche)}
+.fab.on{opacity:1;transform:none;pointer-events:auto}
+@media (min-width:1000px){.fab{display:none}}
+.totop{position:fixed;z-index:25;left:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);opacity:0;pointer-events:none;transition:opacity .25s}
+.totop.on{opacity:1;pointer-events:auto}
+@media (min-width:1000px){.totop{left:auto;right:22px;bottom:22px}}
+
+/* QR en grande */
+.qrfull{border:0;padding:0;background:#fff;width:100vw;height:100vh;max-width:none;max-height:none;margin:0}
+.qrfull[open]{display:grid;place-items:center}
+.qrfull-in{display:grid;justify-items:center;gap:14px;padding:20px;width:min(92vw,76vh)}
+.qrfull-in img{width:70%}
+.qrfull-in p{margin:0;font:400 clamp(16px,2.4vw,24px)/1.2 "Alfa Slab One",serif;color:var(--noche);text-align:center;word-break:break-all}
+
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Saltar al contenido</a>
 
-<!-- formas reutilizables: tronco, pasto y bala -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="trunks-l" viewBox="0 0 110 800" preserveAspectRatio="none"><path fill="#3a3a44" d="M0 0h40l-8 800H0Z"/><path fill="#3a3a44" d="M62 0h16l6 800H58Z"/><path fill="#231f20" d="M16 0h14l8 800H4Z"/></symbol>
     <symbol id="trunks-r" viewBox="0 0 110 800" preserveAspectRatio="none"><path fill="#3a3a44" d="M70 0h40v800H80Z"/><path fill="#3a3a44" d="M34 0h12l-4 800H28Z"/><path fill="#231f20" d="M82 0h16l10 800H76Z"/></symbol>
     <symbol id="grass" viewBox="0 0 200 110"><path fill="#231f20" d="M0 110V64c10-6 20 0 26 14-2-22 6-44 22-58-6 20-4 40 6 58 6-14 16-24 30-28-10 12-14 26-12 42 10-6 22-8 34-4-12 4-20 12-24 24h112v2Z"/></symbol>
     <symbol id="bullet" viewBox="0 0 22 70"><path d="M11 1C5 14 2 28 2 42v27h18V42C20 28 17 14 11 1Z"/></symbol>
+    <symbol id="i-cam" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M3 8.5h4l1.6-2.5h6.8L17 8.5h4V19H3Z"/><circle cx="12" cy="13.2" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="i-ig" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h8v8H3Zm2 2v4h4V5Zm8-2h8v8h-8Zm2 2v4h4V5ZM3 13h8v8H3Zm2 2v4h4v-4Zm8-2h3v3h-3Zm3 3h3v3h-3Zm-3 3h3v2h-3Zm5-6h3v3h-3Zm0 6h3v2h-3Z"/></symbol>
+    <symbol id="i-gun" viewBox="0 0 32 24"><path fill="currentColor" d="M2 7h19l2-3h4v4h3v4h-9l-1 2h-4l-2 6H8l2-7H2Z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></symbol>
   </defs>
 </svg>
 
-<nav class="nav" aria-label="Secciones">
+<nav class="nav" aria-label="Principal">
   <div class="wrap">
     <a class="home" href="#inicio" aria-label="Hunt Duck, inicio"><img src="assets/logo-chico-pixel.png" alt="Hunt Duck" width="300" height="138"></a>
-    <ul>
-      <li><a href="#inicio">Inicio</a></li>
+    <ul class="links" id="links">
       <li><a href="#ar">AR</a></li>
       <li><a href="#branding">Branding</a></li>
       <li><a href="#historia">Historia</a></li>
-      <li><a href="#mundo">Mundo</a></li>
       <li><a href="#personajes">Personajes</a></li>
       <li><a href="#jugabilidad">Jugabilidad</a></li>
       <li><a href="#arte">Arte</a></li>
       <li><a href="#plataforma">Plataforma</a></li>
-      <li><a href="#compartir">QR</a></li>
     </ul>
-    <a class="btn qrnav" href="#compartir" aria-label="Compartir con código QR"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3Zm2 2v4h4V5Zm8-2h8v8h-8Zm2 2v4h4V5ZM3 13h8v8H3Zm2 2v4h4v-4Zm9-2h2v2h-2Zm2 2h2v2h-2Zm2-2h3v2h-3Zm-4 4h2v4h-2Zm4 0h3v2h-3Zm0 4h3v-2h-1v-0Zm-2 0h2v-2h-2Z"/></svg>QR</a>
-    <a class="btn hot" href="ar.html?abrir=1">Ver en AR</a>
-    <a class="ig" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener" aria-label="Instagram de Hunt Duck: @huntduck_oficial"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/></svg></a>
+    <a class="icon-btn qr-link" href="#compartir" aria-label="Compartir con código QR" title="Compartir con QR"><svg><use href="#i-qr"/></svg></a>
+    <a class="btn hot cta" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg><span>Ver en AR</span></a>
+    <a class="icon-btn ig" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener" aria-label="Instagram de Hunt Duck: @huntduck_oficial" title="Instagram"><svg><use href="#i-ig"/></svg></a>
+    <button class="icon-btn menu-btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>Menú</button>
   </div>
 </nav>
 
-<main>
-<!-- ================= PORTADA ================= -->
-<header class="hero" id="inicio">
+<div class="sheet" id="sheet" aria-hidden="true">
+  <div class="sheet-in" role="dialog" aria-modal="true" aria-label="Menú">
+    <div class="sheet-top"><img src="assets/logo-chico-pixel.png" alt="Hunt Duck" width="300" height="138"><button class="icon-btn" type="button" id="sheetClose" aria-label="Cerrar menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <ol>
+      <li><a href="#ar" style="--c:var(--atar)"><span><b>Realidad aumentada</b><small>Pon al pato en tu piso y tómate una foto</small></span></a></li>
+      <li><a href="#branding" style="--c:var(--medio)"><span><b>Branding</b><small>Logo, colores y tipografía</small></span></a></li>
+      <li><a href="#historia" style="--c:var(--ocaso)"><span><b>Historia</b><small>El pitch, el mundo y la narrativa</small></span></a></li>
+      <li><a href="#personajes" style="--c:var(--tronco)"><span><b>Personajes</b><small>Pato Rodríguez, el Cazador y Foxhound</small></span></a></li>
+      <li><a href="#jugabilidad" style="--c:var(--teal)"><span><b>Jugabilidad</b><small>Cómo se juega y cómo se avanza</small></span></a></li>
+      <li><a href="#arte" style="--c:#a8401f"><span><b>Arte conceptual</b><small>Los bocetos del juego</small></span></a></li>
+      <li><a href="#plataforma" style="--c:var(--morado)"><span><b>Plataforma</b><small>PC, Steam e itch.io</small></span></a></li>
+      <li><a href="#compartir" style="--c:var(--anoch)"><span><b>Compartir</b><small>Código QR y enlace</small></span></a></li>
+    </ol>
+    <div class="row">
+      <a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a>
+      <a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>Instagram</a>
+    </div>
+  </div>
+</div>
+
+<main id="main">
+<!-- ================= 1. PORTADA ================= -->
+<header class="hero" id="inicio" data-sec>
   <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
   <div class="wrap">
-    <h1><img src="assets/logo.png" alt="Hunt Duck" width="1600" height="325"></h1>
+    <h1><img src="assets/logo.png" alt="Hunt Duck" width="1600" height="325" fetchpriority="high"></h1>
     <p class="tag">Un pato, un revólver confiable y la dulce venganza.</p>
     <div class="row">
-      <a class="btn hot" href="ar.html?abrir=1"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>Ver al pato en AR</a>
+      <a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver al pato en AR</a>
       <a class="btn" href="#historia">Conoce la historia</a>
     </div>
-    <p class="meta">Taller de distribución y plataforma · Videojuegos</p>
+    <p class="meta">Roguelike / Aventura para PC · Taller de distribución y plataforma</p>
   </div>
   <svg class="ground" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path fill="#231f20" d="M0 120V72l18-34 8 30 14-44 10 42 16-28 6 34 26 12h1180l18-24 8 20 14-38 10 34 16-22 8 30 10 6V120Z"/></svg>
 </header>
 
-<!-- ================= AR ================= -->
-<section class="arx" id="ar" aria-labelledby="t-ar">
+<!-- ================= 2. AR ================= -->
+<section class="arx" id="ar" aria-labelledby="t-ar" data-sec>
   <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
   <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <svg class="grass r" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <div class="wrap arx-grid">
-    <div class="arx-copy">
-      <span class="arx-badge">Realidad aumentada</span>
+    <div class="arx-head">
+      <span class="badge">Realidad aumentada</span>
       <h2 id="t-ar">El Pato Rodríguez<br><em>en tu cuarto</em></h2>
-      <p class="arx-lead">Abre la cámara y aparece frente a ti, con sombra en el piso. Hazle preguntas y llévate una foto polaroid con él.</p>
-      <a class="arx-cta" href="ar.html?abrir=1"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8.5h4l1.6-2.5h6.8L17 8.5h4V19H3Z"/><circle cx="12" cy="13.2" r="3.6"/></svg><span>Abrir la cámara<small>y ver al pato en AR</small></span></a>
-      <p class="arx-note">En PC se abre tu cámara web; en el celular lo pones en el piso. Cierra la AR cuando quieras con <b>✕ Cerrar AR</b>.</p>
-      <ol class="arx-steps">
+      <p class="arx-lead">Abre la cámara y aparece frente a ti, con sombra en el piso. Hazle preguntas, míralo disparar y llévate una foto polaroid con él.</p>
+    </div>
+    <div class="arx-rest">
+      <a class="arx-cta" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg><span>Abrir la cámara<small>y ver al pato en AR</small></span></a>
+      <p class="arx-note">En PC se abre tu cámara web; en el celular lo pones en el piso. Sales cuando quieras con <b>✕ Cerrar AR</b>.</p>
+      <ol class="steps">
         <li><b>Abre la cámara</b><span>Acepta el permiso del navegador.</span></li>
-        <li><b>Háblale y dispara</b><span>Ocho preguntas y un tiroteo con dash, cada uno con su animación.</span></li>
+        <li><b>Háblale y dispara</b><span>Ocho preguntas y un tiroteo, cada uno con su animación.</span></li>
         <li><b>Tómate la foto</b><span>Sale en marco polaroid con el logo.</span></li>
       </ol>
-      <div class="qrbox" id="qrBox">
-        <div id="qr" aria-label="Código QR de la experiencia AR"></div>
-        <div><b>¿Mejor en el celular?</b><p>Escanea el código para ponerlo en tu piso.</p></div>
+      <div class="qrmini">
+        <svg class="qrsvg" viewBox="0 0 45 45" shape-rendering="crispEdges" role="img" aria-label="Código QR para abrir la AR de Hunt Duck"><rect width="45" height="45" fill="#fff"/><path fill="#231f20" d="M4 4h7v1h-7zM12 4h2v1h-2zM15 4h3v1h-3zM19 4h1v1h-1zM23 4h5v1h-5zM30 4h1v1h-1zM34 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h2v1h-2zM16 5h1v1h-1zM19 5h2v1h-2zM22 5h2v1h-2zM27 5h3v1h-3zM32 5h1v1h-1zM34 5h1v1h-1zM40 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM17 6h4v1h-4zM23 6h1v1h-1zM25 6h1v1h-1zM27 6h1v1h-1zM29 6h1v1h-1zM31 6h2v1h-2zM34 6h1v1h-1zM36 6h3v1h-3zM40 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM13 7h1v1h-1zM18 7h2v1h-2zM21 7h1v1h-1zM24 7h4v1h-4zM29 7h2v1h-2zM32 7h1v1h-1zM34 7h1v1h-1zM36 7h3v1h-3zM40 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM18 8h1v1h-1zM22 8h2v1h-2zM25 8h1v1h-1zM32 8h1v1h-1zM34 8h1v1h-1zM36 8h3v1h-3zM40 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM14 9h1v1h-1zM17 9h2v1h-2zM20 9h1v1h-1zM26 9h2v1h-2zM29 9h1v1h-1zM34 9h1v1h-1zM40 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h7v1h-7zM14 11h2v1h-2zM17 11h2v1h-2zM20 11h3v1h-3zM26 11h2v1h-2zM29 11h2v1h-2zM32 11h1v1h-1zM4 12h1v1h-1zM7 12h8v1h-8zM16 12h2v1h-2zM19 12h1v1h-1zM25 12h2v1h-2zM30 12h4v1h-4zM36 12h1v1h-1zM38 12h3v1h-3zM4 13h1v1h-1zM6 13h4v1h-4zM20 13h3v1h-3zM25 13h1v1h-1zM28 13h1v1h-1zM31 13h1v1h-1zM36 13h1v1h-1zM39 13h1v1h-1zM4 14h4v1h-4zM9 14h5v1h-5zM15 14h1v1h-1zM18 14h3v1h-3zM23 14h2v1h-2zM26 14h2v1h-2zM29 14h6v1h-6zM38 14h1v1h-1zM40 14h1v1h-1zM4 15h3v1h-3zM8 15h1v1h-1zM11 15h5v1h-5zM17 15h2v1h-2zM20 15h2v1h-2zM23 15h2v1h-2zM26 15h3v1h-3zM31 15h1v1h-1zM34 15h1v1h-1zM38 15h3v1h-3zM5 16h2v1h-2zM10 16h3v1h-3zM14 16h1v1h-1zM17 16h4v1h-4zM22 16h1v1h-1zM24 16h1v1h-1zM27 16h1v1h-1zM30 16h1v1h-1zM32 16h1v1h-1zM34 16h2v1h-2zM37 16h1v1h-1zM40 16h1v1h-1zM4 17h1v1h-1zM13 17h1v1h-1zM16 17h5v1h-5zM22 17h1v1h-1zM24 17h2v1h-2zM27 17h1v1h-1zM29 17h1v1h-1zM31 17h3v1h-3zM36 17h2v1h-2zM4 18h3v1h-3zM8 18h3v1h-3zM12 18h1v1h-1zM15 18h1v1h-1zM17 18h3v1h-3zM22 18h2v1h-2zM31 18h1v1h-1zM33 18h1v1h-1zM36 18h5v1h-5zM4 19h2v1h-2zM9 19h1v1h-1zM12 19h2v1h-2zM17 19h1v1h-1zM23 19h4v1h-4zM30 19h2v1h-2zM35 19h1v1h-1zM37 19h3v1h-3zM4 20h2v1h-2zM10 20h1v1h-1zM14 20h3v1h-3zM18 20h1v1h-1zM21 20h2v1h-2zM25 20h2v1h-2zM28 20h2v1h-2zM31 20h2v1h-2zM34 20h2v1h-2zM38 20h3v1h-3zM7 21h2v1h-2zM15 21h1v1h-1zM17 21h1v1h-1zM26 21h2v1h-2zM31 21h3v1h-3zM35 21h1v1h-1zM37 21h1v1h-1zM5 22h1v1h-1zM7 22h1v1h-1zM10 22h1v1h-1zM12 22h2v1h-2zM16 22h1v1h-1zM18 22h1v1h-1zM20 22h1v1h-1zM23 22h1v1h-1zM28 22h1v1h-1zM30 22h5v1h-5zM36 22h1v1h-1zM38 22h1v1h-1zM40 22h1v1h-1zM6 23h1v1h-1zM12 23h2v1h-2zM15 23h2v1h-2zM18 23h3v1h-3zM23 23h2v1h-2zM26 23h2v1h-2zM29 23h2v1h-2zM32 23h1v1h-1zM35 23h3v1h-3zM40 23h1v1h-1zM4 24h1v1h-1zM6 24h6v1h-6zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM20 24h2v1h-2zM23 24h1v1h-1zM27 24h2v1h-2zM32 24h6v1h-6zM7 25h2v1h-2zM11 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM19 25h5v1h-5zM26 25h4v1h-4zM31 25h1v1h-1zM36 25h1v1h-1zM38 25h1v1h-1zM8 26h1v1h-1zM10 26h2v1h-2zM13 26h2v1h-2zM18 26h2v1h-2zM25 26h1v1h-1zM27 26h1v1h-1zM30 26h2v1h-2zM33 26h1v1h-1zM35 26h1v1h-1zM37 26h1v1h-1zM40 26h1v1h-1zM5 27h1v1h-1zM9 27h1v1h-1zM11 27h1v1h-1zM14 27h3v1h-3zM22 27h1v1h-1zM24 27h1v1h-1zM27 27h2v1h-2zM30 27h2v1h-2zM33 27h6v1h-6zM40 27h1v1h-1zM4 28h1v1h-1zM7 28h1v1h-1zM9 28h4v1h-4zM15 28h5v1h-5zM21 28h1v1h-1zM23 28h6v1h-6zM32 28h1v1h-1zM34 28h2v1h-2zM40 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM8 29h1v1h-1zM11 29h5v1h-5zM17 29h2v1h-2zM21 29h3v1h-3zM25 29h2v1h-2zM28 29h2v1h-2zM31 29h3v1h-3zM36 29h1v1h-1zM4 30h3v1h-3zM8 30h1v1h-1zM10 30h1v1h-1zM14 30h1v1h-1zM19 30h1v1h-1zM22 30h1v1h-1zM25 30h2v1h-2zM29 30h1v1h-1zM31 30h1v1h-1zM34 30h1v1h-1zM36 30h1v1h-1zM38 30h3v1h-3zM4 31h1v1h-1zM6 31h2v1h-2zM12 31h2v1h-2zM15 31h1v1h-1zM20 31h1v1h-1zM22 31h2v1h-2zM28 31h1v1h-1zM33 31h1v1h-1zM35 31h1v1h-1zM37 31h2v1h-2zM40 31h1v1h-1zM4 32h1v1h-1zM6 32h6v1h-6zM13 32h1v1h-1zM16 32h1v1h-1zM19 32h2v1h-2zM23 32h1v1h-1zM26 32h2v1h-2zM29 32h2v1h-2zM32 32h5v1h-5zM38 32h3v1h-3zM12 33h1v1h-1zM14 33h2v1h-2zM17 33h3v1h-3zM21 33h1v1h-1zM23 33h3v1h-3zM28 33h1v1h-1zM30 33h1v1h-1zM32 33h1v1h-1zM36 33h1v1h-1zM38 33h1v1h-1zM4 34h7v1h-7zM12 34h1v1h-1zM14 34h2v1h-2zM18 34h7v1h-7zM27 34h2v1h-2zM30 34h1v1h-1zM32 34h1v1h-1zM34 34h1v1h-1zM36 34h1v1h-1zM40 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM12 35h1v1h-1zM14 35h1v1h-1zM16 35h2v1h-2zM19 35h2v1h-2zM23 35h3v1h-3zM28 35h5v1h-5zM36 35h1v1h-1zM40 35h1v1h-1zM4 36h1v1h-1zM6 36h3v1h-3zM10 36h1v1h-1zM12 36h1v1h-1zM14 36h1v1h-1zM16 36h2v1h-2zM20 36h1v1h-1zM22 36h1v1h-1zM24 36h2v1h-2zM31 36h6v1h-6zM39 36h2v1h-2zM4 37h1v1h-1zM6 37h3v1h-3zM10 37h1v1h-1zM12 37h1v1h-1zM15 37h3v1h-3zM24 37h1v1h-1zM26 37h3v1h-3zM31 37h4v1h-4zM38 37h1v1h-1zM40 37h1v1h-1zM4 38h1v1h-1zM6 38h3v1h-3zM10 38h1v1h-1zM13 38h1v1h-1zM15 38h1v1h-1zM21 38h1v1h-1zM25 38h3v1h-3zM30 38h2v1h-2zM33 38h1v1h-1zM36 38h3v1h-3zM40 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM14 39h1v1h-1zM17 39h1v1h-1zM19 39h1v1h-1zM21 39h1v1h-1zM26 39h2v1h-2zM34 39h1v1h-1zM36 39h1v1h-1zM38 39h3v1h-3zM4 40h7v1h-7zM12 40h2v1h-2zM15 40h2v1h-2zM20 40h1v1h-1zM23 40h2v1h-2zM30 40h1v1h-1zM32 40h4v1h-4zM37 40h1v1h-1zM40 40h1v1h-1z"/></svg>
+        <div><b>¿Mejor en el celular?</b><p>Escanea el código y la cámara se abre directo.</p></div>
       </div>
     </div>
     <div class="arx-stage">
       <figure class="polaroid">
-        <div class="viewer">
-          <model-viewer id="preview" src="assets/modelo.glb?v=revolver-usuario" alt="Modelo 3D del Pato Rodríguez" loading="lazy" reveal="auto"
-            autoplay animation-name="esperando" camera-controls disable-zoom touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
-            shadow-intensity="1" shadow-softness="0.8" exposure="1.05" environment-image="neutral" camera-orbit="20deg 78deg auto" interaction-prompt="none"><button class="bullet" slot="hotspot-b0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b3" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b4" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b5" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b6" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b7" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b8" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b9" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b10" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b11" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button></model-viewer>
+        <div class="viewer" id="viewer">
+          <div class="poster" aria-hidden="true"><img src="assets/pato-600.webp" alt="" width="600" height="600" loading="lazy" style="border:3px solid var(--noche)"></div>
+          <model-viewer id="preview" alt="Modelo 3D del Pato Rodríguez" loading="lazy" reveal="auto"
+            autoplay animation-name="esperando" animation-crossfade-duration="300" camera-controls disable-zoom touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
+            shadow-intensity="1" shadow-softness="0.8" exposure="1.05" environment-image="neutral" camera-orbit="20deg 76deg 118%" interaction-prompt="none"><button class="bullet" slot="hotspot-b0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b3" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b4" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b5" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button></model-viewer>
           <div class="say" role="status" aria-live="polite"><b>Pato Rodríguez</b><span id="sayLine">Si tienes algo que decir, dilo rápido.</span></div>
-          <button class="shoot" type="button" id="shootBtn"><svg viewBox="0 0 32 24" aria-hidden="true" fill="currentColor"><path d="M2 7h19l2-3h4v4h3v4h-9l-1 2h-4l-2 6H8l2-7H2Z"/><circle cx="27" cy="16" r="1.6"/><circle cx="30" cy="20" r="1.2"/></svg>¡Dispara!</button>
-          <span class="rec" aria-hidden="true">● AR</span>
+          <div class="try" role="group" aria-label="Pruébalo aquí">
+            <button class="main" type="button" data-a="disparar"><svg><use href="#i-gun"/></svg>¡Dispara!</button>
+            <button type="button" data-a="saludo">¿Quién eres?</button>
+            <button type="button" data-a="dash">¡Esquiva!</button>
+          </div>
         </div>
-        <figcaption><img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183" loading="lazy"><span>Con el Pato Rodríguez · @huntduck_oficial</span></figcaption>
+        <figcaption><img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183" loading="lazy"><span>Pruébalo aquí · gíralo con el dedo o el mouse</span></figcaption>
       </figure>
     </div>
   </div>
 </section>
 
-<!-- ================= BRANDING ================= -->
-<section class="divider d-brand" aria-labelledby="t-brand0">
-  <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
-  <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
-  <h2 id="t-brand0">Branding</h2>
+<!-- ================= 3. BRANDING ================= -->
+<section class="divider d-brand" aria-hidden="true">
+  <div class="trunks"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
+  <svg class="grass l" viewBox="0 0 200 110"><use href="#grass"/></svg>
+  <h2>Branding</h2>
 </section>
-<section class="band" id="branding" aria-labelledby="t-brand">
+<section class="band" id="branding" aria-labelledby="t-brand" data-sec>
   <div class="wrap">
     <div class="panel brand">
       <p class="kicker">Branding</p>
       <h2 id="t-brand">Identidad de Hunt Duck</h2>
-      <h3 style="font-size:20px;margin:22px 0 12px">Logo</h3>
+      <h3>Logo</h3>
       <div class="logos">
         <figure><img src="assets/logo-vertical.png" alt="Logo vertical" width="600" height="394" loading="lazy"><figcaption>Vertical</figcaption></figure>
         <figure><img src="assets/logo-horizontal.png" alt="Logo horizontal" width="900" height="185" loading="lazy"><figcaption>Horizontal</figcaption></figure>
@@ -392,17 +461,17 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
         <figure><img src="assets/logo-horizontal-pixel.png" alt="Logo horizontal pixeleado" width="900" height="183" loading="lazy"><figcaption>Horizontal pixeleado</figcaption></figure>
         <figure><img src="assets/logo-chico-pixel.png" alt="Logo pequeño pixeleado" width="300" height="138" loading="lazy"><figcaption>Pequeño pixeleado</figcaption></figure>
       </div>
-      <h3 style="font-size:20px;margin:0 0 12px">Colores</h3>
+      <h3>Colores <small style="font:15px 'Hermeneus One',serif;opacity:.75">· toca uno para copiar su código</small></h3>
       <div class="swatches">
-        <div class="sw" style="--s:#231f20"><svg style="color:#f3e3c2"><use href="#bullet" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><b>Noche oscura</b>#231f20</div>
-        <div class="sw" style="--s:#f3e3c2;--t:#231f20"><svg><use href="#bullet" fill="#231f20"/></svg><b>Tierra seca</b>#f3e3c2</div>
-        <div class="sw" style="--s:#efaa3a;--t:#231f20"><svg><use href="#bullet" fill="#231f20"/></svg><b>Mediodía</b>#efaa3a</div>
-        <div class="sw" style="--s:#ef7443;--t:#231f20"><svg><use href="#bullet" fill="#231f20"/></svg><b>Ocaso</b>#ef7443</div>
-        <div class="sw" style="--s:#ce4328"><svg><use href="#bullet" fill="#231f20"/></svg><b>Atardecer</b>#ce4328</div>
-        <div class="sw" style="--s:#7c3a25"><svg><use href="#bullet" fill="#231f20"/></svg><b>Tronco</b>#7c3a25</div>
-        <div class="sw" style="--s:#284b7f"><svg><use href="#bullet" fill="#231f20"/></svg><b>Anochecer</b>#284b7f</div>
+        <button class="sw" type="button" data-hex="#231f20" style="--s:#231f20"><svg style="color:#f3e3c2"><use href="#bullet" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><b>Noche oscura</b>#231f20</button>
+        <button class="sw" type="button" data-hex="#f3e3c2" style="--s:#f3e3c2;--t:#231f20"><svg><use href="#bullet" fill="#231f20"/></svg><b>Tierra seca</b>#f3e3c2</button>
+        <button class="sw" type="button" data-hex="#efaa3a" style="--s:#efaa3a;--t:#231f20"><svg><use href="#bullet" fill="#231f20"/></svg><b>Mediodía</b>#efaa3a</button>
+        <button class="sw" type="button" data-hex="#ef7443" style="--s:#ef7443;--t:#231f20"><svg><use href="#bullet" fill="#231f20"/></svg><b>Ocaso</b>#ef7443</button>
+        <button class="sw" type="button" data-hex="#ce4328" style="--s:#ce4328"><svg><use href="#bullet" fill="#231f20"/></svg><b>Atardecer</b>#ce4328</button>
+        <button class="sw" type="button" data-hex="#7c3a25" style="--s:#7c3a25"><svg><use href="#bullet" fill="#231f20"/></svg><b>Tronco</b>#7c3a25</button>
+        <button class="sw" type="button" data-hex="#284b7f" style="--s:#284b7f"><svg><use href="#bullet" fill="#231f20"/></svg><b>Anochecer</b>#284b7f</button>
       </div>
-      <h3 style="font-size:20px;margin:0 0 12px">Tipografía</h3>
+      <h3>Tipografía</h3>
       <div class="types">
         <div><span class="a">Alfa Slab One</span><small>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</small></div>
         <div><span class="h">Hermeneus One</span><small>ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789</small></div>
@@ -411,21 +480,20 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
   </div>
 </section>
 
-<!-- ================= NARRATIVA E INSPIRACIÓN ================= -->
-<section class="divider d-narr" aria-labelledby="t-narr">
-  <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
-  <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
-  <h2 id="t-narr">Narrativa e<br>inspiración</h2>
+<!-- ================= 4. HISTORIA ================= -->
+<section class="divider d-narr" aria-hidden="true">
+  <div class="trunks"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
+  <svg class="grass l" viewBox="0 0 200 110"><use href="#grass"/></svg>
+  <h2>Narrativa e<br>inspiración</h2>
 </section>
-
-<section class="band" id="historia" aria-labelledby="t-hist">
+<section class="band" id="historia" aria-labelledby="t-hist" data-sec>
   <div class="wrap stack">
     <div class="panel pitch">
       <p class="kicker">Elevator pitch</p>
       <h2 id="t-hist" class="sr">La historia</h2>
-      <p class="lead">Hunt Duck es un juego donde el jugador deberá atravesar diferentes partes del bosque y enfrentarse a diferentes enemigos con su confiable revólver. En el camino encontrará amigos y enemigos, pero todo vale la pena por la dulce venganza.</p>
+      <p class="lead" style="margin:0">Hunt Duck es un juego donde el jugador deberá atravesar diferentes partes del bosque y enfrentarse a diferentes enemigos con su confiable revólver. En el camino encontrará amigos y enemigos, pero todo vale la pena por la dulce venganza.</p>
     </div>
-    <div class="panel story">
+    <div class="panel">
       <span class="chip">Género: Roguelike / Aventura</span>
       <p class="lead" style="font-size:clamp(19px,2.1vw,24px)">Nuestro juego es sobre un pato en búsqueda de venganza, después de la muerte de su pareja a manos de un cazador y sus perros.</p>
       <p>El jugador debe atravesar el bosque en búsqueda del cazador que mató a su pareja, y en el camino se enfrentará con diferentes tipos de perros a comando de diferentes cazadores, y se encontrará con útiles aliados y herramientas.</p>
@@ -435,25 +503,19 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
         <div><b>Moonlighter</b><p>Sigues a un mercader que vive una doble vida, adentrándose en las mazmorras de la bóveda secreta cerca de su pueblo natal, en búsqueda de artefactos para vender en su tienda.</p></div>
       </div>
     </div>
-  </div>
-</section>
-
-<section class="band" id="mundo" aria-labelledby="t-mundo" style="padding-top:0">
-  <div class="wrap stack">
-    <div class="panel world">
+    <div class="panel world" id="mundo">
       <div class="two">
         <div>
           <p class="kicker">Construcción del universo</p>
-          <h2 id="t-mundo">Un bosque con un pasado extraño</h2>
+          <h2>Un bosque con un pasado extraño</h2>
           <p>En Hunt Duck el mundo es extraño: animales que hablan y portan armas, ruinas sin explicación y extraños monstruos en los bosques, que cazan a pobres animales sin razón o sentido.</p>
           <p>Pero el mundo en realidad es una zona post apocalíptica. Después de una catástrofe de naturaleza misteriosa, los humanos abandonaron sus sociedades, y en su lugar animales dotados de inteligencia toman su lugar, siguiendo, en cierta forma, sus pasos.</p>
           <p>Pero los humanos no están extintos: algunos siguen rondando zonas abandonadas y bosques cazando por comida, pero su comida ahora es inteligente y pelea de vuelta. Los humanos tienen armas extrañas y poderosas, al igual que comando sobre los perros.</p>
           <p style="margin:0">Los animales los ven como monstruos, e intentan mantenerse lejos de ellos y los perros.</p>
         </div>
-        <figure><img src="assets/universo.jpg" alt="Boceto a lápiz de un claro del bosque con restos de autos abandonados" width="1400" height="788" loading="lazy"><figcaption>Boceto del claro del bosque</figcaption></figure>
+        <figure class="sketch"><img src="assets/universo-600.webp" srcset="assets/universo-600.webp 600w, assets/universo.webp 1400w" sizes="(max-width:820px) 92vw, 480px" alt="Boceto a lápiz de un claro del bosque con restos de autos abandonados" width="1400" height="788" loading="lazy" decoding="async"><figcaption>Boceto del claro del bosque</figcaption></figure>
       </div>
     </div>
-
     <div class="panel" style="--c:var(--medio);--ink:var(--noche)">
       <p class="kicker">Narrativa integrada</p>
       <h2 style="margin-bottom:34px">Cómo se cuenta la historia</h2>
@@ -466,12 +528,12 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
   </div>
 </section>
 
-<!-- ================= PERSONAJES ================= -->
-<section class="band" id="personajes" aria-labelledby="t-pers" style="padding-top:0">
+<!-- ================= 5. PERSONAJES ================= -->
+<section class="band" id="personajes" aria-labelledby="t-pers" data-sec style="padding-top:0">
   <div class="wrap">
-    <h2 id="t-pers" style="margin:0 0 28px">Personajes</h2>
+    <div class="sec-title"><h2 id="t-pers">Personajes</h2><p>El protagonista y quienes se interponen en su camino.</p></div>
     <div class="cast">
-      <article class="card c-pato">
+      <article class="card" style="--c:var(--tronco)">
         <div class="txt">
           <span class="role">Personaje principal</span>
           <h3>Pato Rodríguez</h3>
@@ -479,11 +541,11 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
             <div><dt>Edad</dt><dd>5 años (~30 en años pato)</dd></div>
             <div><dt>Personalidad</dt><dd>Su personalidad es fría, seria y orientada: solo tiene un objetivo en mente y nada se pondrá en su camino, pero no es demasiado arrogante para aceptar ayuda.</dd></div>
           </dl>
-          <p style="margin:20px 0 0"><a class="btn" href="ar.html?abrir=1">Háblale en AR</a></p>
+          <p style="margin:22px 0 0"><a class="btn gold" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Háblale en AR</a></p>
         </div>
-        <div class="pic"><img src="assets/pato.jpg" alt="Pato Rodríguez: pato de cuello verde con sombrero vaquero y morral, de pie en el bosque" width="900" height="900" loading="lazy"></div>
+        <div class="pic"><img src="assets/pato-600.webp" srcset="assets/pato-600.webp 600w, assets/pato.webp 900w" sizes="(max-width:760px) 92vw, 590px" alt="Pato Rodríguez: pato de cuello verde con sombrero vaquero y morral, de pie en el bosque" width="900" height="900" loading="lazy" decoding="async"></div>
       </article>
-      <article class="card c-caza">
+      <article class="card" style="--c:#3b2f33">
         <div class="txt">
           <span class="role">Antagonista · primer jefe</span>
           <h3>Cazador de las tinieblas</h3>
@@ -492,9 +554,9 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
             <div><dt>Personalidad</dt><dd>Es misterioso y extraño, un monstruo a los ojos de los animales del bosque.</dd></div>
           </dl>
         </div>
-        <div class="pic"><img src="assets/cazador.jpg" alt="Cazador de las tinieblas: figura alta con gabardina café, sombrero de ala ancha y lentes rojos" width="900" height="900" loading="lazy"></div>
+        <div class="pic"><img src="assets/cazador-600.webp" srcset="assets/cazador-600.webp 600w, assets/cazador.webp 900w" sizes="(max-width:760px) 92vw, 590px" alt="Cazador de las tinieblas: figura alta con gabardina café, sombrero de ala ancha y lentes rojos" width="900" height="900" loading="lazy" decoding="async"></div>
       </article>
-      <article class="card c-fox">
+      <article class="card" style="--c:var(--atar)">
         <div class="txt">
           <span class="role">Antagonista secundario</span>
           <h3>Foxhound</h3>
@@ -503,156 +565,105 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
             <div><dt>Personalidad</dt><dd>Es algo juguetón, pero serio a la hora de cumplir con sus responsabilidades.</dd></div>
           </dl>
         </div>
-        <div class="pic"><img src="assets/foxhound.jpg" alt="Foxhound: perro sabueso con camisa roja a cuadros, paliacate y shorts verdes" width="900" height="900" loading="lazy"></div>
+        <div class="pic"><img src="assets/foxhound-600.webp" srcset="assets/foxhound-600.webp 600w, assets/foxhound.webp 900w" sizes="(max-width:760px) 92vw, 590px" alt="Foxhound: perro sabueso con camisa roja a cuadros, paliacate y shorts verdes" width="900" height="900" loading="lazy" decoding="async"></div>
       </article>
     </div>
   </div>
 </section>
 
-<!-- ================= JUGABILIDAD ================= -->
-<section class="divider d-jueg" aria-labelledby="t-jueg">
-  <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
-  <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
-  <h2 id="t-jueg">Jugabilidad</h2>
+<!-- ================= 6. JUGABILIDAD ================= -->
+<section class="divider d-jueg" aria-hidden="true">
+  <div class="trunks"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
+  <svg class="grass l" viewBox="0 0 200 110"><use href="#grass"/></svg>
+  <h2>Jugabilidad</h2>
+</section>
+<section class="band" id="jugabilidad" aria-labelledby="t-jueg" data-sec>
+  <h2 id="t-jueg" class="sr">Jugabilidad</h2>
+  <div class="wrap gplay">
+    <article class="panel gcard" style="--c:var(--teal)">
+      <p class="kicker">Cómo se juega</p>
+      <h3>Rápido, agresivo y nunca igual</h3>
+      <div class="art" aria-hidden="true"><svg viewBox="0 0 300 200" width="300" height="200"><g fill="#f3e3c2"><path d="M20 30h150c40 0 70 10 90 22-20 12-50 22-90 22H20Z"/><path d="M50 95h150c40 0 70 10 90 22-20 12-50 22-90 22H50Z"/><path d="M20 160h150c34 0 60 8 76 18-16 10-42 18-76 18H20Z" opacity=".9"/></g></svg></div>
+      <p>La jugabilidad es rápida y agresiva. El juego se desarrolla en un ambiente “roguelike”, es decir, cada nuevo juego es diferente al anterior.</p>
+      <p style="margin:0">El tipo de juego con los enemigos es un “bullet hell”: los enemigos disparan contra el jugador balas relativamente lentas que pueden ser evitadas, y la dificultad yace en el número de enemigos y el tipo de patrón de disparo que tienen.</p>
+    </article>
+    <article class="panel gcard" style="--c:var(--anoch)">
+      <p class="kicker">Cómo progresa el jugador</p>
+      <h3>Pisos, habitaciones y jefes</h3>
+      <div class="art">
+        <svg viewBox="0 0 460 640" width="160" height="222" role="img" aria-label="Mapa de un piso: habitaciones conectadas con inicio, tienda, curación, tesoro y jefe">
+          <g stroke="#fff" stroke-width="12"><path d="M283 47h47M330 47v130M330 177v130M66 177v130M66 307h165M231 307h99M66 307v150M66 457v130M231 307v150M231 457h99M330 307v150"/></g>
+          <g fill="#fff"><rect x="166" y="0" width="118" height="96" rx="14"/><rect x="330" y="0" width="118" height="96" rx="14"/><rect x="0" y="130" width="118" height="96" rx="14"/><rect x="330" y="130" width="118" height="96" rx="14"/><rect x="0" y="260" width="118" height="96" rx="14"/><rect x="166" y="260" width="118" height="96" rx="14"/><rect x="330" y="260" width="118" height="96" rx="14"/><rect x="0" y="410" width="118" height="96" rx="14"/><rect x="166" y="410" width="118" height="96" rx="14"/><rect x="322" y="410" width="118" height="96" rx="14"/><rect x="0" y="540" width="118" height="96" rx="14"/></g>
+          <g fill="#284b7f"><path d="M374 28h6v10h6V28h6v10h6V28h4v40h-34V40Z"/><path d="M28 316c0-14 12-24 28-24 10 0 18 6 22 12l14 6-14 4c-4 6-12 10-22 10-16 0-28-2-28-8Z"/><circle cx="50" cy="303" r="4" fill="#fff"/><path d="M382 286h12v12h12v12h-12v12h-12v-12h-12v-12h12Z"/><circle cx="225" cy="458" r="17"/><path d="M36 572l12 14 11-16 11 16 12-14v26H36Z"/></g>
+        </svg>
+      </div>
+      <p style="margin:0">El jugador progresa a través de “pisos”; cada piso tiene un número específico de “habitaciones”. Hay que atravesar cada habitación sin saber qué espera del otro lado: algunas tienen enemigos y otras NPCs que curan o venden cosas. Tras explorar buena parte de las habitaciones aparece un jefe; al vencerlo se pasa al siguiente “piso”, hasta llegar al último, donde espera el jefe final.</p>
+    </article>
+    <article class="panel gcard" style="--c:var(--indigo)">
+      <p class="kicker">Mecánicas de movimiento</p>
+      <h3>Moverse, esquivar, dash</h3>
+      <div class="art"><figure class="topdown"><img src="assets/pato-topdown.webp" alt="El Pato Rodríguez visto desde arriba en un claro del bosque" width="1000" height="792" loading="lazy" decoding="async"><figcaption>Cámara “top-down”</figcaption></figure></div>
+      <p>El jugador podrá moverse hacia adelante, atrás, izquierda y derecha, y hacer dash hacia cualquier lado. El dash lo mueve rápidamente hacia donde está viendo y le da invulnerabilidad durante ese periodo. Su movimiento podrá cambiar con ítems que encontrará a lo largo del mundo.</p>
+      <div class="keys"><span>Adelante</span><span>Atrás</span><span>Izquierda</span><span>Derecha</span><span>Dash + invulnerabilidad</span></div>
+    </article>
+    <article class="panel gcard" style="--c:var(--morado)">
+      <p class="kicker">Mecánicas de juego</p>
+      <h3>Disparar, usar, interactuar</h3>
+      <div class="art"><img src="assets/iconos-mecanicas.webp" alt="Íconos de armas e ítems: escopeta, revólver, pociones y una bolsa de café" width="632" height="700" loading="lazy" decoding="async"></div>
+      <p style="margin:0">El jugador podrá disparar el arma que tenga equipada para dañar a los enemigos; usar el ítem equipado para recuperar vida, acelerar su velocidad, mejorar su daño o tener invulnerabilidad; o interactuar con el ambiente para recoger ítems, leer señales o hablar con NPCs.</p>
+    </article>
+  </div>
 </section>
 
-<section class="band" id="jugabilidad" aria-label="Detalles de jugabilidad">
-  <div class="wrap stack">
-    <div class="panel g-teal">
-      <div class="two">
-        <div>
-          <p class="kicker">Cómo se juega</p>
-          <h2>Rápido, agresivo y nunca igual</h2>
-          <p>La jugabilidad es rápida y agresiva. El juego se desarrolla en un ambiente “roguelike”, es decir, cada nuevo juego es diferente al anterior.</p>
-          <p style="margin:0">Igualmente, el tipo de juego con los enemigos es un “bullet hell”: los enemigos disparan contra el jugador balas relativamente lentas que pueden ser evitadas, y la dificultad yace en el número de enemigos y el tipo de patrón de disparo que tienen.</p>
-        </div>
-        <div class="art" aria-hidden="true">
-          <svg viewBox="0 0 300 200"><g fill="#f3e3c2"><path d="M20 30h150c40 0 70 10 90 22-20 12-50 22-90 22H20Z"/><path d="M50 95h150c40 0 70 10 90 22-20 12-50 22-90 22H50Z"/><path d="M20 160h150c34 0 60 8 76 18-16 10-42 18-76 18H20Z" opacity=".9"/></g></svg>
-        </div>
-      </div>
-    </div>
+<!-- ================= 7. ARTE CONCEPTUAL ================= -->
+<section class="divider d-arte" aria-hidden="true">
+  <div class="trunks"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
+  <svg class="grass l" viewBox="0 0 200 110"><use href="#grass"/></svg>
+  <h2>Arte<br>conceptual</h2>
+</section>
+<section class="band" id="arte" aria-labelledby="t-arte" data-sec>
+  <div class="wrap">
+    <div class="sec-title"><h2 id="t-arte" class="sr">Arte conceptual</h2><p>Toca un boceto para verlo en grande.</p></div>
+    <div class="gallery" id="gallery"><button type="button" data-full="assets/universo.webp"><img src="assets/universo-600.webp" alt="Claro del bosque con autos abandonados" width="600" height="450" loading="lazy" decoding="async"><span>El claro del bosque</span></button><button type="button" data-full="assets/arte-camioneta.webp"><img src="assets/arte-camioneta-600.webp" alt="Camioneta convertida en tienda ambulante" width="600" height="450" loading="lazy" decoding="async"><span>Tienda ambulante</span></button><button type="button" data-full="assets/arte-ave.webp"><img src="assets/arte-ave-600.webp" alt="Ave con sombrero de copa baja y moño" width="600" height="450" loading="lazy" decoding="async"><span>Personaje: ave con sombrero</span></button><button type="button" data-full="assets/arte-caseta.webp"><img src="assets/arte-caseta-600.webp" alt="Caseta con cortina y una cruz en el techo" width="600" height="450" loading="lazy" decoding="async"><span>Caseta de curación</span></button><button type="button" data-full="assets/arte-troncos.webp"><img src="assets/arte-troncos-600.webp" alt="Troncos cortados con raíces" width="600" height="450" loading="lazy" decoding="async"><span>Troncos del bosque</span></button><button type="button" data-full="assets/arte-refugio.webp"><img src="assets/arte-refugio-600.webp" alt="Refugio bajo tierra con una bandera de cruz y un animal en la entrada" width="600" height="450" loading="lazy" decoding="async"><span>Refugio</span></button><button type="button" data-full="assets/arte-enfermera.webp"><img src="assets/arte-enfermera-600.webp" alt="Personaje de cuello largo con gorro de enfermera" width="600" height="450" loading="lazy" decoding="async"><span>Personaje: enfermera</span></button></div>
+  </div>
+</section>
 
-    <div class="panel g-blue">
-      <div class="two">
-        <div>
-          <p class="kicker">Cómo progresa el jugador</p>
-          <h2>Pisos, habitaciones y jefes</h2>
-          <p style="margin:0">El jugador progresa a través de “pisos”; cada piso tiene un número específico de “habitaciones”. El jugador tiene que atravesar cada habitación sin saber qué le espera del otro lado: cada habitación es diferente, algunas tienen enemigos y algunas tienen NPCs que curarán al jugador o le ofrecerán venderle cosas. Al final, y tras explorar una buena parte de las habitaciones, el jugador se encontrará con un jefe; tras vencer al jefe pasará al siguiente “piso”, y eventualmente llegará al último piso, donde encontrará al jefe final.</p>
-        </div>
-        <div class="art">
-          <svg viewBox="0 0 460 640" role="img" aria-label="Mapa de un piso: habitaciones conectadas con inicio, tienda, curación, tesoro y jefe">
-            <g stroke="#fff" stroke-width="12"><path d="M283 47h47M330 47v130M330 177v130M66 177v130M66 307h165M231 307h99M66 307v150M66 457v130M231 307v150M231 457h99M330 307v150"/></g>
-            <g fill="#fff">
-              <rect x="166" y="0" width="118" height="96" rx="14"/><rect x="330" y="0" width="118" height="96" rx="14"/>
-              <rect x="0" y="130" width="118" height="96" rx="14"/><rect x="330" y="130" width="118" height="96" rx="14"/>
-              <rect x="0" y="260" width="118" height="96" rx="14"/><rect x="166" y="260" width="118" height="96" rx="14"/><rect x="330" y="260" width="118" height="96" rx="14"/>
-              <rect x="0" y="410" width="118" height="96" rx="14"/><rect x="166" y="410" width="118" height="96" rx="14"/><rect x="322" y="410" width="118" height="96" rx="14"/>
-              <rect x="0" y="540" width="118" height="96" rx="14"/>
-            </g>
-            <g fill="#284b7f">
-              <path d="M374 28h6v10h6V28h6v10h6V28h4v40h-34V40Z"/>
-              <path d="M28 316c0-14 12-24 28-24 10 0 18 6 22 12l14 6-14 4c-4 6-12 10-22 10-16 0-28-2-28-8Z"/><circle cx="50" cy="303" r="4" fill="#fff"/>
-              <path d="M382 286h12v12h12v12h-12v12h-12v-12h-12v-12h12Z"/>
-              <circle cx="225" cy="458" r="17"/>
-              <path d="M36 572l12 14 11-16 11 16 12-14v26H36Z"/>
-            </g>
-          </svg>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel g-indigo">
-      <div class="two">
-        <div>
-          <p class="kicker">Mecánicas de movimiento</p>
-          <h2>Moverse, esquivar, dash</h2>
-          <p>El jugador podrá moverse hacia adelante, atrás, izquierda y derecha; igualmente podrá hacer dash hacia cualquier lado. El dash te mueve rápidamente hacia la dirección que estás viendo y te da invulnerabilidad durante ese periodo.</p>
-          <p>Su movimiento podrá ser afectado por diferentes ítems que encontrará a lo largo del mundo.</p>
-          <div class="keys"><span>Adelante</span><span>Atrás</span><span>Izquierda</span><span>Derecha</span><span>Dash + invulnerabilidad</span></div>
-        </div>
-        <figure class="topdown"><img src="assets/pato-topdown.jpg" alt="El Pato Rodríguez visto desde arriba en un claro del bosque" width="1100" height="871" loading="lazy"><figcaption>Cámara “top-down”</figcaption></figure>
-      </div>
-    </div>
-
-    <div class="panel g-purple">
-      <div class="two">
-        <div>
-          <p class="kicker">Mecánicas de juego</p>
-          <h2>Disparar, usar, interactuar</h2>
-          <p style="margin:0">El jugador podrá disparar el arma que tenga equipada para dañar a los enemigos; usar el ítem equipado para recuperar vida, acelerar su velocidad, mejorar su daño o tener invulnerabilidad; o interactuar con el ambiente para recoger ítems, leer señales o hablar con NPCs.</p>
-        </div>
-        <div class="art"><img src="assets/iconos-mecanicas.png" alt="Íconos de armas e ítems: escopeta, revólver, pociones y una bolsa de café" width="632" height="700" loading="lazy"></div>
-      </div>
+<!-- ================= 8. PLATAFORMA ================= -->
+<section class="band" id="plataforma" aria-labelledby="t-plat" data-sec style="padding-top:0">
+  <div class="wrap">
+    <div class="panel plat">
+      <p class="kicker">Plataforma</p>
+      <h2 id="t-plat">Para PC, en Steam e itch.io</h2>
+      <p>El juego estará disponible en plataformas digitales tales como Steam e itch.io, exclusivamente para PC. Contará con un demo gratis.</p>
+      <div class="stores"><div class="store">Steam<small>Próximamente</small></div><div class="store">itch.io<small>Próximamente</small></div></div>
+      <div class="facts"><span>Exclusivo para PC</span><span>Demo gratis</span><span>Roguelike / Aventura</span></div>
     </div>
   </div>
 </section>
 
-<!-- ================= COMPARTIR (QR) ================= -->
-<section class="share" id="compartir" aria-labelledby="t-share">
+<!-- ================= 9. COMPARTIR ================= -->
+<section class="share" id="compartir" aria-labelledby="t-share" data-sec>
   <div class="wrap share-grid">
-    <figure class="qrcard2" id="qrCard">
+    <figure class="qrcard" id="qrCard">
       <img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183" loading="lazy">
-      <svg class="qrsvg" viewBox="0 0 49 49" shape-rendering="crispEdges" role="img" aria-label="Código QR del sitio de Hunt Duck"><rect width="49" height="49" fill="#fff"/><path fill="#231f20" d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM19 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM29 4h1v1h-1zM32 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM38 4h1v1h-1zM39 4h1v1h-1zM40 4h1v1h-1zM41 4h1v1h-1zM42 4h1v1h-1zM43 4h1v1h-1zM44 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM22 5h1v1h-1zM25 5h1v1h-1zM26 5h1v1h-1zM29 5h1v1h-1zM30 5h1v1h-1zM31 5h1v1h-1zM32 5h1v1h-1zM34 5h1v1h-1zM36 5h1v1h-1zM38 5h1v1h-1zM44 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM29 6h1v1h-1zM31 6h1v1h-1zM32 6h1v1h-1zM36 6h1v1h-1zM38 6h1v1h-1zM40 6h1v1h-1zM41 6h1v1h-1zM42 6h1v1h-1zM44 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1zM18 7h1v1h-1zM21 7h1v1h-1zM22 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM25 7h1v1h-1zM26 7h1v1h-1zM30 7h1v1h-1zM31 7h1v1h-1zM32 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM38 7h1v1h-1zM40 7h1v1h-1zM41 7h1v1h-1zM42 7h1v1h-1zM44 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM26 8h1v1h-1zM29 8h1v1h-1zM32 8h1v1h-1zM35 8h1v1h-1zM36 8h1v1h-1zM38 8h1v1h-1zM40 8h1v1h-1zM41 8h1v1h-1zM42 8h1v1h-1zM44 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM22 9h1v1h-1zM24 9h1v1h-1zM25 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM28 9h1v1h-1zM30 9h1v1h-1zM31 9h1v1h-1zM32 9h1v1h-1zM34 9h1v1h-1zM36 9h1v1h-1zM38 9h1v1h-1zM44 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h1v1h-1zM36 10h1v1h-1zM38 10h1v1h-1zM39 10h1v1h-1zM40 10h1v1h-1zM41 10h1v1h-1zM42 10h1v1h-1zM43 10h1v1h-1zM44 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM26 11h1v1h-1zM27 11h1v1h-1zM28 11h1v1h-1zM31 11h1v1h-1zM36 11h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM33 12h1v1h-1zM35 12h1v1h-1zM37 12h1v1h-1zM38 12h1v1h-1zM39 12h1v1h-1zM42 12h1v1h-1zM43 12h1v1h-1zM44 12h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM20 13h1v1h-1zM24 13h1v1h-1zM29 13h1v1h-1zM30 13h1v1h-1zM32 13h1v1h-1zM35 13h1v1h-1zM36 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM40 13h1v1h-1zM42 13h1v1h-1zM43 13h1v1h-1zM44 13h1v1h-1zM4 14h1v1h-1zM7 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM23 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM30 14h1v1h-1zM31 14h1v1h-1zM33 14h1v1h-1zM36 14h1v1h-1zM38 14h1v1h-1zM39 14h1v1h-1zM40 14h1v1h-1zM43 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM20 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM28 15h1v1h-1zM29 15h1v1h-1zM32 15h1v1h-1zM35 15h1v1h-1zM36 15h1v1h-1zM38 15h1v1h-1zM41 15h1v1h-1zM44 15h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM24 16h1v1h-1zM26 16h1v1h-1zM28 16h1v1h-1zM29 16h1v1h-1zM32 16h1v1h-1zM33 16h1v1h-1zM35 16h1v1h-1zM37 16h1v1h-1zM39 16h1v1h-1zM41 16h1v1h-1zM42 16h1v1h-1zM43 16h1v1h-1zM44 16h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM8 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM26 17h1v1h-1zM29 17h1v1h-1zM31 17h1v1h-1zM33 17h1v1h-1zM36 17h1v1h-1zM37 17h1v1h-1zM40 17h1v1h-1zM41 17h1v1h-1zM42 17h1v1h-1zM44 17h1v1h-1zM5 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM21 18h1v1h-1zM25 18h1v1h-1zM28 18h1v1h-1zM31 18h1v1h-1zM32 18h1v1h-1zM33 18h1v1h-1zM35 18h1v1h-1zM37 18h1v1h-1zM39 18h1v1h-1zM40 18h1v1h-1zM4 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM9 19h1v1h-1zM14 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM19 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM25 19h1v1h-1zM28 19h1v1h-1zM30 19h1v1h-1zM31 19h1v1h-1zM34 19h1v1h-1zM35 19h1v1h-1zM36 19h1v1h-1zM38 19h1v1h-1zM40 19h1v1h-1zM43 19h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM22 20h1v1h-1zM28 20h1v1h-1zM30 20h1v1h-1zM31 20h1v1h-1zM32 20h1v1h-1zM33 20h1v1h-1zM35 20h1v1h-1zM36 20h1v1h-1zM37 20h1v1h-1zM39 20h1v1h-1zM41 20h1v1h-1zM42 20h1v1h-1zM43 20h1v1h-1zM44 20h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM12 21h1v1h-1zM16 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM32 21h1v1h-1zM33 21h1v1h-1zM35 21h1v1h-1zM36 21h1v1h-1zM38 21h1v1h-1zM39 21h1v1h-1zM40 21h1v1h-1zM41 21h1v1h-1zM43 21h1v1h-1zM44 21h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM30 22h1v1h-1zM31 22h1v1h-1zM33 22h1v1h-1zM37 22h1v1h-1zM40 22h1v1h-1zM41 22h1v1h-1zM7 23h1v1h-1zM9 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM18 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM30 23h1v1h-1zM31 23h1v1h-1zM32 23h1v1h-1zM33 23h1v1h-1zM34 23h1v1h-1zM37 23h1v1h-1zM40 23h1v1h-1zM41 23h1v1h-1zM7 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM23 24h1v1h-1zM30 24h1v1h-1zM31 24h1v1h-1zM35 24h1v1h-1zM37 24h1v1h-1zM42 24h1v1h-1zM4 25h1v1h-1zM5 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM14 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM23 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM32 25h1v1h-1zM34 25h1v1h-1zM35 25h1v1h-1zM38 25h1v1h-1zM40 25h1v1h-1zM41 25h1v1h-1zM42 25h1v1h-1zM43 25h1v1h-1zM44 25h1v1h-1zM4 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM13 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM20 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM31 26h1v1h-1zM32 26h1v1h-1zM33 26h1v1h-1zM34 26h1v1h-1zM36 26h1v1h-1zM38 26h1v1h-1zM41 26h1v1h-1zM4 27h1v1h-1zM6 27h1v1h-1zM7 27h1v1h-1zM8 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM26 27h1v1h-1zM27 27h1v1h-1zM28 27h1v1h-1zM30 27h1v1h-1zM32 27h1v1h-1zM34 27h1v1h-1zM38 27h1v1h-1zM40 27h1v1h-1zM41 27h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM31 28h1v1h-1zM33 28h1v1h-1zM37 28h1v1h-1zM42 28h1v1h-1zM43 28h1v1h-1zM4 29h1v1h-1zM7 29h1v1h-1zM9 29h1v1h-1zM11 29h1v1h-1zM13 29h1v1h-1zM17 29h1v1h-1zM18 29h1v1h-1zM19 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM24 29h1v1h-1zM26 29h1v1h-1zM32 29h1v1h-1zM34 29h1v1h-1zM35 29h1v1h-1zM37 29h1v1h-1zM38 29h1v1h-1zM39 29h1v1h-1zM40 29h1v1h-1zM41 29h1v1h-1zM43 29h1v1h-1zM44 29h1v1h-1zM8 30h1v1h-1zM9 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM15 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM20 30h1v1h-1zM21 30h1v1h-1zM22 30h1v1h-1zM24 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM30 30h1v1h-1zM31 30h1v1h-1zM32 30h1v1h-1zM34 30h1v1h-1zM36 30h1v1h-1zM38 30h1v1h-1zM5 31h1v1h-1zM7 31h1v1h-1zM8 31h1v1h-1zM9 31h1v1h-1zM11 31h1v1h-1zM12 31h1v1h-1zM17 31h1v1h-1zM19 31h1v1h-1zM20 31h1v1h-1zM23 31h1v1h-1zM24 31h1v1h-1zM27 31h1v1h-1zM31 31h1v1h-1zM35 31h1v1h-1zM36 31h1v1h-1zM37 31h1v1h-1zM38 31h1v1h-1zM39 31h1v1h-1zM41 31h1v1h-1zM44 31h1v1h-1zM4 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM15 32h1v1h-1zM16 32h1v1h-1zM17 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM21 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1zM31 32h1v1h-1zM33 32h1v1h-1zM34 32h1v1h-1zM35 32h1v1h-1zM36 32h1v1h-1zM38 32h1v1h-1zM39 32h1v1h-1zM41 32h1v1h-1zM42 32h1v1h-1zM43 32h1v1h-1zM4 33h1v1h-1zM5 33h1v1h-1zM12 33h1v1h-1zM13 33h1v1h-1zM15 33h1v1h-1zM17 33h1v1h-1zM19 33h1v1h-1zM24 33h1v1h-1zM25 33h1v1h-1zM31 33h1v1h-1zM32 33h1v1h-1zM34 33h1v1h-1zM37 33h1v1h-1zM40 33h1v1h-1zM43 33h1v1h-1zM44 33h1v1h-1zM4 34h1v1h-1zM8 34h1v1h-1zM10 34h1v1h-1zM12 34h1v1h-1zM14 34h1v1h-1zM15 34h1v1h-1zM23 34h1v1h-1zM24 34h1v1h-1zM25 34h1v1h-1zM26 34h1v1h-1zM27 34h1v1h-1zM28 34h1v1h-1zM30 34h1v1h-1zM36 34h1v1h-1zM37 34h1v1h-1zM38 34h1v1h-1zM42 34h1v1h-1zM4 35h1v1h-1zM7 35h1v1h-1zM8 35h1v1h-1zM11 35h1v1h-1zM14 35h1v1h-1zM16 35h1v1h-1zM18 35h1v1h-1zM19 35h1v1h-1zM20 35h1v1h-1zM22 35h1v1h-1zM23 35h1v1h-1zM26 35h1v1h-1zM27 35h1v1h-1zM32 35h1v1h-1zM34 35h1v1h-1zM37 35h1v1h-1zM38 35h1v1h-1zM40 35h1v1h-1zM43 35h1v1h-1zM4 36h1v1h-1zM10 36h1v1h-1zM11 36h1v1h-1zM13 36h1v1h-1zM14 36h1v1h-1zM15 36h1v1h-1zM16 36h1v1h-1zM17 36h1v1h-1zM18 36h1v1h-1zM19 36h1v1h-1zM20 36h1v1h-1zM21 36h1v1h-1zM23 36h1v1h-1zM27 36h1v1h-1zM28 36h1v1h-1zM30 36h1v1h-1zM33 36h1v1h-1zM34 36h1v1h-1zM36 36h1v1h-1zM37 36h1v1h-1zM38 36h1v1h-1zM39 36h1v1h-1zM40 36h1v1h-1zM41 36h1v1h-1zM42 36h1v1h-1zM12 37h1v1h-1zM13 37h1v1h-1zM16 37h1v1h-1zM19 37h1v1h-1zM20 37h1v1h-1zM21 37h1v1h-1zM22 37h1v1h-1zM23 37h1v1h-1zM24 37h1v1h-1zM26 37h1v1h-1zM28 37h1v1h-1zM29 37h1v1h-1zM32 37h1v1h-1zM34 37h1v1h-1zM36 37h1v1h-1zM40 37h1v1h-1zM43 37h1v1h-1zM44 37h1v1h-1zM4 38h1v1h-1zM5 38h1v1h-1zM6 38h1v1h-1zM7 38h1v1h-1zM8 38h1v1h-1zM9 38h1v1h-1zM10 38h1v1h-1zM14 38h1v1h-1zM17 38h1v1h-1zM20 38h1v1h-1zM21 38h1v1h-1zM22 38h1v1h-1zM25 38h1v1h-1zM28 38h1v1h-1zM29 38h1v1h-1zM31 38h1v1h-1zM32 38h1v1h-1zM34 38h1v1h-1zM35 38h1v1h-1zM36 38h1v1h-1zM38 38h1v1h-1zM40 38h1v1h-1zM42 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM14 39h1v1h-1zM16 39h1v1h-1zM17 39h1v1h-1zM20 39h1v1h-1zM22 39h1v1h-1zM23 39h1v1h-1zM24 39h1v1h-1zM25 39h1v1h-1zM26 39h1v1h-1zM28 39h1v1h-1zM29 39h1v1h-1zM31 39h1v1h-1zM32 39h1v1h-1zM35 39h1v1h-1zM36 39h1v1h-1zM40 39h1v1h-1zM44 39h1v1h-1zM4 40h1v1h-1zM6 40h1v1h-1zM7 40h1v1h-1zM8 40h1v1h-1zM10 40h1v1h-1zM12 40h1v1h-1zM14 40h1v1h-1zM15 40h1v1h-1zM18 40h1v1h-1zM19 40h1v1h-1zM20 40h1v1h-1zM23 40h1v1h-1zM24 40h1v1h-1zM26 40h1v1h-1zM27 40h1v1h-1zM29 40h1v1h-1zM34 40h1v1h-1zM36 40h1v1h-1zM37 40h1v1h-1zM38 40h1v1h-1zM39 40h1v1h-1zM40 40h1v1h-1zM42 40h1v1h-1zM4 41h1v1h-1zM6 41h1v1h-1zM7 41h1v1h-1zM8 41h1v1h-1zM10 41h1v1h-1zM12 41h1v1h-1zM14 41h1v1h-1zM15 41h1v1h-1zM17 41h1v1h-1zM19 41h1v1h-1zM23 41h1v1h-1zM24 41h1v1h-1zM26 41h1v1h-1zM28 41h1v1h-1zM30 41h1v1h-1zM32 41h1v1h-1zM35 41h1v1h-1zM36 41h1v1h-1zM37 41h1v1h-1zM39 41h1v1h-1zM44 41h1v1h-1zM4 42h1v1h-1zM6 42h1v1h-1zM7 42h1v1h-1zM8 42h1v1h-1zM10 42h1v1h-1zM12 42h1v1h-1zM13 42h1v1h-1zM14 42h1v1h-1zM15 42h1v1h-1zM17 42h1v1h-1zM18 42h1v1h-1zM22 42h1v1h-1zM23 42h1v1h-1zM24 42h1v1h-1zM25 42h1v1h-1zM26 42h1v1h-1zM30 42h1v1h-1zM31 42h1v1h-1zM33 42h1v1h-1zM34 42h1v1h-1zM35 42h1v1h-1zM36 42h1v1h-1zM37 42h1v1h-1zM38 42h1v1h-1zM39 42h1v1h-1zM40 42h1v1h-1zM41 42h1v1h-1zM43 42h1v1h-1zM4 43h1v1h-1zM10 43h1v1h-1zM13 43h1v1h-1zM15 43h1v1h-1zM16 43h1v1h-1zM18 43h1v1h-1zM24 43h1v1h-1zM26 43h1v1h-1zM28 43h1v1h-1zM29 43h1v1h-1zM30 43h1v1h-1zM32 43h1v1h-1zM35 43h1v1h-1zM36 43h1v1h-1zM37 43h1v1h-1zM40 43h1v1h-1zM41 43h1v1h-1zM43 43h1v1h-1zM4 44h1v1h-1zM5 44h1v1h-1zM6 44h1v1h-1zM7 44h1v1h-1zM8 44h1v1h-1zM9 44h1v1h-1zM10 44h1v1h-1zM13 44h1v1h-1zM19 44h1v1h-1zM21 44h1v1h-1zM27 44h1v1h-1zM30 44h1v1h-1zM33 44h1v1h-1zM37 44h1v1h-1zM39 44h1v1h-1zM40 44h1v1h-1zM41 44h1v1h-1zM42 44h1v1h-1z"/></svg>
-      <figcaption>Escanea y entra a Hunt Duck</figcaption>
+      <div id="qrHere"><svg class="qrsvg" viewBox="0 0 41 41" shape-rendering="crispEdges" role="img" aria-label="Código QR del sitio de Hunt Duck"><rect width="41" height="41" fill="#fff"/><path fill="#231f20" d="M4 4h7v1h-7zM14 4h1v1h-1zM16 4h1v1h-1zM20 4h1v1h-1zM23 4h1v1h-1zM27 4h1v1h-1zM30 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM14 5h1v1h-1zM16 5h1v1h-1zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM30 5h1v1h-1zM36 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h3v1h-3zM25 6h3v1h-3zM30 6h1v1h-1zM32 6h3v1h-3zM36 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h2v1h-2zM15 7h1v1h-1zM19 7h1v1h-1zM22 7h1v1h-1zM27 7h2v1h-2zM30 7h1v1h-1zM32 7h3v1h-3zM36 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h3v1h-3zM16 8h5v1h-5zM24 8h2v1h-2zM27 8h1v1h-1zM30 8h1v1h-1zM32 8h3v1h-3zM36 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM22 9h2v1h-2zM26 9h1v1h-1zM30 9h1v1h-1zM36 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h7v1h-7zM12 11h1v1h-1zM14 11h3v1h-3zM20 11h1v1h-1zM23 11h6v1h-6zM4 12h1v1h-1zM6 12h5v1h-5zM14 12h2v1h-2zM17 12h2v1h-2zM20 12h5v1h-5zM26 12h1v1h-1zM28 12h1v1h-1zM30 12h5v1h-5zM4 13h1v1h-1zM7 13h1v1h-1zM12 13h1v1h-1zM15 13h4v1h-4zM20 13h4v1h-4zM27 13h1v1h-1zM30 13h2v1h-2zM33 13h2v1h-2zM36 13h1v1h-1zM4 14h2v1h-2zM9 14h2v1h-2zM12 14h3v1h-3zM17 14h5v1h-5zM25 14h2v1h-2zM29 14h2v1h-2zM32 14h1v1h-1zM34 14h2v1h-2zM5 15h1v1h-1zM8 15h1v1h-1zM11 15h2v1h-2zM14 15h1v1h-1zM17 15h1v1h-1zM19 15h1v1h-1zM21 15h2v1h-2zM25 15h2v1h-2zM28 15h1v1h-1zM30 15h1v1h-1zM32 15h3v1h-3zM36 15h1v1h-1zM6 16h2v1h-2zM10 16h1v1h-1zM12 16h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM24 16h1v1h-1zM26 16h1v1h-1zM28 16h2v1h-2zM31 16h3v1h-3zM35 16h2v1h-2zM5 17h2v1h-2zM8 17h1v1h-1zM11 17h2v1h-2zM16 17h2v1h-2zM19 17h1v1h-1zM21 17h2v1h-2zM25 17h1v1h-1zM27 17h1v1h-1zM29 17h2v1h-2zM35 17h2v1h-2zM4 18h4v1h-4zM9 18h3v1h-3zM13 18h2v1h-2zM16 18h2v1h-2zM19 18h2v1h-2zM24 18h3v1h-3zM29 18h2v1h-2zM33 18h3v1h-3zM4 19h3v1h-3zM8 19h1v1h-1zM11 19h1v1h-1zM13 19h7v1h-7zM25 19h2v1h-2zM29 19h2v1h-2zM33 19h2v1h-2zM4 20h1v1h-1zM8 20h3v1h-3zM13 20h7v1h-7zM21 20h1v1h-1zM24 20h1v1h-1zM26 20h1v1h-1zM28 20h2v1h-2zM31 20h2v1h-2zM36 20h1v1h-1zM4 21h1v1h-1zM8 21h1v1h-1zM14 21h1v1h-1zM16 21h3v1h-3zM20 21h1v1h-1zM23 21h1v1h-1zM25 21h1v1h-1zM27 21h1v1h-1zM30 21h2v1h-2zM33 21h2v1h-2zM36 21h1v1h-1zM4 22h1v1h-1zM6 22h2v1h-2zM10 22h2v1h-2zM13 22h1v1h-1zM16 22h1v1h-1zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h2v1h-2zM29 22h1v1h-1zM31 22h2v1h-2zM34 22h1v1h-1zM5 23h2v1h-2zM8 23h2v1h-2zM12 23h3v1h-3zM16 23h1v1h-1zM20 23h1v1h-1zM25 23h4v1h-4zM31 23h4v1h-4zM36 23h1v1h-1zM4 24h2v1h-2zM9 24h2v1h-2zM12 24h1v1h-1zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h2v1h-2zM22 24h1v1h-1zM26 24h1v1h-1zM32 24h2v1h-2zM4 25h2v1h-2zM7 25h1v1h-1zM9 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM16 25h5v1h-5zM24 25h1v1h-1zM26 25h2v1h-2zM30 25h1v1h-1zM33 25h1v1h-1zM36 25h1v1h-1zM4 26h1v1h-1zM7 26h4v1h-4zM13 26h1v1h-1zM16 26h1v1h-1zM21 26h1v1h-1zM23 26h1v1h-1zM25 26h2v1h-2zM28 26h1v1h-1zM31 26h1v1h-1zM33 26h1v1h-1zM35 26h1v1h-1zM4 27h1v1h-1zM6 27h2v1h-2zM9 27h1v1h-1zM11 27h1v1h-1zM17 27h1v1h-1zM20 27h1v1h-1zM23 27h3v1h-3zM29 27h1v1h-1zM31 27h2v1h-2zM34 27h2v1h-2zM4 28h1v1h-1zM6 28h2v1h-2zM9 28h2v1h-2zM13 28h2v1h-2zM16 28h2v1h-2zM21 28h1v1h-1zM23 28h2v1h-2zM28 28h5v1h-5zM12 29h4v1h-4zM18 29h1v1h-1zM20 29h2v1h-2zM23 29h1v1h-1zM25 29h2v1h-2zM28 29h1v1h-1zM32 29h1v1h-1zM34 29h1v1h-1zM36 29h1v1h-1zM4 30h7v1h-7zM13 30h1v1h-1zM16 30h2v1h-2zM19 30h1v1h-1zM21 30h1v1h-1zM27 30h2v1h-2zM30 30h1v1h-1zM32 30h1v1h-1zM34 30h2v1h-2zM4 31h1v1h-1zM10 31h1v1h-1zM12 31h1v1h-1zM18 31h1v1h-1zM20 31h4v1h-4zM25 31h1v1h-1zM27 31h2v1h-2zM32 31h4v1h-4zM4 32h1v1h-1zM6 32h3v1h-3zM10 32h1v1h-1zM12 32h4v1h-4zM18 32h1v1h-1zM20 32h1v1h-1zM28 32h6v1h-6zM35 32h1v1h-1zM4 33h1v1h-1zM6 33h3v1h-3zM10 33h1v1h-1zM12 33h2v1h-2zM16 33h1v1h-1zM19 33h1v1h-1zM22 33h1v1h-1zM25 33h1v1h-1zM29 33h1v1h-1zM32 33h2v1h-2zM35 33h2v1h-2zM4 34h1v1h-1zM6 34h3v1h-3zM10 34h1v1h-1zM12 34h1v1h-1zM14 34h1v1h-1zM17 34h1v1h-1zM19 34h2v1h-2zM22 34h1v1h-1zM24 34h1v1h-1zM28 34h4v1h-4zM33 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM13 35h1v1h-1zM17 35h1v1h-1zM19 35h1v1h-1zM23 35h3v1h-3zM29 35h2v1h-2zM32 35h3v1h-3zM4 36h7v1h-7zM12 36h1v1h-1zM15 36h5v1h-5zM21 36h4v1h-4zM27 36h3v1h-3zM31 36h1v1h-1zM35 36h1v1h-1z"/></svg></div>
+      <figcaption id="qrCap">Escanea y entra a Hunt Duck</figcaption>
     </figure>
     <div>
-      <span class="arx-badge">Comparte</span>
+      <span class="badge">Comparte</span>
       <h2 id="t-share">Pásale el pato a tus amigos</h2>
-      <p class="share-lead">Que escaneen este código con la cámara del celular: entran directo al sitio y desde ahí a la AR.</p>
-      <p class="share-url"><a href="https://arcangel221001-wq.github.io/hunt-duck-ar/">arcangel221001-wq.github.io/hunt-duck-ar</a></p>
+      <p class="share-lead">Elige a dónde lleva el código: al sitio completo o directo a la cámara de AR.</p>
+      <div class="tabs" role="tablist" aria-label="Destino del código">
+        <button type="button" role="tab" aria-selected="true" data-qr="sitio">Sitio</button>
+        <button type="button" role="tab" aria-selected="false" data-qr="ar">Directo a la AR</button>
+      </div>
+      <p class="share-url" style="margin:14px 0 0"><a id="qrUrl" href="https://arcangel221001-wq.github.io/hunt-duck-ar/">arcangel221001-wq.github.io/hunt-duck-ar/</a></p>
       <div class="share-btns">
         <button class="btn hot" type="button" id="shareBtn">Compartir</button>
         <button class="btn" type="button" id="copyBtn">Copiar enlace</button>
         <button class="btn" type="button" id="qrDl">Descargar QR</button>
         <button class="btn" type="button" id="qrBig">Mostrar en grande</button>
       </div>
-      <p class="share-msg" id="shareMsg" role="status"></p>
-    </div>
-  </div>
-</section>
-
-<dialog id="qrFull" class="qrfull" aria-label="Código QR en grande">
-  <div class="qrfull-in">
-    <img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183">
-    <svg class="qrsvg" viewBox="0 0 49 49" shape-rendering="crispEdges" role="img" aria-label="Código QR del sitio de Hunt Duck"><rect width="49" height="49" fill="#fff"/><path fill="#231f20" d="M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM12 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM17 4h1v1h-1zM19 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM29 4h1v1h-1zM32 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM38 4h1v1h-1zM39 4h1v1h-1zM40 4h1v1h-1zM41 4h1v1h-1zM42 4h1v1h-1zM43 4h1v1h-1zM44 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM13 5h1v1h-1zM16 5h1v1h-1zM17 5h1v1h-1zM22 5h1v1h-1zM25 5h1v1h-1zM26 5h1v1h-1zM29 5h1v1h-1zM30 5h1v1h-1zM31 5h1v1h-1zM32 5h1v1h-1zM34 5h1v1h-1zM36 5h1v1h-1zM38 5h1v1h-1zM44 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM17 6h1v1h-1zM18 6h1v1h-1zM22 6h1v1h-1zM23 6h1v1h-1zM25 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM29 6h1v1h-1zM31 6h1v1h-1zM32 6h1v1h-1zM36 6h1v1h-1zM38 6h1v1h-1zM40 6h1v1h-1zM41 6h1v1h-1zM42 6h1v1h-1zM44 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM13 7h1v1h-1zM14 7h1v1h-1zM15 7h1v1h-1zM17 7h1v1h-1zM18 7h1v1h-1zM21 7h1v1h-1zM22 7h1v1h-1zM23 7h1v1h-1zM24 7h1v1h-1zM25 7h1v1h-1zM26 7h1v1h-1zM30 7h1v1h-1zM31 7h1v1h-1zM32 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM38 7h1v1h-1zM40 7h1v1h-1zM41 7h1v1h-1zM42 7h1v1h-1zM44 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM13 8h1v1h-1zM26 8h1v1h-1zM29 8h1v1h-1zM32 8h1v1h-1zM35 8h1v1h-1zM36 8h1v1h-1zM38 8h1v1h-1zM40 8h1v1h-1zM41 8h1v1h-1zM42 8h1v1h-1zM44 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM14 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM22 9h1v1h-1zM24 9h1v1h-1zM25 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM28 9h1v1h-1zM30 9h1v1h-1zM31 9h1v1h-1zM32 9h1v1h-1zM34 9h1v1h-1zM36 9h1v1h-1zM38 9h1v1h-1zM44 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h1v1h-1zM36 10h1v1h-1zM38 10h1v1h-1zM39 10h1v1h-1zM40 10h1v1h-1zM41 10h1v1h-1zM42 10h1v1h-1zM43 10h1v1h-1zM44 10h1v1h-1zM12 11h1v1h-1zM13 11h1v1h-1zM14 11h1v1h-1zM15 11h1v1h-1zM17 11h1v1h-1zM18 11h1v1h-1zM20 11h1v1h-1zM26 11h1v1h-1zM27 11h1v1h-1zM28 11h1v1h-1zM31 11h1v1h-1zM36 11h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM10 12h1v1h-1zM12 12h1v1h-1zM13 12h1v1h-1zM15 12h1v1h-1zM16 12h1v1h-1zM21 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM26 12h1v1h-1zM27 12h1v1h-1zM28 12h1v1h-1zM33 12h1v1h-1zM35 12h1v1h-1zM37 12h1v1h-1zM38 12h1v1h-1zM39 12h1v1h-1zM42 12h1v1h-1zM43 12h1v1h-1zM44 12h1v1h-1zM4 13h1v1h-1zM7 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM17 13h1v1h-1zM18 13h1v1h-1zM20 13h1v1h-1zM24 13h1v1h-1zM29 13h1v1h-1zM30 13h1v1h-1zM32 13h1v1h-1zM35 13h1v1h-1zM36 13h1v1h-1zM37 13h1v1h-1zM38 13h1v1h-1zM39 13h1v1h-1zM40 13h1v1h-1zM42 13h1v1h-1zM43 13h1v1h-1zM44 13h1v1h-1zM4 14h1v1h-1zM7 14h1v1h-1zM9 14h1v1h-1zM10 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM18 14h1v1h-1zM21 14h1v1h-1zM22 14h1v1h-1zM23 14h1v1h-1zM26 14h1v1h-1zM27 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM30 14h1v1h-1zM31 14h1v1h-1zM33 14h1v1h-1zM36 14h1v1h-1zM38 14h1v1h-1zM39 14h1v1h-1zM40 14h1v1h-1zM43 14h1v1h-1zM4 15h1v1h-1zM5 15h1v1h-1zM12 15h1v1h-1zM14 15h1v1h-1zM20 15h1v1h-1zM22 15h1v1h-1zM24 15h1v1h-1zM27 15h1v1h-1zM28 15h1v1h-1zM29 15h1v1h-1zM32 15h1v1h-1zM35 15h1v1h-1zM36 15h1v1h-1zM38 15h1v1h-1zM41 15h1v1h-1zM44 15h1v1h-1zM7 16h1v1h-1zM8 16h1v1h-1zM9 16h1v1h-1zM10 16h1v1h-1zM13 16h1v1h-1zM15 16h1v1h-1zM17 16h1v1h-1zM21 16h1v1h-1zM23 16h1v1h-1zM24 16h1v1h-1zM26 16h1v1h-1zM28 16h1v1h-1zM29 16h1v1h-1zM32 16h1v1h-1zM33 16h1v1h-1zM35 16h1v1h-1zM37 16h1v1h-1zM39 16h1v1h-1zM41 16h1v1h-1zM42 16h1v1h-1zM43 16h1v1h-1zM44 16h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM8 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM17 17h1v1h-1zM18 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM22 17h1v1h-1zM23 17h1v1h-1zM24 17h1v1h-1zM26 17h1v1h-1zM29 17h1v1h-1zM31 17h1v1h-1zM33 17h1v1h-1zM36 17h1v1h-1zM37 17h1v1h-1zM40 17h1v1h-1zM41 17h1v1h-1zM42 17h1v1h-1zM44 17h1v1h-1zM5 18h1v1h-1zM7 18h1v1h-1zM10 18h1v1h-1zM13 18h1v1h-1zM14 18h1v1h-1zM15 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM21 18h1v1h-1zM25 18h1v1h-1zM28 18h1v1h-1zM31 18h1v1h-1zM32 18h1v1h-1zM33 18h1v1h-1zM35 18h1v1h-1zM37 18h1v1h-1zM39 18h1v1h-1zM40 18h1v1h-1zM4 19h1v1h-1zM5 19h1v1h-1zM7 19h1v1h-1zM9 19h1v1h-1zM14 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM19 19h1v1h-1zM22 19h1v1h-1zM23 19h1v1h-1zM24 19h1v1h-1zM25 19h1v1h-1zM28 19h1v1h-1zM30 19h1v1h-1zM31 19h1v1h-1zM34 19h1v1h-1zM35 19h1v1h-1zM36 19h1v1h-1zM38 19h1v1h-1zM40 19h1v1h-1zM43 19h1v1h-1zM4 20h1v1h-1zM6 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h1v1h-1zM16 20h1v1h-1zM17 20h1v1h-1zM18 20h1v1h-1zM22 20h1v1h-1zM28 20h1v1h-1zM30 20h1v1h-1zM31 20h1v1h-1zM32 20h1v1h-1zM33 20h1v1h-1zM35 20h1v1h-1zM36 20h1v1h-1zM37 20h1v1h-1zM39 20h1v1h-1zM41 20h1v1h-1zM42 20h1v1h-1zM43 20h1v1h-1zM44 20h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM12 21h1v1h-1zM16 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM20 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM32 21h1v1h-1zM33 21h1v1h-1zM35 21h1v1h-1zM36 21h1v1h-1zM38 21h1v1h-1zM39 21h1v1h-1zM40 21h1v1h-1zM41 21h1v1h-1zM43 21h1v1h-1zM44 21h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM11 22h1v1h-1zM13 22h1v1h-1zM14 22h1v1h-1zM15 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM21 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM30 22h1v1h-1zM31 22h1v1h-1zM33 22h1v1h-1zM37 22h1v1h-1zM40 22h1v1h-1zM41 22h1v1h-1zM7 23h1v1h-1zM9 23h1v1h-1zM12 23h1v1h-1zM14 23h1v1h-1zM18 23h1v1h-1zM23 23h1v1h-1zM24 23h1v1h-1zM30 23h1v1h-1zM31 23h1v1h-1zM32 23h1v1h-1zM33 23h1v1h-1zM34 23h1v1h-1zM37 23h1v1h-1zM40 23h1v1h-1zM41 23h1v1h-1zM7 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM23 24h1v1h-1zM30 24h1v1h-1zM31 24h1v1h-1zM35 24h1v1h-1zM37 24h1v1h-1zM42 24h1v1h-1zM4 25h1v1h-1zM5 25h1v1h-1zM6 25h1v1h-1zM8 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM14 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM23 25h1v1h-1zM27 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM32 25h1v1h-1zM34 25h1v1h-1zM35 25h1v1h-1zM38 25h1v1h-1zM40 25h1v1h-1zM41 25h1v1h-1zM42 25h1v1h-1zM43 25h1v1h-1zM44 25h1v1h-1zM4 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM10 26h1v1h-1zM13 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM20 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM25 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM29 26h1v1h-1zM31 26h1v1h-1zM32 26h1v1h-1zM33 26h1v1h-1zM34 26h1v1h-1zM36 26h1v1h-1zM38 26h1v1h-1zM41 26h1v1h-1zM4 27h1v1h-1zM6 27h1v1h-1zM7 27h1v1h-1zM8 27h1v1h-1zM12 27h1v1h-1zM14 27h1v1h-1zM19 27h1v1h-1zM20 27h1v1h-1zM22 27h1v1h-1zM23 27h1v1h-1zM26 27h1v1h-1zM27 27h1v1h-1zM28 27h1v1h-1zM30 27h1v1h-1zM32 27h1v1h-1zM34 27h1v1h-1zM38 27h1v1h-1zM40 27h1v1h-1zM41 27h1v1h-1zM5 28h1v1h-1zM6 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM21 28h1v1h-1zM22 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM31 28h1v1h-1zM33 28h1v1h-1zM37 28h1v1h-1zM42 28h1v1h-1zM43 28h1v1h-1zM4 29h1v1h-1zM7 29h1v1h-1zM9 29h1v1h-1zM11 29h1v1h-1zM13 29h1v1h-1zM17 29h1v1h-1zM18 29h1v1h-1zM19 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM24 29h1v1h-1zM26 29h1v1h-1zM32 29h1v1h-1zM34 29h1v1h-1zM35 29h1v1h-1zM37 29h1v1h-1zM38 29h1v1h-1zM39 29h1v1h-1zM40 29h1v1h-1zM41 29h1v1h-1zM43 29h1v1h-1zM44 29h1v1h-1zM8 30h1v1h-1zM9 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM15 30h1v1h-1zM16 30h1v1h-1zM17 30h1v1h-1zM18 30h1v1h-1zM20 30h1v1h-1zM21 30h1v1h-1zM22 30h1v1h-1zM24 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM30 30h1v1h-1zM31 30h1v1h-1zM32 30h1v1h-1zM34 30h1v1h-1zM36 30h1v1h-1zM38 30h1v1h-1zM5 31h1v1h-1zM7 31h1v1h-1zM8 31h1v1h-1zM9 31h1v1h-1zM11 31h1v1h-1zM12 31h1v1h-1zM17 31h1v1h-1zM19 31h1v1h-1zM20 31h1v1h-1zM23 31h1v1h-1zM24 31h1v1h-1zM27 31h1v1h-1zM31 31h1v1h-1zM35 31h1v1h-1zM36 31h1v1h-1zM37 31h1v1h-1zM38 31h1v1h-1zM39 31h1v1h-1zM41 31h1v1h-1zM44 31h1v1h-1zM4 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM10 32h1v1h-1zM15 32h1v1h-1zM16 32h1v1h-1zM17 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM21 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1zM31 32h1v1h-1zM33 32h1v1h-1zM34 32h1v1h-1zM35 32h1v1h-1zM36 32h1v1h-1zM38 32h1v1h-1zM39 32h1v1h-1zM41 32h1v1h-1zM42 32h1v1h-1zM43 32h1v1h-1zM4 33h1v1h-1zM5 33h1v1h-1zM12 33h1v1h-1zM13 33h1v1h-1zM15 33h1v1h-1zM17 33h1v1h-1zM19 33h1v1h-1zM24 33h1v1h-1zM25 33h1v1h-1zM31 33h1v1h-1zM32 33h1v1h-1zM34 33h1v1h-1zM37 33h1v1h-1zM40 33h1v1h-1zM43 33h1v1h-1zM44 33h1v1h-1zM4 34h1v1h-1zM8 34h1v1h-1zM10 34h1v1h-1zM12 34h1v1h-1zM14 34h1v1h-1zM15 34h1v1h-1zM23 34h1v1h-1zM24 34h1v1h-1zM25 34h1v1h-1zM26 34h1v1h-1zM27 34h1v1h-1zM28 34h1v1h-1zM30 34h1v1h-1zM36 34h1v1h-1zM37 34h1v1h-1zM38 34h1v1h-1zM42 34h1v1h-1zM4 35h1v1h-1zM7 35h1v1h-1zM8 35h1v1h-1zM11 35h1v1h-1zM14 35h1v1h-1zM16 35h1v1h-1zM18 35h1v1h-1zM19 35h1v1h-1zM20 35h1v1h-1zM22 35h1v1h-1zM23 35h1v1h-1zM26 35h1v1h-1zM27 35h1v1h-1zM32 35h1v1h-1zM34 35h1v1h-1zM37 35h1v1h-1zM38 35h1v1h-1zM40 35h1v1h-1zM43 35h1v1h-1zM4 36h1v1h-1zM10 36h1v1h-1zM11 36h1v1h-1zM13 36h1v1h-1zM14 36h1v1h-1zM15 36h1v1h-1zM16 36h1v1h-1zM17 36h1v1h-1zM18 36h1v1h-1zM19 36h1v1h-1zM20 36h1v1h-1zM21 36h1v1h-1zM23 36h1v1h-1zM27 36h1v1h-1zM28 36h1v1h-1zM30 36h1v1h-1zM33 36h1v1h-1zM34 36h1v1h-1zM36 36h1v1h-1zM37 36h1v1h-1zM38 36h1v1h-1zM39 36h1v1h-1zM40 36h1v1h-1zM41 36h1v1h-1zM42 36h1v1h-1zM12 37h1v1h-1zM13 37h1v1h-1zM16 37h1v1h-1zM19 37h1v1h-1zM20 37h1v1h-1zM21 37h1v1h-1zM22 37h1v1h-1zM23 37h1v1h-1zM24 37h1v1h-1zM26 37h1v1h-1zM28 37h1v1h-1zM29 37h1v1h-1zM32 37h1v1h-1zM34 37h1v1h-1zM36 37h1v1h-1zM40 37h1v1h-1zM43 37h1v1h-1zM44 37h1v1h-1zM4 38h1v1h-1zM5 38h1v1h-1zM6 38h1v1h-1zM7 38h1v1h-1zM8 38h1v1h-1zM9 38h1v1h-1zM10 38h1v1h-1zM14 38h1v1h-1zM17 38h1v1h-1zM20 38h1v1h-1zM21 38h1v1h-1zM22 38h1v1h-1zM25 38h1v1h-1zM28 38h1v1h-1zM29 38h1v1h-1zM31 38h1v1h-1zM32 38h1v1h-1zM34 38h1v1h-1zM35 38h1v1h-1zM36 38h1v1h-1zM38 38h1v1h-1zM40 38h1v1h-1zM42 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM14 39h1v1h-1zM16 39h1v1h-1zM17 39h1v1h-1zM20 39h1v1h-1zM22 39h1v1h-1zM23 39h1v1h-1zM24 39h1v1h-1zM25 39h1v1h-1zM26 39h1v1h-1zM28 39h1v1h-1zM29 39h1v1h-1zM31 39h1v1h-1zM32 39h1v1h-1zM35 39h1v1h-1zM36 39h1v1h-1zM40 39h1v1h-1zM44 39h1v1h-1zM4 40h1v1h-1zM6 40h1v1h-1zM7 40h1v1h-1zM8 40h1v1h-1zM10 40h1v1h-1zM12 40h1v1h-1zM14 40h1v1h-1zM15 40h1v1h-1zM18 40h1v1h-1zM19 40h1v1h-1zM20 40h1v1h-1zM23 40h1v1h-1zM24 40h1v1h-1zM26 40h1v1h-1zM27 40h1v1h-1zM29 40h1v1h-1zM34 40h1v1h-1zM36 40h1v1h-1zM37 40h1v1h-1zM38 40h1v1h-1zM39 40h1v1h-1zM40 40h1v1h-1zM42 40h1v1h-1zM4 41h1v1h-1zM6 41h1v1h-1zM7 41h1v1h-1zM8 41h1v1h-1zM10 41h1v1h-1zM12 41h1v1h-1zM14 41h1v1h-1zM15 41h1v1h-1zM17 41h1v1h-1zM19 41h1v1h-1zM23 41h1v1h-1zM24 41h1v1h-1zM26 41h1v1h-1zM28 41h1v1h-1zM30 41h1v1h-1zM32 41h1v1h-1zM35 41h1v1h-1zM36 41h1v1h-1zM37 41h1v1h-1zM39 41h1v1h-1zM44 41h1v1h-1zM4 42h1v1h-1zM6 42h1v1h-1zM7 42h1v1h-1zM8 42h1v1h-1zM10 42h1v1h-1zM12 42h1v1h-1zM13 42h1v1h-1zM14 42h1v1h-1zM15 42h1v1h-1zM17 42h1v1h-1zM18 42h1v1h-1zM22 42h1v1h-1zM23 42h1v1h-1zM24 42h1v1h-1zM25 42h1v1h-1zM26 42h1v1h-1zM30 42h1v1h-1zM31 42h1v1h-1zM33 42h1v1h-1zM34 42h1v1h-1zM35 42h1v1h-1zM36 42h1v1h-1zM37 42h1v1h-1zM38 42h1v1h-1zM39 42h1v1h-1zM40 42h1v1h-1zM41 42h1v1h-1zM43 42h1v1h-1zM4 43h1v1h-1zM10 43h1v1h-1zM13 43h1v1h-1zM15 43h1v1h-1zM16 43h1v1h-1zM18 43h1v1h-1zM24 43h1v1h-1zM26 43h1v1h-1zM28 43h1v1h-1zM29 43h1v1h-1zM30 43h1v1h-1zM32 43h1v1h-1zM35 43h1v1h-1zM36 43h1v1h-1zM37 43h1v1h-1zM40 43h1v1h-1zM41 43h1v1h-1zM43 43h1v1h-1zM4 44h1v1h-1zM5 44h1v1h-1zM6 44h1v1h-1zM7 44h1v1h-1zM8 44h1v1h-1zM9 44h1v1h-1zM10 44h1v1h-1zM13 44h1v1h-1zM19 44h1v1h-1zM21 44h1v1h-1zM27 44h1v1h-1zM30 44h1v1h-1zM33 44h1v1h-1zM37 44h1v1h-1zM39 44h1v1h-1zM40 44h1v1h-1zM41 44h1v1h-1zM42 44h1v1h-1z"/></svg>
-    <p>arcangel221001-wq.github.io/hunt-duck-ar/</p>
-    <button class="btn" type="button" id="qrFullClose">Cerrar</button>
-  </div>
-</dialog>
-
-<!-- ================= ARTE CONCEPTUAL ================= -->
-<section class="divider d-arte" aria-labelledby="t-arte0">
-  <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
-  <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
-  <h2 id="t-arte0">Arte<br>conceptual</h2>
-</section>
-
-<section class="band" id="arte" aria-label="Bocetos de arte conceptual">
-  <div class="wrap">
-    <div class="gallery" id="gallery">
-      <button type="button" data-src="assets/universo.jpg"><img src="assets/universo.jpg" alt="Claro del bosque con autos abandonados" width="1400" height="788" loading="lazy"><span>El claro del bosque</span></button>
-      <button type="button" data-src="assets/arte-camioneta.jpg"><img src="assets/arte-camioneta.jpg" alt="Camioneta convertida en tienda ambulante" width="1200" height="558" loading="lazy"><span>Tienda ambulante</span></button>
-      <button type="button" data-src="assets/arte-ave.jpg"><img src="assets/arte-ave.jpg" alt="Ave con sombrero de copa baja y moño" width="1200" height="912" loading="lazy"><span>Personaje: ave con sombrero</span></button>
-      <button type="button" data-src="assets/arte-caseta.jpg"><img src="assets/arte-caseta.jpg" alt="Caseta con cortina y una cruz en el techo" width="1200" height="675" loading="lazy"><span>Caseta de curación</span></button>
-      <button type="button" data-src="assets/arte-troncos.jpg"><img src="assets/arte-troncos.jpg" alt="Troncos cortados con raíces" width="1200" height="863" loading="lazy"><span>Troncos del bosque</span></button>
-      <button type="button" data-src="assets/arte-refugio.jpg"><img src="assets/arte-refugio.jpg" alt="Refugio bajo tierra con una bandera de cruz y un animal en la entrada" width="1200" height="675" loading="lazy"><span>Refugio</span></button>
-      <button type="button" data-src="assets/arte-enfermera.jpg"><img src="assets/arte-enfermera.jpg" alt="Personaje de cuello largo con gorro de enfermera" width="1200" height="870" loading="lazy"><span>Personaje: enfermera</span></button>
-    </div>
-  </div>
-</section>
-
-<!-- ================= PLATAFORMA ================= -->
-<section class="band" id="plataforma" aria-labelledby="t-plat" style="padding-top:0">
-  <div class="wrap">
-    <div class="panel plat">
-      <p class="kicker">Plataforma</p>
-      <h2 id="t-plat">Para PC, en Steam e itch.io</h2>
-      <p>El juego estará disponible en plataformas digitales tales como Steam e itch.io, exclusivamente para PC. Contará con un demo gratis.</p>
-      <div class="stores">
-        <div class="store">Steam<small>Próximamente</small></div>
-        <div class="store">itch.io<small>Próximamente</small></div>
-      </div>
-      <div class="facts"><span>Exclusivo para PC</span><span>Demo gratis</span><span>Roguelike / Aventura</span></div>
     </div>
   </div>
 </section>
@@ -664,160 +675,228 @@ footer a.social small{display:block;font:15px "Hermeneus One",serif;color:#cdbb9
   <svg class="grass r" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <h2 id="t-gracias">Gracias por<br>su atención</h2>
   <p>Sigue el desarrollo de Hunt Duck en Instagram.</p>
+  <div class="row"><a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>@huntduck_oficial</a><a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a></div>
 </section>
 </main>
 
 <footer>
   <div class="wrap">
     <img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183" loading="lazy">
-    <div class="credits">
-      <div><b>Por:</b> Ángel y Oli</div>
-      <div><b>Asesor:</b> Jesús García</div>
-      <div>Taller de distribución y plataforma · Videojuegos</div>
-    </div>
-    <a class="social" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><span class="ig"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/></svg></span><span>Instagram<small>@huntduck_oficial</small></span></a>
+    <nav aria-label="Secciones (pie)"><a href="#ar">AR</a><a href="#branding">Branding</a><a href="#historia">Historia</a><a href="#personajes">Personajes</a><a href="#jugabilidad">Jugabilidad</a><a href="#arte">Arte</a><a href="#plataforma">Plataforma</a><a href="#compartir">Compartir</a></nav>
+    <a class="ig-line" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><span class="icon-btn" aria-hidden="true"><svg><use href="#i-ig"/></svg></span><span>Instagram<small>@huntduck_oficial</small></span></a>
+    <div class="credits"><b>Por:</b> Ángel y Oli · <b>Asesor:</b> Jesús García · Taller de distribución y plataforma · Videojuegos</div>
   </div>
 </footer>
 
-<a class="fab" id="fab" href="ar.html?abrir=1" aria-label="Abrir la cámara y ver al pato en AR"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 8.5h4l1.6-2.5h6.8L17 8.5h4V19H3Z"/><circle cx="12" cy="13.2" r="3.6"/></svg><span>Ver en AR</span></a>
+<a class="fab" id="fab" href="ar.html?abrir=1" aria-label="Abrir la cámara y ver al pato en AR"><svg><use href="#i-cam"/></svg><span>Ver en AR</span></a>
+<a class="icon-btn totop" id="totop" href="#inicio" aria-label="Volver arriba"><svg><use href="#i-up"/></svg></a>
+<div class="copied" id="copied" role="status"></div>
 
-<dialog id="lightbox" aria-label="Arte conceptual ampliado">
-  <img id="lbImg" alt="">
-  <div class="bar"><span id="lbCap"></span><button class="btn" type="button" id="lbClose">Cerrar</button></div>
+<dialog class="lightbox" id="lightbox" aria-label="Arte conceptual ampliado">
+  <div class="lb-stage"><img id="lbImg" alt=""></div>
+  <div class="lb-bar">
+    <button class="btn" type="button" id="lbPrev" aria-label="Boceto anterior">‹</button>
+    <span id="lbCap"></span>
+    <button class="btn" type="button" id="lbNext" aria-label="Boceto siguiente">›</button>
+    <button class="btn hot" type="button" id="lbClose">Cerrar</button>
+  </div>
 </dialog>
+
+<dialog id="qrFull" class="qrfull" aria-label="Código QR en grande">
+  <div class="qrfull-in">
+    <img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183">
+    <div id="qrFullHere"></div>
+    <p id="qrFullUrl"></p>
+    <button class="btn" type="button" id="qrFullClose">Cerrar</button>
+  </div>
+</dialog>
+
 
 <script>
 {
-  /* Vista 3D de la sección AR: botón ¡Dispara! con balas y fogonazos (misma animación que en la AR) */
-  {
-    const pv = document.getElementById('preview'), btn = document.getElementById('shootBtn'), line = document.getElementById('sayLine');
-    const SHOTS = [{"t":1.5,"from":[-0.482,2.176,1.331],"dir":[0.031,0,1.0]},{"t":2.59,"from":[1.002,2.176,0.999],"dir":[0.919,0,0.394]},{"t":3.78,"from":[-1.41,2.176,0.126],"dir":[-0.893,0,0.451]},{"t":6.71,"from":[1.082,2.176,-1.331],"dir":[-0.031,0,-1.0]},{"t":9.49,"from":[-0.495,1.84,1.467],"dir":[0.024,0,1.0]}];
-    const SPREAD = [0], RANGE = 3.2, FLIGHT = 0.45;
-    const LINES = ['Seis tiros, seis direcciones. Ninguno falla.', 'Que se acerquen. Tengo plomo para todos.', 'Bala aquí, dash allá. Así se caza en el bosque.'];
-    const bullets = [...pv.querySelectorAll('.bullet')], muzzles = [...pv.querySelectorAll('.muzzle')];
-    const live = []; let lastT = 0, nb = 0, nm = 0, running = false, loaded = false, pending = false, li = 0;
-    const hot = (el, x, y, z) => { try { pv.updateHotspot({name: el.slot, position: `${x} ${y} ${z}`}); } catch (e) {} };
-    /* la sombra cubre todo el recorrido del tiroteo (el pato se mueve y gira) */
-    function fitShadow(){
-      try {
-        const sym = Object.getOwnPropertySymbols(pv).find(k => k.description === 'scene'), sc = sym && pv[sym];
-        if (!sc || !sc.boundingBox || typeof sc.updateShadow !== 'function') return;
-        const {min, max} = sc.boundingBox;
-        min.x = Math.min(min.x, -1.55); max.x = Math.max(max.x, 1.62); min.z = Math.min(min.z, -1.45); max.z = Math.max(max.z, 1.55); max.y = Math.max(max.y, 2.84);
-        sc.boundingBox.getSize(sc.size); sc.updateShadow();
-      } catch (e) {}
-    }
-    function fire(sh){
-      const m = muzzles[nm++ % muzzles.length];
-      hot(m, ...sh.from); m.classList.remove('on'); void m.offsetWidth; m.classList.add('on');
-      const base = Math.atan2(sh.dir[0], sh.dir[2]);
-      for (const deg of SPREAD) {
-        const a = base + deg * Math.PI / 180, el = bullets[nb++ % bullets.length];
-        live.push({el, from: sh.from, dx: Math.sin(a), dz: Math.cos(a), born: performance.now()});
-        el.classList.add('on'); hot(el, ...sh.from);
-      }
-    }
-    function loop(){
-      const now = performance.now();
-      if (running && pv.animationName === 'disparar') {
-        const t = pv.currentTime;
-        for (const sh of SHOTS) if (sh.t > lastT && sh.t <= t) fire(sh);
-        lastT = Math.max(lastT, t);
-      }
-      for (let i = live.length - 1; i >= 0; i--) {
-        const b = live[i], u = (now - b.born) / 1000 / FLIGHT;
-        if (u >= 1) { b.el.classList.remove('on'); hot(b.el, 0, -50, 0); live.splice(i, 1); continue; }
-        const d = u * RANGE;
-        hot(b.el, b.from[0] + b.dx * d, b.from[1] - u * 0.15, b.from[2] + b.dz * d);
-      }
-      if (running || live.length) requestAnimationFrame(loop);
-    }
-    function shoot(){
-      if (!loaded) { pending = true; line.textContent = 'Cargando el revólver…'; return; }
-      if (running) return;
-      running = true; lastT = 0; btn.setAttribute('aria-pressed', 'true');
-      line.textContent = LINES[li++ % LINES.length];
-      pv.autoRotate = false; try { pv.resetTurntableRotation(0); } catch (e) {}   // de frente, sin el giro automático
-      pv.cameraOrbit = '0deg 72deg 135%';                   // un poco más lejos: se mueve y dispara a los lados
-      pv.animationName = 'disparar'; pv.currentTime = 0; pv.play({repetitions: 1});
-      requestAnimationFrame(loop);
-    }
-    pv.addEventListener('load', () => { loaded = true; fitShadow(); if (pending) { pending = false; shoot(); } });
-    pv.addEventListener('finished', () => {
-      if (!running) return;
-      running = false; btn.setAttribute('aria-pressed', 'false');
-      pv.animationName = 'esperando'; pv.play();
-      pv.cameraOrbit = '20deg 78deg auto'; pv.autoRotate = true;
-      line.textContent = 'Si tienes algo que decir, dilo rápido.';
-    });
-    btn.addEventListener('click', shoot);
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const SITE = 'https://arcangel221001-wq.github.io/hunt-duck-ar/', AR_URL = SITE + 'ar.html?abrir=1';
+const MODEL = 'assets/modelo.glb?v=3';
+const MV_SRC = 'https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js';
+
+/* ---------- Menú del celular ---------- */
+const sheet = $('#sheet'), menuBtn = $('#menuBtn');
+function menu(open){
+  sheet.classList.toggle('on', open); sheet.setAttribute('aria-hidden', String(!open));
+  menuBtn.setAttribute('aria-expanded', String(open)); document.body.style.overflow = open ? 'hidden' : '';
+  if (open) $('#sheetClose').focus(); else menuBtn.focus({preventScroll: true});
+}
+menuBtn.addEventListener('click', () => menu(true));
+$('#sheetClose').addEventListener('click', () => menu(false));
+sheet.addEventListener('click', e => { if (e.target === sheet || e.target.closest('a')) menu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet.classList.contains('on')) menu(false); });
+
+/* ---------- Sección activa en el menú ---------- */
+const navLinks = $$('.links a, .sheet ol a');
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => { if (e.isIntersecting) navLinks.forEach(a => a.setAttribute('aria-current', String(a.getAttribute('href') === '#' + e.target.id))); });
+  }, {rootMargin: '-45% 0px -50% 0px'});
+  $$('[data-sec]').forEach(s => io.observe(s));
+}
+
+/* ---------- Botón flotante de AR y "volver arriba" ---------- */
+const fab = $('#fab'), totop = $('#totop'), hero = $('#inicio'), arSec = $('#ar');
+if ('IntersectionObserver' in window) {
+  const vis = {inicio: true, ar: false};
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => { vis[e.target.id] = e.isIntersecting; });
+    fab.classList.toggle('on', !vis.inicio && !vis.ar); totop.classList.toggle('on', !vis.inicio);
+  });
+  io.observe(hero); io.observe(arSec);
+}
+
+/* ---------- Vista 3D: la librería y el modelo se cargan solo al acercarse a la sección ---------- */
+const pv = $('#preview'), viewer = $('#viewer'), line = $('#sayLine');
+let mvRequested = false;
+function loadViewer(){
+  if (mvRequested) return; mvRequested = true;
+  const s = document.createElement('script'); s.type = 'module'; s.src = MV_SRC; document.head.appendChild(s);
+  pv.setAttribute('src', MODEL);
+}
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { loadViewer(); io.disconnect(); } }, {rootMargin: '900px 0px'});
+  io.observe(viewer);
+} else loadViewer();
+
+const LINES = {
+  disparar: ['Seis tiros, seis direcciones. Ninguno falla.', 'Que se acerquen. Tengo plomo para todos.', 'Bala aquí, dash allá. Así se caza en el bosque.'],
+  saludo: ['Pato Rodríguez. No vine a hacer amigos.', 'Me llaman Rodríguez. Estoy de paso… buscando a alguien.'],
+  dash: ['Un dash y no me toca ni una bala.', 'Balas lentas, patas rápidas.']
+};
+const IDLE_LINE = 'Si tienes algo que decir, dilo rápido.';
+const SHOTS = [{"t":1.5,"from":[-0.482,2.176,1.331],"dir":[0.031,0,1.0]},{"t":2.59,"from":[1.002,2.176,0.999],"dir":[0.919,0,0.394]},{"t":3.78,"from":[-1.41,2.176,0.126],"dir":[-0.893,0,0.451]},{"t":6.71,"from":[1.082,2.176,-1.331],"dir":[-0.031,0,-1.0]},{"t":9.49,"from":[-0.495,1.84,1.467],"dir":[0.024,0,1.0]}];
+const RANGE = 3.2, FLIGHT = 0.45;
+const bullets = $$('.bullet', pv), muzzles = $$('.muzzle', pv);
+const live = []; let lastT = 0, nb = 0, nm = 0, current = null, loaded = false, pending = null;
+const li = {};
+const hot = (el, x, y, z) => { try { pv.updateHotspot({name: el.slot, position: `${x} ${y} ${z}`}); } catch (e) {} };
+function fitShadow(){                                   // la sombra cubre todo el recorrido del tiroteo
+  try {
+    const sym = Object.getOwnPropertySymbols(pv).find(k => k.description === 'scene'), sc = sym && pv[sym];
+    if (!sc || !sc.boundingBox || typeof sc.updateShadow !== 'function') return;
+    const {min, max} = sc.boundingBox;
+    min.x = Math.min(min.x, -1.55); max.x = Math.max(max.x, 1.62); min.z = Math.min(min.z, -1.45); max.z = Math.max(max.z, 1.55); max.y = Math.max(max.y, 2.84);
+    sc.boundingBox.getSize(sc.size); sc.updateShadow();
+  } catch (e) {}
+}
+function fire(sh){
+  const m = muzzles[nm++ % muzzles.length];
+  hot(m, ...sh.from); m.classList.remove('on'); void m.offsetWidth; m.classList.add('on');
+  const el = bullets[nb++ % bullets.length], a = Math.atan2(sh.dir[0], sh.dir[2]);
+  live.push({el, from: sh.from, dx: Math.sin(a), dz: Math.cos(a), born: performance.now()});
+  el.classList.add('on'); hot(el, ...sh.from);
+}
+function loop(){
+  const now = performance.now();
+  if (current === 'disparar' && pv.animationName === 'disparar') {
+    const t = pv.currentTime;
+    for (const sh of SHOTS) if (sh.t > lastT && sh.t <= t) fire(sh);
+    lastT = Math.max(lastT, t);
   }
-
-  /* Galería: ampliar un boceto */
-  const lb = document.getElementById('lightbox'), lbImg = document.getElementById('lbImg'), lbCap = document.getElementById('lbCap');
-  document.getElementById('gallery').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    const img = b.querySelector('img');
-    lbImg.src = b.dataset.src; lbImg.alt = img.alt; lbCap.textContent = b.querySelector('span').textContent;
-    if (lb.showModal) lb.showModal(); else window.open(b.dataset.src, '_blank');
-  });
-  document.getElementById('lbClose').addEventListener('click', () => lb.close());
-  lb.addEventListener('click', e => { if (e.target === lb) lb.close(); });
-
-  /* Botón flotante de AR: visible al bajar de la portada y oculto cuando ya se ve la sección AR */
-  const fab = document.getElementById('fab'), hero = document.getElementById('inicio'), arSec = document.getElementById('ar');
-  if ('IntersectionObserver' in window) {
-    const vis = {hero: true, ar: false};
-    const io = new IntersectionObserver(es => { es.forEach(e => { vis[e.target === hero ? 'hero' : 'ar'] = e.isIntersecting; }); fab.classList.toggle('on', !vis.hero && !vis.ar); });
-    io.observe(hero); io.observe(arSec);
+  for (let i = live.length - 1; i >= 0; i--) {
+    const b = live[i], u = (now - b.born) / 1000 / FLIGHT;
+    if (u >= 1) { b.el.classList.remove('on'); hot(b.el, 0, -50, 0); live.splice(i, 1); continue; }
+    const d = u * RANGE; hot(b.el, b.from[0] + b.dx * d, b.from[1] - u * 0.15, b.from[2] + b.dz * d);
   }
+  if (current === 'disparar' || live.length) requestAnimationFrame(loop);
+}
+function press(name){
+  $$('.try button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.a === name)));
+}
+function play(name){
+  loadViewer();
+  if (!loaded) { pending = name; line.textContent = 'Cargando al pato…'; return; }
+  const arr = LINES[name]; li[name] = ((li[name] || 0) + 1) % arr.length; line.textContent = arr[li[name]];
+  current = name; lastT = 0; press(name);
+  pv.autoRotate = false; try { pv.resetTurntableRotation(0); } catch (e) {}
+  pv.cameraOrbit = name === 'disparar' ? '0deg 72deg 140%' : '0deg 76deg 120%';
+  pv.animationName = name; pv.currentTime = 0; pv.play({repetitions: 1});
+  if (name === 'disparar') requestAnimationFrame(loop);
+}
+pv.addEventListener('load', () => { loaded = true; viewer.classList.add('loaded'); fitShadow(); if (pending) { const p = pending; pending = null; play(p); } });
+pv.addEventListener('finished', () => {
+  if (!current) return;
+  current = null; press('');
+  pv.animationName = 'esperando'; pv.play();
+  pv.cameraOrbit = '20deg 76deg 118%'; pv.autoRotate = true;
+  line.textContent = IDLE_LINE;
+});
+$$('.try button').forEach(b => b.addEventListener('click', () => play(b.dataset.a)));
 
-  /* Compartir: QR, enlace y descarga */
-  const SITE = 'https://arcangel221001-wq.github.io/hunt-duck-ar/';
-  const msg = t => { const m = document.getElementById('shareMsg'); m.textContent = t; clearTimeout(msg.t); msg.t = setTimeout(() => m.textContent = '', 3500); };
-  async function copyLink(){
-    try { await navigator.clipboard.writeText(SITE); msg('Enlace copiado.'); }
-    catch (e) { const t = document.createElement('textarea'); t.value = SITE; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); msg('Enlace copiado.'); } catch (_) { msg(SITE); } t.remove(); }
-  }
-  document.getElementById('copyBtn').addEventListener('click', copyLink);
-  document.getElementById('shareBtn').addEventListener('click', () => {
-    if (navigator.share) navigator.share({title: 'Hunt Duck', text: 'Conoce Hunt Duck y mira al Pato Rodríguez en realidad aumentada:', url: SITE}).catch(() => {});
-    else copyLink();
-  });
-  document.getElementById('qrDl').addEventListener('click', () => {
-    const svg = document.querySelector('#qrCard .qrsvg'), logo = document.querySelector('#qrCard img');
-    const W = 1000, H = 1300, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d');
-    x.fillStyle = '#f3e3c2'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#231f20'; x.fillRect(0, 0, W, 40); x.fillRect(0, H - 40, W, 40);
-    const done = () => {
-      x.fillStyle = '#231f20'; x.textAlign = 'center';
-      x.font = '40px "Alfa Slab One", Georgia, serif'; x.fillText('Escanea y entra a Hunt Duck', W / 2, 1150);
-      x.font = '30px "Hermeneus One", Georgia, serif'; x.fillText(SITE.replace('https://', ''), W / 2, 1205);
-      const a = document.createElement('a'); a.download = 'hunt-duck-qr.png'; a.href = c.toDataURL('image/png'); a.click();
-      msg('QR descargado.');
-    };
-    const img = new Image();
-    img.onload = () => {
-      if (logo.complete && logo.naturalWidth) { const lw = 700, lh = lw * logo.naturalHeight / logo.naturalWidth; x.drawImage(logo, (W - lw) / 2, 90, lw, lh); }
-      x.fillStyle = '#fff'; x.fillRect(150, 280, 700, 700); x.drawImage(img, 150, 280, 700, 700);
-      done();
-    };
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
-  });
-  const full = document.getElementById('qrFull');
-  document.getElementById('qrBig').addEventListener('click', () => full.showModal ? full.showModal() : window.open(SITE));
-  document.getElementById('qrFullClose').addEventListener('click', () => full.close());
-  full.addEventListener('click', e => { if (e.target === full) full.close(); });
+/* ---------- Copiar colores ---------- */
+const copied = $('#copied'); let ct;
+function notify(t){ copied.textContent = t; copied.classList.add('on'); clearTimeout(ct); ct = setTimeout(() => copied.classList.remove('on'), 1800); }
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} a.remove(); return ok; }
+}
+$$('.sw').forEach(b => b.addEventListener('click', async () => notify(await copyText(b.dataset.hex) ? `Copiado ${b.dataset.hex}` : b.dataset.hex)));
 
-  /* QR hacia la experiencia AR (solo en pantallas grandes y con la página publicada) */
-  window.addEventListener('load', () => {
-    const big = matchMedia('(min-width: 900px) and (hover: hover)').matches;
-    if (!big || !/^https?:$/.test(location.protocol) || !window.QRCode) return;
-    const url = new URL('ar.html', location.href).href;
-    new QRCode(document.getElementById('qr'), {text: url, width: 118, height: 118, colorDark: '#231f20', colorLight: '#ffffff'});
-    document.getElementById('qrBox').classList.add('on');
-  });
+/* ---------- Compartir: QR del sitio o directo a la AR ---------- */
+let qrMode = 'sitio';
+const QRS = {sitio: $('#qrHere').innerHTML, ar: $('.qrmini svg').outerHTML};
+const qrUrl = () => qrMode === 'ar' ? AR_URL : SITE;
+function setQR(mode){
+  qrMode = mode;
+  $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.qr === mode)));
+  $('#qrHere').innerHTML = QRS[mode];
+  $('#qrCap').textContent = mode === 'ar' ? 'Escanea y abre la cámara de AR' : 'Escanea y entra a Hunt Duck';
+  const a = $('#qrUrl'); a.href = qrUrl(); a.textContent = qrUrl().replace('https://', '');
+}
+$$('.tabs button').forEach(b => b.addEventListener('click', () => setQR(b.dataset.qr)));
+$('#copyBtn').addEventListener('click', async () => notify(await copyText(qrUrl()) ? 'Enlace copiado' : qrUrl()));
+$('#shareBtn').addEventListener('click', async () => {
+  const data = {title: 'Hunt Duck', text: qrMode === 'ar' ? 'Pon al Pato Rodríguez en tu piso con realidad aumentada:' : 'Conoce Hunt Duck y mira al Pato Rodríguez en realidad aumentada:', url: qrUrl()};
+  if (navigator.share) { try { await navigator.share(data); } catch (e) {} } else notify(await copyText(qrUrl()) ? 'Enlace copiado' : qrUrl());
+});
+$('#qrDl').addEventListener('click', () => {
+  const svg = $('#qrHere svg'), logo = $('#qrCard img');
+  const W = 1000, H = 1300, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f3e3c2'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#231f20'; x.fillRect(0, 0, W, 40); x.fillRect(0, H - 40, W, 40);
+  const img = new Image();
+  img.onload = () => {
+    if (logo.complete && logo.naturalWidth) { const lw = 700, lh = lw * logo.naturalHeight / logo.naturalWidth; x.drawImage(logo, (W - lw) / 2, 90, lw, lh); }
+    x.fillStyle = '#fff'; x.fillRect(150, 280, 700, 700); x.drawImage(img, 150, 280, 700, 700);
+    x.fillStyle = '#231f20'; x.textAlign = 'center';
+    x.font = '40px "Alfa Slab One", Georgia, serif'; x.fillText($('#qrCap').textContent, W / 2, 1150);
+    x.font = '30px "Hermeneus One", Georgia, serif'; x.fillText(qrUrl().replace('https://', ''), W / 2, 1205);
+    const a = document.createElement('a'); a.download = qrMode === 'ar' ? 'hunt-duck-qr-ar.png' : 'hunt-duck-qr.png'; a.href = c.toDataURL('image/png'); a.click();
+    notify('QR descargado');
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+});
+const full = $('#qrFull');
+$('#qrBig').addEventListener('click', () => {
+  $('#qrFullHere').innerHTML = $('#qrHere').innerHTML; $('#qrFullUrl').textContent = qrUrl().replace('https://', '');
+  full.showModal ? full.showModal() : window.open(qrUrl());
+});
+$('#qrFullClose').addEventListener('click', () => full.close());
+full.addEventListener('click', e => { if (e.target === full) full.close(); });
+
+/* ---------- Galería: anterior / siguiente, teclado y deslizar ---------- */
+const items = $$('#gallery button'), lb = $('#lightbox'), lbImg = $('#lbImg'), lbCap = $('#lbCap');
+let gi = 0;
+function show(i){
+  gi = (i + items.length) % items.length; const b = items[gi];
+  lbImg.src = b.dataset.full; lbImg.alt = $('img', b).alt; lbCap.textContent = `${$('span', b).textContent} · ${gi + 1} de ${items.length}`;
+}
+items.forEach((b, i) => b.addEventListener('click', () => { show(i); lb.showModal ? lb.showModal() : window.open(b.dataset.full); }));
+$('#lbPrev').addEventListener('click', () => show(gi - 1));
+$('#lbNext').addEventListener('click', () => show(gi + 1));
+$('#lbClose').addEventListener('click', () => lb.close());
+lb.addEventListener('click', e => { if (e.target === lb || e.target.classList.contains('lb-stage')) lb.close(); });
+lb.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') show(gi - 1); if (e.key === 'ArrowRight') show(gi + 1); });
+let sx = null;
+lb.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, {passive: true});
+lb.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) show(gi + (dx < 0 ? 1 : -1)); sx = null; });
 }
 </script>
 </body>
