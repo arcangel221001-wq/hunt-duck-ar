@@ -169,6 +169,7 @@ p{margin:0 0 .8em;text-wrap:pretty}
 .viewer .poster img{width:62%;filter:drop-shadow(0 10px 0 rgba(35,31,32,.25))}
 .viewer.loaded .poster{opacity:0;pointer-events:none}
 .say{position:absolute;left:12px;top:12px;right:12px;max-width:300px;background:var(--tierra);color:var(--noche);border:3px solid var(--noche);box-shadow:5px 5px 0 var(--noche);padding:20px 14px 10px;font-size:16.5px;transform:rotate(-1.5deg);z-index:3}
+@media (max-width:520px){.say{font-size:14.5px;max-width:72%;padding:17px 10px 7px;left:8px;top:8px}}
 .say b{position:absolute;top:-1px;left:10px;background:var(--atar);color:var(--tierra);font:12px/1 "Alfa Slab One",serif;padding:4px 8px 5px}
 .try{position:absolute;left:10px;right:10px;bottom:10px;z-index:3;display:flex;gap:7px;flex-wrap:wrap}
 @media (max-width:420px){.try button{padding:0 10px;font-size:14.5px;min-height:42px}.try button svg{width:24px}}
@@ -426,7 +427,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
           <div class="poster" aria-hidden="true"><img src="assets/pato-600.webp" alt="" width="600" height="600" loading="lazy" style="border:3px solid var(--noche)"></div>
           <model-viewer id="preview" alt="Modelo 3D del Pato Rodríguez" loading="lazy" reveal="auto"
             autoplay animation-name="esperando" animation-crossfade-duration="300" camera-controls disable-zoom touch-action="pan-y" auto-rotate auto-rotate-delay="1500" rotation-per-second="18deg"
-            shadow-intensity="1" shadow-softness="0.8" exposure="1.05" environment-image="neutral" camera-orbit="20deg 78deg auto" interaction-prompt="none"><button class="bullet" slot="hotspot-b0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b3" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b4" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b5" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button></model-viewer>
+            shadow-intensity="1" shadow-softness="0.8" exposure="1.05" environment-image="neutral" camera-orbit="20deg 76deg 118%" interaction-prompt="none"><button class="bullet" slot="hotspot-b0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b3" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b4" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="bullet" slot="hotspot-b5" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m0" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m1" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button><button class="muzzle" slot="hotspot-m2" data-position="0 -50 0" data-normal="0 1 0" tabindex="-1" aria-hidden="true"></button></model-viewer>
           <div class="say" role="status" aria-live="polite"><b>Pato Rodríguez</b><span id="sayLine">Si tienes algo que decir, dilo rápido.</span></div>
           <div class="try" role="group" aria-label="Pruébalo aquí">
             <button class="main" type="button" data-a="disparar"><svg><use href="#i-gun"/></svg>¡Dispara!</button>
@@ -814,7 +815,7 @@ function play(name){
   const arr = LINES[name]; li[name] = ((li[name] || 0) + 1) % arr.length; line.textContent = arr[li[name]];
   current = name; lastT = 0; press(name);
   pv.autoRotate = false; try { pv.resetTurntableRotation(0); } catch (e) {}
-  pv.cameraOrbit = name === 'disparar' ? '0deg 72deg 135%' : '0deg 76deg 110%';
+  pv.cameraOrbit = name === 'disparar' ? '0deg 72deg 140%' : '0deg 76deg 120%';
   pv.animationName = name; pv.currentTime = 0; pv.play({repetitions: 1});
   if (name === 'disparar') requestAnimationFrame(loop);
 }
@@ -823,7 +824,7 @@ pv.addEventListener('finished', () => {
   if (!current) return;
   current = null; press('');
   pv.animationName = 'esperando'; pv.play();
-  pv.cameraOrbit = '20deg 78deg auto'; pv.autoRotate = true;
+  pv.cameraOrbit = '20deg 76deg 118%'; pv.autoRotate = true;
   line.textContent = IDLE_LINE;
 });
 $$('.try button').forEach(b => b.addEventListener('click', () => play(b.dataset.a)));
