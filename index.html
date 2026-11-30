@@ -285,9 +285,11 @@ model-viewer:not(:defined) .bullet,model-viewer:not(:defined) .muzzle{display:no
 
 
 /* ---------- tráiler ---------- */
-.trailer{position:relative;overflow:hidden;background:linear-gradient(#1b3159 0 33%,#203a68 33% 66%,#264776 66%);color:var(--tierra);padding:clamp(54px,7vw,96px) 0 clamp(96px,12vw,150px)}
+.trailer{position:relative;overflow:hidden;background:linear-gradient(#1b3159 0 33%,#203a68 33% 66%,#264776 66%);color:var(--tierra);padding:clamp(44px,5vw,72px) 0 clamp(96px,12vw,150px)}
 .trailer .trunks{opacity:.9}
-.trailer-grid{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,4vw,52px);align-items:center}
+.trailer-grid{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:clamp(24px,3.5vw,40px);text-align:center}
+.trailer-grid .screen{width:min(100%,960px)}
+.trailer-copy{display:flex;flex-direction:column;align-items:center}
 .screen{position:relative;margin:0;background:#000;border:4px solid var(--tierra);box-shadow:8px 8px 0 var(--ocaso);aspect-ratio:16/9}
 .screen video{display:block;width:100%;height:100%;background:#000}
 .screen .play{position:absolute;inset:0;display:grid;place-items:center;border:0;padding:0;cursor:pointer;background:center/cover no-repeat var(--poster);color:var(--tierra)}
@@ -297,12 +299,11 @@ model-viewer:not(:defined) .bullet,model-viewer:not(:defined) .muzzle{display:no
 .screen .play svg{width:30px;height:30px}
 .screen .play small{position:absolute;right:14px;bottom:12px;font:14px "Hermeneus One",serif;color:var(--tierra);opacity:.9}
 .screen.on .play{display:none}
-.trailer h2{font-size:clamp(38px,6vw,72px);line-height:.95;margin:10px 0 14px}
+.trailer h2{font-size:clamp(36px,5.4vw,64px);line-height:.95;margin:6px 0 10px}
 .trailer h2 em{font-style:normal;color:var(--medio)}
-.trailer .lead{margin:0 0 20px;max-width:34ch}
-.trailer .row{display:flex;flex-wrap:wrap;gap:12px}
-.itch-note{margin:16px 0 0;font-size:15px;color:var(--suave)}
-@media (max-width:860px){.trailer-grid{grid-template-columns:1fr}.trailer-copy{order:-1}}
+.trailer .lead{margin:0 auto;max-width:44ch}
+.trailer .row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.itch-note{margin:12px 0 0;font-size:15px;color:var(--suave)}
 
 /* ---------- plataforma y cierre ---------- */
 .plat{--c:var(--morado)}
@@ -518,19 +519,21 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
   <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <svg class="grass r" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <div class="wrap trailer-grid">
+    
+    <div class="trailer-copy">
+      <span class="badge">Tráiler oficial</span>
+      <h2 id="t-trailer">Mira al pato <em>en acción</em></h2>
+      <p class="lead">40 segundos de bosque, venganza y plomo. Después, entra a la página del juego en itch.io.</p>
+    </div>
     <figure class="screen" id="screen">
-      <video id="trailerVid" controls playsinline preload="none" poster="assets/trailer-poster.webp?v=2" width="1280" height="720" aria-label="Tráiler de Hunt Duck">
+      <video id="trailerVid" controls controlslist="nodownload" disablepictureinpicture oncontextmenu="return false" playsinline preload="none" poster="assets/trailer-poster.webp?v=2" width="1280" height="720" aria-label="Tráiler de Hunt Duck">
         <source src="assets/trailer.mp4?v=1" type="video/mp4">
       </video>
       <button class="play" type="button" id="playBtn" style="--poster:url(assets/trailer-poster.webp?v=2)" aria-label="Reproducir el tráiler de Hunt Duck"><span><svg><use href="#i-play"/></svg>Ver el tráiler</span><small>0:40 · con sonido</small></button>
     </figure>
-    <div class="trailer-copy">
-      <span class="badge">Tráiler oficial</span>
-      <h2 id="t-trailer">Mira al pato<br><em>en acción</em></h2>
-      <p class="lead">40 segundos de bosque, venganza y plomo. Después, entra a la página del juego en itch.io.</p>
+    <div class="trailer-cta">
       <div class="row">
         <a class="btn hot" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>Ir a itch.io</a>
-        <a class="btn" href="assets/trailer.mp4?v=1" download="Hunt_Duck_Trailer.mp4">Descargar video</a>
       </div>
       <p class="itch-note">leamon-oil.itch.io/duck-hunt</p>
     </div>

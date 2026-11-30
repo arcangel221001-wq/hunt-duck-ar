@@ -22,5 +22,5 @@ Si cambias `modelo.glb`, sube el número `?v=` donde aparece en `index.html` y `
 
 ## Tráiler e itch.io
 
-- `assets/trailer.mp4`: tráiler (720p, 3.9 MB) con portada `assets/trailer-poster.webp`; sección `#trailer` después de Branding.
+- `assets/trailer.mp4`: tráiler (720p, 3.9 MB) con portada `assets/trailer-poster.webp`; sección `#trailer` centrada después de Branding, sin opción de descarga.
 - Página del juego: https://leamon-oil.itch.io/duck-hunt (enlazada en el menú, la portada, Tráiler, Plataforma, el cierre y el pie).
