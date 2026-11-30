@@ -66,12 +66,12 @@ p{margin:0 0 .8em;text-wrap:pretty}
 .nav .links a[aria-current="true"]{color:var(--medio)}
 .nav .links a[aria-current="true"]::after{content:"";position:absolute;left:11px;right:11px;bottom:3px;height:3px;background:var(--medio)}
 .nav .cta{min-height:44px;padding:0 14px;font-size:15px;box-shadow:3px 3px 0 #000}
-.nav .qr-link,.nav .ig{display:none}
+.nav .qr-link,.nav .ig,.nav .itch{display:none}
 .menu-btn{display:inline-flex;gap:8px;align-items:center;width:auto;padding:0 12px;font:15px/1 "Alfa Slab One",serif}
 @media (min-width:1000px){
   .nav .home{margin-right:0}
-  .nav .links,.nav .qr-link,.nav .ig{display:flex}
-  .nav .qr-link,.nav .ig{display:inline-grid}
+  .nav .links,.nav .qr-link,.nav .ig,.nav .itch{display:flex}
+  .nav .qr-link,.nav .ig,.nav .itch{display:inline-grid}
   .menu-btn{display:none}
 }
 @media (max-width:380px){.nav .cta span{display:none}.nav .cta{padding:0 10px}}
@@ -283,10 +283,34 @@ model-viewer:not(:defined) .bullet,model-viewer:not(:defined) .muzzle{display:no
 .lb-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px calc(env(safe-area-inset-bottom) + 12px);color:var(--tierra)}
 .lb-bar span{font:16px "Alfa Slab One",serif;text-align:center;flex:1}
 
+
+/* ---------- tráiler ---------- */
+.trailer{position:relative;overflow:hidden;background:linear-gradient(#1b3159 0 33%,#203a68 33% 66%,#264776 66%);color:var(--tierra);padding:clamp(54px,7vw,96px) 0 clamp(96px,12vw,150px)}
+.trailer .trunks{opacity:.9}
+.trailer-grid{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(24px,4vw,52px);align-items:center}
+.screen{position:relative;margin:0;background:#000;border:4px solid var(--tierra);box-shadow:8px 8px 0 var(--ocaso);aspect-ratio:16/9}
+.screen video{display:block;width:100%;height:100%;background:#000}
+.screen .play{position:absolute;inset:0;display:grid;place-items:center;border:0;padding:0;cursor:pointer;background:center/cover no-repeat var(--poster);color:var(--tierra)}
+.screen .play::before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,rgba(35,31,32,.75))}
+.screen .play span{position:relative;display:inline-flex;align-items:center;gap:12px;padding:14px 24px 14px 18px;background:var(--atar);border:3px solid var(--noche);border-radius:40px;box-shadow:4px 4px 0 var(--noche);font:400 clamp(17px,2vw,22px)/1 "Alfa Slab One",serif;transition:transform .15s}
+.screen .play:hover span{transform:scale(1.06)}
+.screen .play svg{width:30px;height:30px}
+.screen .play small{position:absolute;right:14px;bottom:12px;font:14px "Hermeneus One",serif;color:var(--tierra);opacity:.9}
+.screen.on .play{display:none}
+.trailer h2{font-size:clamp(38px,6vw,72px);line-height:.95;margin:10px 0 14px}
+.trailer h2 em{font-style:normal;color:var(--medio)}
+.trailer .lead{margin:0 0 20px;max-width:34ch}
+.trailer .row{display:flex;flex-wrap:wrap;gap:12px}
+.itch-note{margin:16px 0 0;font-size:15px;color:var(--suave)}
+@media (max-width:860px){.trailer-grid{grid-template-columns:1fr}.trailer-copy{order:-1}}
+
 /* ---------- plataforma y cierre ---------- */
 .plat{--c:var(--morado)}
 .stores{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0 18px}
 .store{background:var(--tierra);color:var(--noche);border:3px solid var(--noche);box-shadow:4px 4px 0 var(--noche);padding:12px 18px;font:400 22px/1 "Alfa Slab One",serif}
+a.store{text-decoration:none;transition:transform .12s,box-shadow .12s}
+a.store:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--noche)}
+a.store small{color:var(--atar)}
 .store small{display:block;font:14px/1.2 "Hermeneus One",serif;margin-top:4px}
 .facts{display:flex;flex-wrap:wrap;gap:10px}
 .facts span{font:15px/1 "Alfa Slab One",serif;background:rgba(0,0,0,.3);padding:10px 12px;border-radius:4px}
@@ -338,6 +362,8 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     <symbol id="i-ig" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor"/></symbol>
     <symbol id="i-qr" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h8v8H3Zm2 2v4h4V5Zm8-2h8v8h-8Zm2 2v4h4V5ZM3 13h8v8H3Zm2 2v4h4v-4Zm8-2h3v3h-3Zm3 3h3v3h-3Zm-3 3h3v2h-3Zm5-6h3v3h-3Zm0 6h3v2h-3Z"/></symbol>
     <symbol id="i-gun" viewBox="0 0 32 24"><path fill="currentColor" d="M2 7h19l2-3h4v4h3v4h-9l-1 2h-4l-2 6H8l2-7H2Z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l12.5-7.5Z"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M7 6.5h10c2.6 0 4.2 2.2 4.6 5.4l.5 4.4c.3 2.3-2.6 3.4-4 1.6L16.4 16H7.6l-1.7 1.9c-1.4 1.8-4.3.7-4-1.6l.5-4.4C2.8 8.7 4.4 6.5 7 6.5Z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M7.5 10v4M5.5 12h4"/><circle cx="15.5" cy="10.8" r="1.2" fill="currentColor"/><circle cx="17.8" cy="13.2" r="1.2" fill="currentColor"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></symbol>
   </defs>
 </svg>
@@ -348,6 +374,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     <ul class="links" id="links">
       <li><a href="#ar">AR</a></li>
       <li><a href="#branding">Branding</a></li>
+      <li><a href="#trailer">Tráiler</a></li>
       <li><a href="#historia">Historia</a></li>
       <li><a href="#personajes">Personajes</a></li>
       <li><a href="#jugabilidad">Jugabilidad</a></li>
@@ -356,6 +383,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     </ul>
     <a class="icon-btn qr-link" href="#compartir" aria-label="Compartir con código QR" title="Compartir con QR"><svg><use href="#i-qr"/></svg></a>
     <a class="btn hot cta" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg><span>Ver en AR</span></a>
+    <a class="icon-btn itch" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener" aria-label="Hunt Duck en itch.io" title="itch.io"><svg><use href="#i-pad"/></svg></a>
     <a class="icon-btn ig" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener" aria-label="Instagram de Hunt Duck: @huntduck_oficial" title="Instagram"><svg><use href="#i-ig"/></svg></a>
     <button class="icon-btn menu-btn" type="button" id="menuBtn" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>Menú</button>
   </div>
@@ -367,6 +395,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     <ol>
       <li><a href="#ar" style="--c:var(--atar)"><span><b>Realidad aumentada</b><small>Pon al pato en tu piso y tómate una foto</small></span></a></li>
       <li><a href="#branding" style="--c:var(--medio)"><span><b>Branding</b><small>Logo, colores y tipografía</small></span></a></li>
+      <li><a href="#trailer" style="--c:var(--noche)"><span><b>Tráiler</b><small>Mira el juego en movimiento</small></span></a></li>
       <li><a href="#historia" style="--c:var(--ocaso)"><span><b>Historia</b><small>El pitch, el mundo y la narrativa</small></span></a></li>
       <li><a href="#personajes" style="--c:var(--tronco)"><span><b>Personajes</b><small>Pato Rodríguez, el Cazador y Foxhound</small></span></a></li>
       <li><a href="#jugabilidad" style="--c:var(--teal)"><span><b>Jugabilidad</b><small>Cómo se juega y cómo se avanza</small></span></a></li>
@@ -376,6 +405,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     </ol>
     <div class="row">
       <a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a>
+      <a class="btn gold" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>itch.io</a>
       <a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>Instagram</a>
     </div>
   </div>
@@ -390,7 +420,8 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     <p class="tag">Un pato, un revólver confiable y la dulce venganza.</p>
     <div class="row">
       <a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver al pato en AR</a>
-      <a class="btn" href="#historia">Conoce la historia</a>
+      <a class="btn gold" href="#trailer" data-play><svg><use href="#i-play"/></svg>Ver el tráiler</a>
+      <a class="btn" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>Juégalo en itch.io</a>
     </div>
     <p class="meta">Roguelike / Aventura para PC · Taller de distribución y plataforma</p>
   </div>
@@ -480,7 +511,33 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
   </div>
 </section>
 
-<!-- ================= 4. HISTORIA ================= -->
+
+<!-- ================= 4. TRÁILER ================= -->
+<section class="trailer" id="trailer" aria-labelledby="t-trailer" data-sec>
+  <div class="trunks" aria-hidden="true"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
+  <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
+  <svg class="grass r" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
+  <div class="wrap trailer-grid">
+    <figure class="screen" id="screen">
+      <video id="trailerVid" controls playsinline preload="none" poster="assets/trailer-poster.webp?v=2" width="1280" height="720" aria-label="Tráiler de Hunt Duck">
+        <source src="assets/trailer.mp4?v=1" type="video/mp4">
+      </video>
+      <button class="play" type="button" id="playBtn" style="--poster:url(assets/trailer-poster.webp?v=2)" aria-label="Reproducir el tráiler de Hunt Duck"><span><svg><use href="#i-play"/></svg>Ver el tráiler</span><small>0:40 · con sonido</small></button>
+    </figure>
+    <div class="trailer-copy">
+      <span class="badge">Tráiler oficial</span>
+      <h2 id="t-trailer">Mira al pato<br><em>en acción</em></h2>
+      <p class="lead">40 segundos de bosque, venganza y plomo. Después, entra a la página del juego en itch.io.</p>
+      <div class="row">
+        <a class="btn hot" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>Ir a itch.io</a>
+        <a class="btn" href="assets/trailer.mp4?v=1" download="Hunt_Duck_Trailer.mp4">Descargar video</a>
+      </div>
+      <p class="itch-note">leamon-oil.itch.io/duck-hunt</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 5. HISTORIA ================= -->
 <section class="divider d-narr" aria-hidden="true">
   <div class="trunks"><svg class="l"><use href="#trunks-l"/></svg><svg class="r"><use href="#trunks-r"/></svg></div>
   <svg class="grass l" viewBox="0 0 200 110"><use href="#grass"/></svg>
@@ -635,7 +692,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
       <p class="kicker">Plataforma</p>
       <h2 id="t-plat">Para PC, en Steam e itch.io</h2>
       <p>El juego estará disponible en plataformas digitales tales como Steam e itch.io, exclusivamente para PC. Contará con un demo gratis.</p>
-      <div class="stores"><div class="store">Steam<small>Próximamente</small></div><div class="store">itch.io<small>Próximamente</small></div></div>
+      <div class="stores"><div class="store">Steam<small>Próximamente</small></div><a class="store" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener">itch.io<small>Ver la página →</small></a></div>
       <div class="facts"><span>Exclusivo para PC</span><span>Demo gratis</span><span>Roguelike / Aventura</span></div>
     </div>
   </div>
@@ -674,15 +731,15 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
   <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <svg class="grass r" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <h2 id="t-gracias">Gracias por<br>su atención</h2>
-  <p>Sigue el desarrollo de Hunt Duck en Instagram.</p>
-  <div class="row"><a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>@huntduck_oficial</a><a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a></div>
+  <p>Sigue el desarrollo de Hunt Duck en itch.io e Instagram.</p>
+  <div class="row"><a class="btn gold" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>itch.io</a><a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>@huntduck_oficial</a><a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a></div>
 </section>
 </main>
 
 <footer>
   <div class="wrap">
     <img src="assets/logo-horizontal-pixel.png" alt="Hunt Duck" width="900" height="183" loading="lazy">
-    <nav aria-label="Secciones (pie)"><a href="#ar">AR</a><a href="#branding">Branding</a><a href="#historia">Historia</a><a href="#personajes">Personajes</a><a href="#jugabilidad">Jugabilidad</a><a href="#arte">Arte</a><a href="#plataforma">Plataforma</a><a href="#compartir">Compartir</a></nav>
+    <nav aria-label="Secciones (pie)"><a href="#ar">AR</a><a href="#branding">Branding</a><a href="#trailer">Tráiler</a><a href="#historia">Historia</a><a href="#personajes">Personajes</a><a href="#jugabilidad">Jugabilidad</a><a href="#arte">Arte</a><a href="#plataforma">Plataforma</a><a href="#compartir">Compartir</a><a href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener">itch.io</a></nav>
     <a class="ig-line" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><span class="icon-btn" aria-hidden="true"><svg><use href="#i-ig"/></svg></span><span>Instagram<small>@huntduck_oficial</small></span></a>
     <div class="credits"><b>Por:</b> Ángel y Oli · <b>Asesor:</b> Jesús García · Taller de distribución y plataforma · Videojuegos</div>
   </div>
@@ -743,12 +800,12 @@ if ('IntersectionObserver' in window) {
 /* ---------- Botón flotante de AR y "volver arriba" ---------- */
 const fab = $('#fab'), totop = $('#totop'), hero = $('#inicio'), arSec = $('#ar');
 if ('IntersectionObserver' in window) {
-  const vis = {inicio: true, ar: false};
+  const vis = {inicio: true, ar: false, screen: false};
   const io = new IntersectionObserver(es => {
     es.forEach(e => { vis[e.target.id] = e.isIntersecting; });
-    fab.classList.toggle('on', !vis.inicio && !vis.ar); totop.classList.toggle('on', !vis.inicio);
+    fab.classList.toggle('on', !vis.inicio && !vis.ar && !vis.screen); totop.classList.toggle('on', !vis.inicio && !vis.screen);
   });
-  io.observe(hero); io.observe(arSec);
+  io.observe(hero); io.observe(arSec); io.observe($('#screen'));
 }
 
 /* ---------- Vista 3D: la librería y el modelo se cargan solo al acercarse a la sección ---------- */
@@ -897,6 +954,14 @@ lb.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') show(gi - 1); i
 let sx = null;
 lb.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, {passive: true});
 lb.addEventListener('touchend', e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) show(gi + (dx < 0 ? 1 : -1)); sx = null; });
+
+/* ---------- tráiler ---------- */
+const vid = $('#trailerVid'), scr = $('#screen');
+function playTrailer(){ scr.classList.add('on'); try{ const p = vid.play(); if (p && p.catch) p.catch(() => { if (vid.paused) scr.classList.remove('on'); }); }catch(e){} }
+$('#playBtn').addEventListener('click', playTrailer);
+vid.addEventListener('play', () => scr.classList.add('on'));
+$$('[data-play]').forEach(a => a.addEventListener('click', playTrailer));
+if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting && !vid.paused) vid.pause(); }), {threshold:0.15}).observe(vid);
 }
 </script>
 </body>

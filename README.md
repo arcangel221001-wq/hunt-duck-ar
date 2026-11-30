@@ -19,3 +19,8 @@ La cámara y la AR requieren HTTPS y permiso del navegador; GitHub Pages cumple 
 
 Reemplaza los archivos, haz commit y `git push origin main`. Pages se actualiza en uno o dos minutos.
 Si cambias `modelo.glb`, sube el número `?v=` donde aparece en `index.html` y `ar.html` para que los navegadores no usen la copia vieja.
+
+## Tráiler e itch.io
+
+- `assets/trailer.mp4`: tráiler (720p, 3.9 MB) con portada `assets/trailer-poster.webp`; sección `#trailer` después de Branding.
+- Página del juego: https://leamon-oil.itch.io/duck-hunt (enlazada en el menú, la portada, Tráiler, Plataforma, el cierre y el pie).
