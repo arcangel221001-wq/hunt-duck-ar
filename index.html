@@ -331,6 +331,21 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
 .credits b{font:400 15px/1 "Alfa Slab One",serif;color:var(--tierra)}
 @media (max-width:760px){footer .wrap{grid-template-columns:1fr}}
 
+
+/* ---------- ¿dónde estamos? ---------- */
+.where-chip{display:inline-flex;align-items:center;gap:10px;margin:22px auto 0;padding:9px 16px 9px 10px;background:var(--noche);color:var(--tierra);border:3px solid var(--tierra);border-radius:40px;box-shadow:4px 4px 0 rgba(35,31,32,.6);font:15px/1.15 "Alfa Slab One",serif;cursor:pointer;text-align:left;transition:transform .12s}
+.where-chip:hover{transform:translateY(-2px)}
+.where-chip svg{width:30px;height:30px;padding:5px;border-radius:50%;background:var(--atar);color:var(--tierra);flex:none}
+.where-chip small{display:block;font:14px "Hermeneus One",serif;color:var(--suave)}
+.where{border:3px solid var(--noche);padding:0;background:var(--tronco);color:var(--tierra);width:min(460px,94vw);box-shadow:8px 8px 0 var(--noche);text-align:center}
+.where::backdrop{background:rgba(35,31,32,.8)}
+.where-in{padding:22px 22px 20px}
+.where h2{font-size:clamp(26px,5vw,34px);margin:0}
+.where .room{display:block;margin:6px 0 0;font:400 clamp(54px,14vw,76px)/1 "Alfa Slab One",serif;color:var(--medio);text-shadow:4px 4px 0 var(--noche)}
+.where .floor{margin:4px 0 12px;font:400 20px/1.2 "Alfa Slab One",serif}
+.where svg.bld{display:block;width:100%;height:auto;border:3px solid var(--noche);margin:0 0 12px}
+.where p{margin:0 0 16px}
+
 /* ---------- botones flotantes ---------- */
 .fab{position:fixed;z-index:25;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);display:inline-flex;align-items:center;gap:10px;padding:8px 18px 8px 8px;background:var(--atar);color:var(--tierra);text-decoration:none;border:3px solid var(--noche);border-radius:40px;box-shadow:4px 4px 0 var(--noche);font:16px/1 "Alfa Slab One",serif;opacity:0;transform:translateY(20px);pointer-events:none;transition:opacity .25s,transform .25s}
 .fab svg{width:40px;height:40px;padding:7px;border-radius:50%;background:var(--tierra);color:var(--noche)}
@@ -365,6 +380,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     <symbol id="i-gun" viewBox="0 0 32 24"><path fill="currentColor" d="M2 7h19l2-3h4v4h3v4h-9l-1 2h-4l-2 6H8l2-7H2Z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l12.5-7.5Z"/></symbol>
     <symbol id="i-pad" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M7 6.5h10c2.6 0 4.2 2.2 4.6 5.4l.5 4.4c.3 2.3-2.6 3.4-4 1.6L16.4 16H7.6l-1.7 1.9c-1.4 1.8-4.3.7-4-1.6l.5-4.4C2.8 8.7 4.4 6.5 7 6.5Z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M7.5 10v4M5.5 12h4"/><circle cx="15.5" cy="10.8" r="1.2" fill="currentColor"/><circle cx="17.8" cy="13.2" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5a7.5 7.5 0 0 0-7.5 7.5c0 5.6 7.5 13.5 7.5 13.5s7.5-7.9 7.5-13.5A7.5 7.5 0 0 0 12 1.5Zm0 10.3a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6Z"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M6 14l6-6 6 6"/></symbol>
   </defs>
 </svg>
@@ -406,6 +422,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     </ol>
     <div class="row">
       <a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a>
+      <button class="btn" type="button" data-where><svg><use href="#i-pin"/></svg>Salón B-11</button>
       <a class="btn gold" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>itch.io</a>
       <a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>Instagram</a>
     </div>
@@ -424,6 +441,7 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
       <a class="btn gold" href="#trailer" data-play><svg><use href="#i-play"/></svg>Ver el tráiler</a>
       <a class="btn" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>Juégalo en itch.io</a>
     </div>
+    <button class="where-chip" type="button" data-where><svg><use href="#i-pin"/></svg><span>Estamos en el salón B-11<small>Segundo piso · toca para ver dónde</small></span></button>
     <p class="meta">Roguelike / Aventura para PC · Taller de distribución y plataforma</p>
   </div>
   <svg class="ground" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path fill="#231f20" d="M0 120V72l18-34 8 30 14-44 10 42 16-28 6 34 26 12h1180l18-24 8 20 14-38 10 34 16-22 8 30 10 6V120Z"/></svg>
@@ -442,10 +460,10 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
     </div>
     <div class="arx-rest">
       <a class="arx-cta" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg><span>Abrir la cámara<small>y ver al pato en AR</small></span></a>
-      <p class="arx-note">En PC se abre tu cámara web; en el celular lo pones en el piso. Sales cuando quieras con <b>✕ Cerrar AR</b>.</p>
+      <p class="arx-note">En PC se abre tu cámara web; en el celular lo pones en el piso. Con <b>Acomodar</b> lo mueves, lo giras y cambias su tamaño. Sales cuando quieras con <b>✕ Cerrar AR</b>.</p>
       <ol class="steps">
         <li><b>Abre la cámara</b><span>Acepta el permiso del navegador.</span></li>
-        <li><b>Háblale y dispara</b><span>Ocho preguntas y un tiroteo, cada uno con su animación.</span></li>
+        <li><b>Acomódalo y háblale</b><span>Muévelo con las flechas, pregúntale algo o hazlo disparar.</span></li>
         <li><b>Tómate la foto</b><span>Sale en marco polaroid con el logo.</span></li>
       </ol>
       <div class="qrmini">
@@ -734,8 +752,8 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
   <svg class="grass l" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <svg class="grass r" viewBox="0 0 200 110" aria-hidden="true"><use href="#grass"/></svg>
   <h2 id="t-gracias">Gracias por<br>su atención</h2>
-  <p>Sigue el desarrollo de Hunt Duck en itch.io e Instagram.</p>
-  <div class="row"><a class="btn gold" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>itch.io</a><a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>@huntduck_oficial</a><a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a></div>
+  <p>Visítanos en el <b>salón B-11, segundo piso</b>, y sigue el desarrollo en itch.io e Instagram.</p>
+  <div class="row"><button class="btn" type="button" data-where><svg><use href="#i-pin"/></svg>¿Dónde estamos?</button><a class="btn gold" href="https://leamon-oil.itch.io/duck-hunt" target="_blank" rel="noopener"><svg><use href="#i-pad"/></svg>itch.io</a><a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg><use href="#i-ig"/></svg>@huntduck_oficial</a><a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a></div>
 </section>
 </main>
 
@@ -751,6 +769,33 @@ footer .ig-line small{display:block;font:15px "Hermeneus One",serif;color:var(--
 <a class="fab" id="fab" href="ar.html?abrir=1" aria-label="Abrir la cámara y ver al pato en AR"><svg><use href="#i-cam"/></svg><span>Ver en AR</span></a>
 <a class="icon-btn totop" id="totop" href="#inicio" aria-label="Volver arriba"><svg><use href="#i-up"/></svg></a>
 <div class="copied" id="copied" role="status"></div>
+
+<dialog class="where" id="whereDlg" aria-labelledby="t-where">
+  <div class="where-in">
+    <h2 id="t-where">¿Dónde estamos?</h2>
+    <span class="room">B-11</span>
+    <p class="floor">Salón B-11 · Segundo piso</p>
+    <svg class="bld" viewBox="0 0 340 236" role="img" aria-label="Esquema: el salón B-11 está en el segundo piso">
+<rect x="0" y="0" width="340" height="236" fill="#284b7f"/>
+<rect x="0" y="0" width="340" height="60" fill="#223f6d"/>
+<path d="M0 214q40-12 80-4t90-2 90 4 80-2V236H0Z" fill="#231f20"/>
+<rect x="34" y="32" width="272" height="184" fill="#7c3a25" stroke="#231f20" stroke-width="4"/>
+<rect x="26" y="24" width="288" height="14" fill="#231f20"/>
+<rect x="40" y="44" width="260" height="74" fill="#ef7443" stroke="#231f20" stroke-width="3"/>
+<rect x="57" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/><rect x="105" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/><rect x="149" y="60" width="34" height="50" fill="#efaa3a" stroke="#231f20" stroke-width="3"/><text x="166" y="90" text-anchor="middle" font-family="Alfa Slab One,Georgia,serif" font-size="13" fill="#231f20">B-11</text><rect x="201" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/><rect x="249" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/>
+<line x1="40" y1="124" x2="300" y2="124" stroke="#231f20" stroke-width="5"/>
+<rect x="56" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/><rect x="104" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/><rect x="200" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/><rect x="248" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/>
+<rect x="149" y="168" width="34" height="48" fill="#231f20"/>
+<path d="M300 214h22v-14h-11v-14h-11v-14h-11v-14h-11" fill="none" stroke="#f3e3c2" stroke-width="3" stroke-linejoin="round"/>
+<path d="M318 168v-40l-6 8m6-8 6 8" fill="none" stroke="#efaa3a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M166 8a11 11 0 0 0-11 11c0 8 11 21 11 21s11-13 11-21a11 11 0 0 0-11-11Zm0 15a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z" fill="#ce4328" stroke="#231f20" stroke-width="2"/>
+<text x="46" y="56" font-family="Alfa Slab One,Georgia,serif" font-size="11" fill="#231f20">SEGUNDO PISO</text>
+<text x="166" y="231" text-anchor="middle" font-family="Alfa Slab One,Georgia,serif" font-size="11" fill="#f3e3c2">ENTRADA</text>
+</svg>
+    <p>Sube las escaleras al segundo piso y busca el salón <b>B-11</b>. Ahí está el stand de Hunt Duck.</p>
+    <div class="row" style="justify-content:center"><a class="btn hot" href="ar.html?abrir=1"><svg><use href="#i-cam"/></svg>Ver en AR</a><button class="btn" type="button" id="whereClose">Entendido</button></div>
+  </div>
+</dialog>
 
 <dialog class="lightbox" id="lightbox" aria-label="Arte conceptual ampliado">
   <div class="lb-stage"><img id="lbImg" alt=""></div>
@@ -965,6 +1010,15 @@ $('#playBtn').addEventListener('click', playTrailer);
 vid.addEventListener('play', () => scr.classList.add('on'));
 $$('[data-play]').forEach(a => a.addEventListener('click', playTrailer));
 if ('IntersectionObserver' in window) new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting && !vid.paused) vid.pause(); }), {threshold:0.15}).observe(vid);
+
+/* ---------- ¿Dónde estamos? ---------- */
+const whereDlg = $('#whereDlg');
+$$('[data-where]').forEach(b => b.addEventListener('click', () => {
+  if (sheet.classList.contains('on')) menu(false);
+  whereDlg.showModal ? whereDlg.showModal() : whereDlg.setAttribute('open', '');
+}));
+$('#whereClose').addEventListener('click', () => whereDlg.close());
+whereDlg.addEventListener('click', e => { if (e.target === whereDlg) whereDlg.close(); });
 }
 </script>
 </body>

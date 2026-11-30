@@ -103,7 +103,7 @@ body.cam #shot,body.xr #shot{display:inline-grid}
 @keyframes bump{50%{transform:scale(1.18)}}
 .zoom{display:flex;gap:6px}
 .zoom button{width:44px;padding:0;font-size:22px;background:var(--noche);color:var(--tierra);border-color:var(--tierra)}
-body.xr .zoom,body.xr .top{display:none!important}
+body.xr .top{display:none!important}
 @media (max-height:540px){.label{display:none}.sign{min-height:42px;padding:7px 12px}.dock{gap:6px;padding-top:12px}#shot{width:62px;height:62px}#arBtn{min-height:50px}}
 
 /* ---------- PC: tablero a la derecha ---------- */
@@ -151,6 +151,37 @@ body.desk .card{width:min(620px,100%)}
 .strip button{flex:none;width:58px;height:58px;min-height:0;padding:0;border:3px solid var(--noche);border-radius:4px;background:var(--noche);box-shadow:none}
 .strip button.sel{outline:3px solid var(--medio);outline-offset:1px}
 .strip img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* ---------- acomodar al pato ---------- */
+#fitBtn{background:var(--noche);color:var(--tierra);border-color:var(--tierra);flex-direction:column;gap:3px;width:68px;height:58px;padding:0;font-size:11.5px;border-radius:10px}
+#fitBtn svg{width:24px;height:24px}
+body.desk #fitBtn{flex-direction:row;width:auto;height:auto;min-height:48px;padding:0 16px;font-size:15px;gap:8px}
+body.fitting #fitBtn{background:var(--medio);color:var(--noche);border-color:var(--noche)}
+body.fitting .signs,body.fitting .label{display:none}
+.fit{margin:0 14px;background:rgba(35,31,32,.92);border:3px solid var(--medio);box-shadow:4px 4px 0 var(--noche);padding:10px 12px 12px;display:grid;gap:8px}
+.fit-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font:400 16px/1.1 "Alfa Slab One",serif}
+.fit-head small{display:block;font:13.5px/1.25 "Hermeneus One",serif;color:var(--suave)}
+.fit-head button{min-height:38px;padding:0 12px}
+.fit-body{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.pad{display:grid;grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px);gap:4px}
+.pad button{width:50px;height:50px;min-height:0;padding:0;font-size:22px;border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none}
+.pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .c{grid-area:2/2;font-size:12px;line-height:1;background:var(--medio);white-space:normal}.pad .r{grid-area:2/3}.pad .d{grid-area:3/2}
+.fit-side{display:grid;gap:8px}
+.fit-side .grp{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;font:400 14px/1 "Alfa Slab One",serif}
+.fit-side .grp button{width:50px;height:46px;min-height:0;padding:0;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none;background:var(--tierra)}
+.fit-tip{margin:0;font-size:13.5px;color:var(--suave)}
+body.desk .fit{margin:0}
+@media (max-height:620px){.fit-tip{display:none}.pad{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)}.pad button{width:44px;height:44px}}
+
+/* ---------- ¿dónde estamos? ---------- */
+.where-btn{background:var(--medio);color:var(--noche);padding:0 12px;gap:6px}
+.where-btn svg{width:18px;height:18px}
+.where-card .room{display:inline-block;margin:4px 0 2px;font:400 clamp(44px,12vw,64px)/1 "Alfa Slab One",serif;color:var(--medio);text-shadow:3px 3px 0 var(--noche)}
+.where-card .floor{font:400 20px/1.2 "Alfa Slab One",serif;margin:0 0 10px}
+.where-card svg.bld{width:100%;max-width:340px;height:auto;display:block;margin:4px auto 12px}
+.where-aside{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;background:var(--anoch);border:3px solid var(--noche);box-shadow:4px 4px 0 var(--noche);padding:10px 12px;text-align:left;color:var(--tierra);min-height:0;white-space:normal;font:16px/1.25 "Hermeneus One",serif}
+.where-aside svg{width:34px;height:34px;color:var(--medio)}
+.where-aside b{display:block;font:400 18px/1.1 "Alfa Slab One",serif}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -158,13 +189,15 @@ body.desk .card{width:min(620px,100%)}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-cam" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M3 8.5h4l1.6-2.5h6.8L17 8.5h4V19H3Z"/><circle cx="12" cy="13.2" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
   <symbol id="i-ig" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 2v20M2 12h20M12 2 9 5m3-3 3 3M12 22l-3-3m3 3 3-3M2 12l3-3m-3 3 3 3M22 12l-3-3m3 3-3 3"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1.5a7.5 7.5 0 0 0-7.5 7.5c0 5.6 7.5 13.5 7.5 13.5s7.5-7.9 7.5-13.5A7.5 7.5 0 0 0 12 1.5Zm0 10.3a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6Z"/></symbol>
   <symbol id="i-gun" viewBox="0 0 32 24"><path fill="currentColor" d="M2 7h19l2-3h4v4h3v4h-9l-1 2h-4l-2 6H8l2-7H2Z"/></symbol>
 </defs></svg>
 
 <div class="top">
   <div class="left"><a class="btn back" id="backBtn" href="./#ar">← Sitio</a></div>
   <a class="logo" href="./" aria-label="Hunt Duck: ir al sitio"><img id="brandLogo" src="assets/logo.png" alt="Hunt Duck" width="1600" height="325"></a>
-  <div class="right"><button class="round" type="button" id="helpBtn" aria-label="Cómo se usa">?</button></div>
+  <div class="right"><button class="where-btn" type="button" data-where aria-label="¿Dónde estamos? Salón B-11, segundo piso"><svg><use href="#i-pin"/></svg>B-11</button><button class="round" type="button" id="helpBtn" aria-label="Cómo se usa">?</button></div>
 </div>
 
 <div id="stage">
@@ -188,13 +221,30 @@ body.desk .card{width:min(620px,100%)}
     <div class="dock" id="ui">
       <p class="label">Elige una acción <small id="tapHint">o toca al pato</small></p>
       <div class="signs" id="signs"></div>
+      <div class="fit" id="fit" hidden>
+        <div class="fit-head"><span>Acomoda al pato<small id="fitHint">Flechas para moverlo, giro y tamaño a la derecha.</small></span><button type="button" class="gold" id="fitDone">Listo</button></div>
+        <div class="fit-body">
+          <div class="pad" role="group" aria-label="Mover al pato">
+            <button type="button" class="u" data-mv="u" aria-label="Mover al fondo">▲</button>
+            <button type="button" class="l" data-mv="l" aria-label="Mover a la izquierda">◀</button>
+            <button type="button" class="c" id="fitCenter" aria-label="Ponerlo enfrente">En­frente</button>
+            <button type="button" class="r" data-mv="r" aria-label="Mover a la derecha">▶</button>
+            <button type="button" class="d" data-mv="d" aria-label="Mover hacia ti">▼</button>
+          </div>
+          <div class="fit-side">
+            <div class="grp"><span>Girar</span><button type="button" data-rot="1" aria-label="Girar a la izquierda">⟲</button><button type="button" data-rot="-1" aria-label="Girar a la derecha">⟳</button></div>
+            <div class="grp"><span>Tamaño</span><button type="button" data-size="-1" aria-label="Más pequeño">−</button><button type="button" data-size="1" aria-label="Más grande">+</button></div>
+            <p class="fit-tip" id="fitTip">Mantén presionado para moverlo seguido.</p>
+          </div>
+        </div>
+      </div>
       <div class="controls">
         <div class="l"><button id="roll" type="button" aria-label="Ver tus fotos" hidden><img id="rollImg" alt=""><b id="rollN"></b></button></div>
         <div>
           <button id="arBtn" class="hot" type="button"><svg class="i"><use href="#i-cam"/></svg><span id="arLabel">Ver en AR</span></button>
           <button id="shot" type="button" aria-label="Tomar foto"><svg><use href="#i-cam"/></svg></button>
         </div>
-        <div class="r zoom" id="zoom"><button type="button" id="zoomOut" aria-label="Más pequeño">−</button><button type="button" id="zoomIn" aria-label="Más grande">+</button></div>
+        <div class="r"><button type="button" id="fitBtn" aria-expanded="false" aria-controls="fit"><svg><use href="#i-move"/></svg>Acomodar</button></div>
       </div>
     </div>
   </model-viewer>
@@ -203,10 +253,11 @@ body.desk .card{width:min(620px,100%)}
 <aside id="side" aria-label="Tablero">
   <div>
     <h1>Habla con el pato</h1>
-    <p class="lead">Elige una acción o haz clic sobre él. Arrastra para girarlo; rueda o + / − para acercarte.</p>
+    <p class="lead">Elige una acción o haz clic sobre él. Con «Acomodar» lo mueves, lo giras y cambias su tamaño.</p>
   </div>
   <div id="sideMenu"></div>
-  <p class="hint">Atajos: teclas 1 a 9 · F = foto · Esc = cerrar ventanas</p>
+  <p class="hint">Atajos: 1 a 9 = acciones · flechas = mover · Q / E = girar · + / − = tamaño · F = foto</p>
+  <button type="button" class="where-aside" data-where><svg><use href="#i-pin"/></svg><span><b>Salón B-11 · segundo piso</b>Ven a vernos. Toca para ver dónde.</span></button>
   <div class="qrcard">
     <svg class="qrsvg" viewBox="0 0 45 45" shape-rendering="crispEdges" role="img" aria-label="Código QR para abrir la AR de Hunt Duck"><rect width="45" height="45" fill="#fff"/><path fill="#231f20" d="M4 4h7v1h-7zM12 4h2v1h-2zM15 4h3v1h-3zM19 4h1v1h-1zM23 4h5v1h-5zM30 4h1v1h-1zM34 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h2v1h-2zM16 5h1v1h-1zM19 5h2v1h-2zM22 5h2v1h-2zM27 5h3v1h-3zM32 5h1v1h-1zM34 5h1v1h-1zM40 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM17 6h4v1h-4zM23 6h1v1h-1zM25 6h1v1h-1zM27 6h1v1h-1zM29 6h1v1h-1zM31 6h2v1h-2zM34 6h1v1h-1zM36 6h3v1h-3zM40 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM13 7h1v1h-1zM18 7h2v1h-2zM21 7h1v1h-1zM24 7h4v1h-4zM29 7h2v1h-2zM32 7h1v1h-1zM34 7h1v1h-1zM36 7h3v1h-3zM40 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM18 8h1v1h-1zM22 8h2v1h-2zM25 8h1v1h-1zM32 8h1v1h-1zM34 8h1v1h-1zM36 8h3v1h-3zM40 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM14 9h1v1h-1zM17 9h2v1h-2zM20 9h1v1h-1zM26 9h2v1h-2zM29 9h1v1h-1zM34 9h1v1h-1zM40 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h7v1h-7zM14 11h2v1h-2zM17 11h2v1h-2zM20 11h3v1h-3zM26 11h2v1h-2zM29 11h2v1h-2zM32 11h1v1h-1zM4 12h1v1h-1zM7 12h8v1h-8zM16 12h2v1h-2zM19 12h1v1h-1zM25 12h2v1h-2zM30 12h4v1h-4zM36 12h1v1h-1zM38 12h3v1h-3zM4 13h1v1h-1zM6 13h4v1h-4zM20 13h3v1h-3zM25 13h1v1h-1zM28 13h1v1h-1zM31 13h1v1h-1zM36 13h1v1h-1zM39 13h1v1h-1zM4 14h4v1h-4zM9 14h5v1h-5zM15 14h1v1h-1zM18 14h3v1h-3zM23 14h2v1h-2zM26 14h2v1h-2zM29 14h6v1h-6zM38 14h1v1h-1zM40 14h1v1h-1zM4 15h3v1h-3zM8 15h1v1h-1zM11 15h5v1h-5zM17 15h2v1h-2zM20 15h2v1h-2zM23 15h2v1h-2zM26 15h3v1h-3zM31 15h1v1h-1zM34 15h1v1h-1zM38 15h3v1h-3zM5 16h2v1h-2zM10 16h3v1h-3zM14 16h1v1h-1zM17 16h4v1h-4zM22 16h1v1h-1zM24 16h1v1h-1zM27 16h1v1h-1zM30 16h1v1h-1zM32 16h1v1h-1zM34 16h2v1h-2zM37 16h1v1h-1zM40 16h1v1h-1zM4 17h1v1h-1zM13 17h1v1h-1zM16 17h5v1h-5zM22 17h1v1h-1zM24 17h2v1h-2zM27 17h1v1h-1zM29 17h1v1h-1zM31 17h3v1h-3zM36 17h2v1h-2zM4 18h3v1h-3zM8 18h3v1h-3zM12 18h1v1h-1zM15 18h1v1h-1zM17 18h3v1h-3zM22 18h2v1h-2zM31 18h1v1h-1zM33 18h1v1h-1zM36 18h5v1h-5zM4 19h2v1h-2zM9 19h1v1h-1zM12 19h2v1h-2zM17 19h1v1h-1zM23 19h4v1h-4zM30 19h2v1h-2zM35 19h1v1h-1zM37 19h3v1h-3zM4 20h2v1h-2zM10 20h1v1h-1zM14 20h3v1h-3zM18 20h1v1h-1zM21 20h2v1h-2zM25 20h2v1h-2zM28 20h2v1h-2zM31 20h2v1h-2zM34 20h2v1h-2zM38 20h3v1h-3zM7 21h2v1h-2zM15 21h1v1h-1zM17 21h1v1h-1zM26 21h2v1h-2zM31 21h3v1h-3zM35 21h1v1h-1zM37 21h1v1h-1zM5 22h1v1h-1zM7 22h1v1h-1zM10 22h1v1h-1zM12 22h2v1h-2zM16 22h1v1h-1zM18 22h1v1h-1zM20 22h1v1h-1zM23 22h1v1h-1zM28 22h1v1h-1zM30 22h5v1h-5zM36 22h1v1h-1zM38 22h1v1h-1zM40 22h1v1h-1zM6 23h1v1h-1zM12 23h2v1h-2zM15 23h2v1h-2zM18 23h3v1h-3zM23 23h2v1h-2zM26 23h2v1h-2zM29 23h2v1h-2zM32 23h1v1h-1zM35 23h3v1h-3zM40 23h1v1h-1zM4 24h1v1h-1zM6 24h6v1h-6zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM20 24h2v1h-2zM23 24h1v1h-1zM27 24h2v1h-2zM32 24h6v1h-6zM7 25h2v1h-2zM11 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM19 25h5v1h-5zM26 25h4v1h-4zM31 25h1v1h-1zM36 25h1v1h-1zM38 25h1v1h-1zM8 26h1v1h-1zM10 26h2v1h-2zM13 26h2v1h-2zM18 26h2v1h-2zM25 26h1v1h-1zM27 26h1v1h-1zM30 26h2v1h-2zM33 26h1v1h-1zM35 26h1v1h-1zM37 26h1v1h-1zM40 26h1v1h-1zM5 27h1v1h-1zM9 27h1v1h-1zM11 27h1v1h-1zM14 27h3v1h-3zM22 27h1v1h-1zM24 27h1v1h-1zM27 27h2v1h-2zM30 27h2v1h-2zM33 27h6v1h-6zM40 27h1v1h-1zM4 28h1v1h-1zM7 28h1v1h-1zM9 28h4v1h-4zM15 28h5v1h-5zM21 28h1v1h-1zM23 28h6v1h-6zM32 28h1v1h-1zM34 28h2v1h-2zM40 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM8 29h1v1h-1zM11 29h5v1h-5zM17 29h2v1h-2zM21 29h3v1h-3zM25 29h2v1h-2zM28 29h2v1h-2zM31 29h3v1h-3zM36 29h1v1h-1zM4 30h3v1h-3zM8 30h1v1h-1zM10 30h1v1h-1zM14 30h1v1h-1zM19 30h1v1h-1zM22 30h1v1h-1zM25 30h2v1h-2zM29 30h1v1h-1zM31 30h1v1h-1zM34 30h1v1h-1zM36 30h1v1h-1zM38 30h3v1h-3zM4 31h1v1h-1zM6 31h2v1h-2zM12 31h2v1h-2zM15 31h1v1h-1zM20 31h1v1h-1zM22 31h2v1h-2zM28 31h1v1h-1zM33 31h1v1h-1zM35 31h1v1h-1zM37 31h2v1h-2zM40 31h1v1h-1zM4 32h1v1h-1zM6 32h6v1h-6zM13 32h1v1h-1zM16 32h1v1h-1zM19 32h2v1h-2zM23 32h1v1h-1zM26 32h2v1h-2zM29 32h2v1h-2zM32 32h5v1h-5zM38 32h3v1h-3zM12 33h1v1h-1zM14 33h2v1h-2zM17 33h3v1h-3zM21 33h1v1h-1zM23 33h3v1h-3zM28 33h1v1h-1zM30 33h1v1h-1zM32 33h1v1h-1zM36 33h1v1h-1zM38 33h1v1h-1zM4 34h7v1h-7zM12 34h1v1h-1zM14 34h2v1h-2zM18 34h7v1h-7zM27 34h2v1h-2zM30 34h1v1h-1zM32 34h1v1h-1zM34 34h1v1h-1zM36 34h1v1h-1zM40 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM12 35h1v1h-1zM14 35h1v1h-1zM16 35h2v1h-2zM19 35h2v1h-2zM23 35h3v1h-3zM28 35h5v1h-5zM36 35h1v1h-1zM40 35h1v1h-1zM4 36h1v1h-1zM6 36h3v1h-3zM10 36h1v1h-1zM12 36h1v1h-1zM14 36h1v1h-1zM16 36h2v1h-2zM20 36h1v1h-1zM22 36h1v1h-1zM24 36h2v1h-2zM31 36h6v1h-6zM39 36h2v1h-2zM4 37h1v1h-1zM6 37h3v1h-3zM10 37h1v1h-1zM12 37h1v1h-1zM15 37h3v1h-3zM24 37h1v1h-1zM26 37h3v1h-3zM31 37h4v1h-4zM38 37h1v1h-1zM40 37h1v1h-1zM4 38h1v1h-1zM6 38h3v1h-3zM10 38h1v1h-1zM13 38h1v1h-1zM15 38h1v1h-1zM21 38h1v1h-1zM25 38h3v1h-3zM30 38h2v1h-2zM33 38h1v1h-1zM36 38h3v1h-3zM40 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM14 39h1v1h-1zM17 39h1v1h-1zM19 39h1v1h-1zM21 39h1v1h-1zM26 39h2v1h-2zM34 39h1v1h-1zM36 39h1v1h-1zM38 39h3v1h-3zM4 40h7v1h-7zM12 40h2v1h-2zM15 40h2v1h-2zM20 40h1v1h-1zM23 40h2v1h-2zM30 40h1v1h-1zM32 40h4v1h-4zM37 40h1v1h-1zM40 40h1v1h-1z"/></svg>
     <div><b>Míralo en tu piso</b><p>Escanéalo con el celular y la cámara se abre directo.</p></div>
@@ -228,10 +279,36 @@ body.desk .card{width:min(620px,100%)}
   <ol class="howto">
     <li><span><b>Abre la cámara</b><span>Toca «Ver en AR» y acepta el permiso. En el celular, apunta al piso.</span></span></li>
     <li><span><b>Elige una acción</b><span>Pregúntale algo o toca «¡Dispara!». También puedes tocar al pato.</span></span></li>
+    <li><span><b>Acomódalo</b><span>Toca «Acomodar»: flechas para moverlo, ⟲ ⟳ para girarlo y − + para el tamaño. En el piso también puedes arrastrarlo.</span></span></li>
     <li><span><b>Tómate la foto</b><span>Usa el botón redondo. Sale en marco polaroid y queda en tus fotos.</span></span></li>
   </ol>
   <div class="help-qr"><svg class="qrsvg" viewBox="0 0 45 45" shape-rendering="crispEdges" role="img" aria-label="Código QR para abrir la AR de Hunt Duck"><rect width="45" height="45" fill="#fff"/><path fill="#231f20" d="M4 4h7v1h-7zM12 4h2v1h-2zM15 4h3v1h-3zM19 4h1v1h-1zM23 4h5v1h-5zM30 4h1v1h-1zM34 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h2v1h-2zM16 5h1v1h-1zM19 5h2v1h-2zM22 5h2v1h-2zM27 5h3v1h-3zM32 5h1v1h-1zM34 5h1v1h-1zM40 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM17 6h4v1h-4zM23 6h1v1h-1zM25 6h1v1h-1zM27 6h1v1h-1zM29 6h1v1h-1zM31 6h2v1h-2zM34 6h1v1h-1zM36 6h3v1h-3zM40 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM13 7h1v1h-1zM18 7h2v1h-2zM21 7h1v1h-1zM24 7h4v1h-4zM29 7h2v1h-2zM32 7h1v1h-1zM34 7h1v1h-1zM36 7h3v1h-3zM40 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM18 8h1v1h-1zM22 8h2v1h-2zM25 8h1v1h-1zM32 8h1v1h-1zM34 8h1v1h-1zM36 8h3v1h-3zM40 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM14 9h1v1h-1zM17 9h2v1h-2zM20 9h1v1h-1zM26 9h2v1h-2zM29 9h1v1h-1zM34 9h1v1h-1zM40 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM32 10h1v1h-1zM34 10h7v1h-7zM14 11h2v1h-2zM17 11h2v1h-2zM20 11h3v1h-3zM26 11h2v1h-2zM29 11h2v1h-2zM32 11h1v1h-1zM4 12h1v1h-1zM7 12h8v1h-8zM16 12h2v1h-2zM19 12h1v1h-1zM25 12h2v1h-2zM30 12h4v1h-4zM36 12h1v1h-1zM38 12h3v1h-3zM4 13h1v1h-1zM6 13h4v1h-4zM20 13h3v1h-3zM25 13h1v1h-1zM28 13h1v1h-1zM31 13h1v1h-1zM36 13h1v1h-1zM39 13h1v1h-1zM4 14h4v1h-4zM9 14h5v1h-5zM15 14h1v1h-1zM18 14h3v1h-3zM23 14h2v1h-2zM26 14h2v1h-2zM29 14h6v1h-6zM38 14h1v1h-1zM40 14h1v1h-1zM4 15h3v1h-3zM8 15h1v1h-1zM11 15h5v1h-5zM17 15h2v1h-2zM20 15h2v1h-2zM23 15h2v1h-2zM26 15h3v1h-3zM31 15h1v1h-1zM34 15h1v1h-1zM38 15h3v1h-3zM5 16h2v1h-2zM10 16h3v1h-3zM14 16h1v1h-1zM17 16h4v1h-4zM22 16h1v1h-1zM24 16h1v1h-1zM27 16h1v1h-1zM30 16h1v1h-1zM32 16h1v1h-1zM34 16h2v1h-2zM37 16h1v1h-1zM40 16h1v1h-1zM4 17h1v1h-1zM13 17h1v1h-1zM16 17h5v1h-5zM22 17h1v1h-1zM24 17h2v1h-2zM27 17h1v1h-1zM29 17h1v1h-1zM31 17h3v1h-3zM36 17h2v1h-2zM4 18h3v1h-3zM8 18h3v1h-3zM12 18h1v1h-1zM15 18h1v1h-1zM17 18h3v1h-3zM22 18h2v1h-2zM31 18h1v1h-1zM33 18h1v1h-1zM36 18h5v1h-5zM4 19h2v1h-2zM9 19h1v1h-1zM12 19h2v1h-2zM17 19h1v1h-1zM23 19h4v1h-4zM30 19h2v1h-2zM35 19h1v1h-1zM37 19h3v1h-3zM4 20h2v1h-2zM10 20h1v1h-1zM14 20h3v1h-3zM18 20h1v1h-1zM21 20h2v1h-2zM25 20h2v1h-2zM28 20h2v1h-2zM31 20h2v1h-2zM34 20h2v1h-2zM38 20h3v1h-3zM7 21h2v1h-2zM15 21h1v1h-1zM17 21h1v1h-1zM26 21h2v1h-2zM31 21h3v1h-3zM35 21h1v1h-1zM37 21h1v1h-1zM5 22h1v1h-1zM7 22h1v1h-1zM10 22h1v1h-1zM12 22h2v1h-2zM16 22h1v1h-1zM18 22h1v1h-1zM20 22h1v1h-1zM23 22h1v1h-1zM28 22h1v1h-1zM30 22h5v1h-5zM36 22h1v1h-1zM38 22h1v1h-1zM40 22h1v1h-1zM6 23h1v1h-1zM12 23h2v1h-2zM15 23h2v1h-2zM18 23h3v1h-3zM23 23h2v1h-2zM26 23h2v1h-2zM29 23h2v1h-2zM32 23h1v1h-1zM35 23h3v1h-3zM40 23h1v1h-1zM4 24h1v1h-1zM6 24h6v1h-6zM14 24h1v1h-1zM16 24h1v1h-1zM18 24h1v1h-1zM20 24h2v1h-2zM23 24h1v1h-1zM27 24h2v1h-2zM32 24h6v1h-6zM7 25h2v1h-2zM11 25h1v1h-1zM13 25h1v1h-1zM16 25h1v1h-1zM19 25h5v1h-5zM26 25h4v1h-4zM31 25h1v1h-1zM36 25h1v1h-1zM38 25h1v1h-1zM8 26h1v1h-1zM10 26h2v1h-2zM13 26h2v1h-2zM18 26h2v1h-2zM25 26h1v1h-1zM27 26h1v1h-1zM30 26h2v1h-2zM33 26h1v1h-1zM35 26h1v1h-1zM37 26h1v1h-1zM40 26h1v1h-1zM5 27h1v1h-1zM9 27h1v1h-1zM11 27h1v1h-1zM14 27h3v1h-3zM22 27h1v1h-1zM24 27h1v1h-1zM27 27h2v1h-2zM30 27h2v1h-2zM33 27h6v1h-6zM40 27h1v1h-1zM4 28h1v1h-1zM7 28h1v1h-1zM9 28h4v1h-4zM15 28h5v1h-5zM21 28h1v1h-1zM23 28h6v1h-6zM32 28h1v1h-1zM34 28h2v1h-2zM40 28h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM8 29h1v1h-1zM11 29h5v1h-5zM17 29h2v1h-2zM21 29h3v1h-3zM25 29h2v1h-2zM28 29h2v1h-2zM31 29h3v1h-3zM36 29h1v1h-1zM4 30h3v1h-3zM8 30h1v1h-1zM10 30h1v1h-1zM14 30h1v1h-1zM19 30h1v1h-1zM22 30h1v1h-1zM25 30h2v1h-2zM29 30h1v1h-1zM31 30h1v1h-1zM34 30h1v1h-1zM36 30h1v1h-1zM38 30h3v1h-3zM4 31h1v1h-1zM6 31h2v1h-2zM12 31h2v1h-2zM15 31h1v1h-1zM20 31h1v1h-1zM22 31h2v1h-2zM28 31h1v1h-1zM33 31h1v1h-1zM35 31h1v1h-1zM37 31h2v1h-2zM40 31h1v1h-1zM4 32h1v1h-1zM6 32h6v1h-6zM13 32h1v1h-1zM16 32h1v1h-1zM19 32h2v1h-2zM23 32h1v1h-1zM26 32h2v1h-2zM29 32h2v1h-2zM32 32h5v1h-5zM38 32h3v1h-3zM12 33h1v1h-1zM14 33h2v1h-2zM17 33h3v1h-3zM21 33h1v1h-1zM23 33h3v1h-3zM28 33h1v1h-1zM30 33h1v1h-1zM32 33h1v1h-1zM36 33h1v1h-1zM38 33h1v1h-1zM4 34h7v1h-7zM12 34h1v1h-1zM14 34h2v1h-2zM18 34h7v1h-7zM27 34h2v1h-2zM30 34h1v1h-1zM32 34h1v1h-1zM34 34h1v1h-1zM36 34h1v1h-1zM40 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM12 35h1v1h-1zM14 35h1v1h-1zM16 35h2v1h-2zM19 35h2v1h-2zM23 35h3v1h-3zM28 35h5v1h-5zM36 35h1v1h-1zM40 35h1v1h-1zM4 36h1v1h-1zM6 36h3v1h-3zM10 36h1v1h-1zM12 36h1v1h-1zM14 36h1v1h-1zM16 36h2v1h-2zM20 36h1v1h-1zM22 36h1v1h-1zM24 36h2v1h-2zM31 36h6v1h-6zM39 36h2v1h-2zM4 37h1v1h-1zM6 37h3v1h-3zM10 37h1v1h-1zM12 37h1v1h-1zM15 37h3v1h-3zM24 37h1v1h-1zM26 37h3v1h-3zM31 37h4v1h-4zM38 37h1v1h-1zM40 37h1v1h-1zM4 38h1v1h-1zM6 38h3v1h-3zM10 38h1v1h-1zM13 38h1v1h-1zM15 38h1v1h-1zM21 38h1v1h-1zM25 38h3v1h-3zM30 38h2v1h-2zM33 38h1v1h-1zM36 38h3v1h-3zM40 38h1v1h-1zM4 39h1v1h-1zM10 39h1v1h-1zM14 39h1v1h-1zM17 39h1v1h-1zM19 39h1v1h-1zM21 39h1v1h-1zM26 39h2v1h-2zM34 39h1v1h-1zM36 39h1v1h-1zM38 39h3v1h-3zM4 40h7v1h-7zM12 40h2v1h-2zM15 40h2v1h-2zM20 40h1v1h-1zM23 40h2v1h-2zM30 40h1v1h-1zM32 40h4v1h-4zM37 40h1v1h-1zM40 40h1v1h-1z"/></svg><span>¿Quieres verlo en otro celular? Escanea este código.</span></div>
   <div class="row"><button type="button" class="hot" data-close>Entendido</button><button type="button" id="shareAr">Compartir</button><a class="btn" href="https://www.instagram.com/huntduck_oficial?avpt=bzM1c2NpbDI3Z2Mx" target="_blank" rel="noopener"><svg class="i"><use href="#i-ig"/></svg>Instagram</a></div>
+</div></div>
+
+<div class="dlg" id="whereDlg"><div class="card where-card">
+  <h3>¿Dónde estamos?</h3>
+  <span class="room">B-11</span>
+  <p class="floor">Salón B-11 · Segundo piso</p>
+  <svg class="bld" viewBox="0 0 340 236" role="img" aria-label="Esquema: el salón B-11 está en el segundo piso">
+<rect x="0" y="0" width="340" height="236" fill="#284b7f"/>
+<rect x="0" y="0" width="340" height="60" fill="#223f6d"/>
+<path d="M0 214q40-12 80-4t90-2 90 4 80-2V236H0Z" fill="#231f20"/>
+<rect x="34" y="32" width="272" height="184" fill="#7c3a25" stroke="#231f20" stroke-width="4"/>
+<rect x="26" y="24" width="288" height="14" fill="#231f20"/>
+<rect x="40" y="44" width="260" height="74" fill="#ef7443" stroke="#231f20" stroke-width="3"/>
+<rect x="57" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/><rect x="105" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/><rect x="149" y="60" width="34" height="50" fill="#efaa3a" stroke="#231f20" stroke-width="3"/><text x="166" y="90" text-anchor="middle" font-family="Alfa Slab One,Georgia,serif" font-size="13" fill="#231f20">B-11</text><rect x="201" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/><rect x="249" y="66" width="26" height="44" fill="#7c3a25" stroke="#231f20" stroke-width="3"/>
+<line x1="40" y1="124" x2="300" y2="124" stroke="#231f20" stroke-width="5"/>
+<rect x="56" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/><rect x="104" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/><rect x="200" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/><rect x="248" y="140" width="28" height="22" fill="#f3e3c2" stroke="#231f20" stroke-width="3"/>
+<rect x="149" y="168" width="34" height="48" fill="#231f20"/>
+<path d="M300 214h22v-14h-11v-14h-11v-14h-11v-14h-11" fill="none" stroke="#f3e3c2" stroke-width="3" stroke-linejoin="round"/>
+<path d="M318 168v-40l-6 8m6-8 6 8" fill="none" stroke="#efaa3a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M166 8a11 11 0 0 0-11 11c0 8 11 21 11 21s11-13 11-21a11 11 0 0 0-11-11Zm0 15a4 4 0 1 1 0-8 4 4 0 0 1 0 8Z" fill="#ce4328" stroke="#231f20" stroke-width="2"/>
+<text x="46" y="56" font-family="Alfa Slab One,Georgia,serif" font-size="11" fill="#231f20">SEGUNDO PISO</text>
+<text x="166" y="231" text-anchor="middle" font-family="Alfa Slab One,Georgia,serif" font-size="11" fill="#f3e3c2">ENTRADA</text>
+</svg>
+  <p>Sube las escaleras al segundo piso y busca el salón <b>B-11</b>. Ahí está el stand de Hunt Duck.</p>
+  <div class="row"><button type="button" class="hot" data-close>Entendido</button></div>
 </div></div>
 
 <div class="dlg" id="photoDlg"><div class="card">
@@ -368,6 +445,7 @@ deskMQ.addEventListener ? deskMQ.addEventListener('change', layout) : deskMQ.add
 
 /* ---------- Carga del modelo y sombra ---------- */
 let ready = false, baseR = 0, zoom = 1;
+const orb = {th: 0, ph: 78 * Math.PI / 180}; let tgt = null;   // metas del encuadre (cámara normal / PC)
 const ZMIN = 0.5, ZMAX = 4;
 /* Caja que ocupa el pato con todas sus animaciones (incluye el tiroteo y el revólver). model-viewer
    calcula la sombra con la pose de reposo y se recortaba al animarse; aquí se agranda esa caja
@@ -399,13 +477,14 @@ function frame(c){
     mv.minCameraOrbit = `-Infinity 22.5deg ${baseR / ZMAX}m`;
     mv.maxCameraOrbit = `Infinity 88deg ${baseR / ZMIN}m`;
     mv.cameraOrbit = `0deg 78deg ${baseR}m`; mv.jumpCameraToGoal(); zoom = 1;
+    orb.th = 0; orb.ph = 78 * Math.PI / 180; tgt = c ? {x: c.x, y: c.y, z: c.z} : null;
   } catch (e) {} });
 }
 mv.addEventListener('load', () => {
   ready = true; body.classList.add('ready');
   anims = mv.availableAnimations || [];
   let c = null; try { c = mv.getBoundingBoxCenter(); } catch (e) {}
-  placeBubble(); fitShadowToAnimations(); frame(c);
+  baseC = c; placeBubble(); fitShadowToAnimations(); frame(c);
   if (anims.includes('saludo')) { mv.animationName = 'saludo'; mv.play({repetitions: 1}); } else idle();
   say('Pato Rodríguez. Si tienes algo que decir, dilo rápido.');
   autoOpen();
@@ -416,11 +495,113 @@ mv.addEventListener('error', () => { $('#loading').textContent = 'No se pudo car
 function setZoom(z){
   if (!baseR) return;
   zoom = Math.min(ZMAX, Math.max(ZMIN, z));
-  const o = mv.getCameraOrbit(); mv.cameraOrbit = `${o.theta}rad ${o.phi}rad ${baseR / zoom}m`;
+  mv.cameraOrbit = `${orb.th}rad ${orb.ph}rad ${baseR / zoom}m`;
 }
-$('#zoomIn').addEventListener('click', () => setZoom(zoom * 1.25));
-$('#zoomOut').addEventListener('click', () => setZoom(zoom / 1.25));
-mv.addEventListener('camera-change', e => { if (baseR && e.detail && e.detail.source === 'user-interaction') zoom = baseR / mv.getCameraOrbit().radius; });
+mv.addEventListener('camera-change', e => {
+  if (!baseR || !e.detail || e.detail.source !== 'user-interaction') return;
+  const o = mv.getCameraOrbit(), t = mv.getCameraTarget();
+  zoom = baseR / o.radius; orb.th = o.theta; orb.ph = o.phi; tgt = {x: t.x, y: t.y, z: t.z};
+});
+
+
+/* ---------- Acomodar al pato: mover, girar y tamaño ----------
+   En la AR del piso (WebXR) se usan las mismas metas que usa model-viewer cuando arrastras o pellizcas
+   (posición, giro y escala de la escena, así la sombra va con el pato). Con la cámara normal o en PC
+   se mueve el encuadre: el modelo no se escala y la sombra no se rompe. */
+let baseC = null, rendererRef;
+function arR(){
+  try {
+    if (!body.classList.contains('xr')) return null;
+    if (!rendererRef) { let p = mv; while (p && !rendererRef) { const s = Object.getOwnPropertySymbols(p).find(k => k.description === 'renderer'); if (s) rendererRef = mv[s]; p = Object.getPrototypeOf(p); } }
+    const a = rendererRef && rendererRef.arRenderer;
+    return a && a.isPresenting && a.goalPosition ? a : null;
+  } catch (e) { return null; }
+}
+function xrView(a){                                     // hacia dónde mira el celular, sobre el piso
+  const e = a.threeRenderer.xr.getCamera().matrixWorld.elements;
+  let fx = -e[8], fz = -e[10]; const n = Math.hypot(fx, fz) || 1; fx /= n; fz /= n;
+  return {x: e[12], z: e[14], fx, fz, rx: -fz, rz: fx};
+}
+const TAU = Math.PI * 2, YAW_STEP = Math.PI / 12, LIMIT = 1.6;
+function nudge(dir){
+  const a = arR();
+  if (a) {
+    const v = xrView(a), st = 0.1, g = a.goalPosition;
+    const [m, k] = {u: [st, 0], d: [-st, 0], r: [0, st], l: [0, -st]}[dir];
+    g.x += v.fx * m + v.rx * k; g.z += v.fz * m + v.rz * k;
+    return;
+  }
+  if (!baseR || !baseC || !tgt) return;
+  const st = (baseR / zoom) * 0.05, rx = Math.cos(orb.th), rz = -Math.sin(orb.th);
+  let {x, y, z} = tgt;
+  if (dir === 'r') { x -= rx * st; z -= rz * st; }
+  if (dir === 'l') { x += rx * st; z += rz * st; }
+  if (dir === 'u') y -= st;
+  if (dir === 'd') y += st;
+  const cl = (v, b) => Math.min(b + LIMIT, Math.max(b - LIMIT, v));
+  tgt = {x: cl(x, baseC.x), y: cl(y, baseC.y), z: cl(z, baseC.z)};
+  mv.cameraTarget = `${tgt.x}m ${tgt.y}m ${tgt.z}m`;
+}
+function turn(sgn){
+  const a = arR();
+  if (a) { a.goalYaw = (a.goalYaw + sgn * YAW_STEP) % TAU; return; }
+  if (!baseR) return;
+  orb.th -= sgn * YAW_STEP; mv.cameraOrbit = `${orb.th}rad ${orb.ph}rad ${baseR / zoom}m`;
+}
+function resize(sgn){
+  const a = arR();
+  if (a) { a.goalScale = Math.min(3, Math.max(0.25, a.goalScale * (sgn > 0 ? 1.12 : 1 / 1.12))); return; }
+  setZoom(zoom * (sgn > 0 ? 1.15 : 1 / 1.15));
+}
+function centerDuck(){
+  const a = arR();
+  if (a) {
+    const v = xrView(a), d = 1.4;
+    a.goalPosition.x = v.x + v.fx * d; a.goalPosition.z = v.z + v.fz * d;
+    a.goalYaw = Math.atan2(-v.fx, -v.fz); a.goalScale = 1;
+    return;
+  }
+  if (!baseR) return;
+  tgt = baseC ? {...baseC} : null; orb.th = 0; orb.ph = 78 * Math.PI / 180; zoom = 1;
+  mv.cameraTarget = tgt ? `${tgt.x}m ${tgt.y}m ${tgt.z}m` : 'auto auto auto';
+  mv.cameraOrbit = `0deg 78deg ${baseR}m`;
+}
+/* mantener presionado = repetir */
+function holdable(btn, fn){
+  let t1, t2;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  btn.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault(); stop(); fn();
+    t1 = setTimeout(() => { t2 = setInterval(fn, 90); }, 360);
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(n, stop);
+  btn.addEventListener('click', e => { if (e.detail === 0) fn(); });   // teclado (Enter / espacio)
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+$$('[data-mv]').forEach(b => holdable(b, () => nudge(b.dataset.mv)));
+$$('[data-rot]').forEach(b => holdable(b, () => turn(+b.dataset.rot)));
+$$('[data-size]').forEach(b => holdable(b, () => resize(+b.dataset.size)));
+$('#fitCenter').addEventListener('click', centerDuck);
+const fitPanel = $('#fit'), fitBtn = $('#fitBtn');
+function fitHints(){
+  const xr = body.classList.contains('xr');
+  $('#fitHint').textContent = xr ? '▲ lo aleja, ▼ lo acerca. También puedes arrastrarlo en el piso.' : 'Flechas para moverlo, giro y tamaño a la derecha.';
+  $('#fitTip').textContent = xr ? '«Enfrente» lo pone delante de ti.' : 'Mantén presionado para moverlo seguido.';
+  const L = xr ? {u: 'Alejar', d: 'Acercar', l: 'Mover a la izquierda', r: 'Mover a la derecha'} : {u: 'Subir', d: 'Bajar', l: 'Mover a la izquierda', r: 'Mover a la derecha'};
+  $$('[data-mv]').forEach(b => b.setAttribute('aria-label', L[b.dataset.mv]));
+  $('#fitCenter').textContent = xr ? 'En­frente' : 'Cen­trar';
+}
+function setFit(on){
+  fitPanel.hidden = !on; body.classList.toggle('fitting', on);
+  fitBtn.setAttribute('aria-expanded', on); fitHints();
+}
+fitBtn.addEventListener('click', () => { if (!ready) { toast('Espera, el pato todavía está cargando.'); return; } setFit(fitPanel.hidden); });
+$('#fitDone').addEventListener('click', () => setFit(false));
+
+/* ---------- ¿Dónde estamos? ---------- */
+$$('[data-where]').forEach(b => b.addEventListener('click', () => $('#whereDlg').classList.add('on')));
 
 /* ---------- AR: WebXR en Android; si no hay, cámara (iPhone o cámara web) ---------- */
 arBtn.addEventListener('click', () => {
@@ -430,8 +611,8 @@ arBtn.addEventListener('click', () => {
 mv.addEventListener('ar-status', e => {
   const s = e.detail.status;
   body.classList.toggle('xr', s === 'session-started' || s === 'object-placed');
-  layout();
-  if (s === 'session-started') toast('Mueve el celular despacio apuntando al piso. Arrastra al pato para moverlo y pellizca para cambiar su tamaño.', 5000);
+  layout(); fitHints();
+  if (s === 'session-started') toast('Mueve el celular despacio apuntando al piso. Para acomodarlo, arrástralo o usa «Acomodar».', 5000);
   if (s === 'failed') { toast('AR no disponible; abriendo la cámara.'); startCam(); }
 });
 async function startCam(){
@@ -768,7 +949,7 @@ function xrPhoto(){
 }
 function takePhoto(){ if (!stream && !body.classList.contains('xr')) return; flash(); if (body.classList.contains('xr')) xrPhoto(); else camPhoto(); }
 $('#shot').addEventListener('click', takePhoto);
-for (const el of ['#photoDlg', '#toast']) $(el).addEventListener('beforexrselect', e => e.preventDefault());
+for (const el of ['#photoDlg', '#toast', '#fit']) $(el).addEventListener('beforexrselect', e => e.preventDefault());
 
 /* ---------- Ventanas y teclado ---------- */
 $$('.dlg').forEach(d => d.addEventListener('click', e => { if (e.target === d || e.target.hasAttribute('data-close')) d.classList.remove('on'); }));
@@ -776,6 +957,12 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { $$('.dlg.on').forEach(d => d.classList.remove('on')); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || $('.dlg.on') || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.key === 'f' || e.key === 'F') { takePhoto(); return; }
+  const arrows = {ArrowUp: 'u', ArrowDown: 'd', ArrowLeft: 'l', ArrowRight: 'r'};
+  if (arrows[e.key]) { e.preventDefault(); if (fitPanel.hidden) setFit(true); nudge(arrows[e.key]); return; }
+  if (e.key === 'q' || e.key === 'Q') { turn(1); return; }
+  if (e.key === 'e' || e.key === 'E') { turn(-1); return; }
+  if (e.key === '+' || e.key === '=') { resize(1); return; }
+  if (e.key === '-' || e.key === '_') { resize(-1); return; }
   const n = parseInt(e.key, 10);
   if (n >= 1 && n <= MENU.length) act(MENU[n - 1], $(`.sign[data-i="${n - 1}"]`));
 });

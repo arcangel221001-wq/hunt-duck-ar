@@ -24,3 +24,8 @@ Si cambias `modelo.glb`, sube el número `?v=` donde aparece en `index.html` y `
 
 - `assets/trailer.mp4`: tráiler (720p, 3.9 MB) con portada `assets/trailer-poster.webp`; sección `#trailer` centrada después de Branding, sin opción de descarga.
 - Página del juego: https://leamon-oil.itch.io/duck-hunt (enlazada en el menú, la portada, Tráiler, Plataforma, el cierre y el pie).
+
+## Acomodar al pato y ubicación
+
+- Botón «Acomodar» en la AR: flechas para mover, ⟲ ⟳ para girar, − + para el tamaño y «Enfrente/Centrar». En la AR del piso (WebXR) mueve la escena igual que arrastrar o pellizcar; con la cámara normal o en PC mueve el encuadre. Teclado: flechas, Q/E, + / −.
+- Botón «¿Dónde estamos?»: salón B-11, segundo piso (sitio y página de AR).
