@@ -1,0 +1,20 @@
+{
+  "name": "Trazo · estudio de dibujo y foto",
+  "short_name": "Trazo",
+  "description": "Dibuja y edita fotos en tu tableta: pinceles con presión, capas con máscaras, selecciones, ajustes y filtros. Funciona sin conexión.",
+  "lang": "es",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#232428",
+  "theme_color": "#232428",
+  "categories": ["graphics", "photo", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
