@@ -1,0 +1,16 @@
+# Compilación
+.gradle/
+.kotlin/
+build/
+/salidas/
+local.properties
+
+# Firma: nunca se sube al repositorio
+keystore.properties
+*.jks
+*.keystore
+
+# Editores
+.idea/
+*.iml
+captures/

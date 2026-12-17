@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <string name="app_name">Trazo</string>
+    <string name="compartir">Compartir con…</string>
+    <string name="guardado_imagen">Se guardó en Imágenes › Trazo: %1$s</string>
+    <string name="guardado_archivo">Se guardó en Descargas › Trazo: %1$s</string>
+    <string name="error_guardar">error: no se pudo guardar el archivo</string>
+    <string name="error_compartir">error: no se pudo preparar el archivo</string>
+    <string name="sin_app">No hay ninguna app para abrir esto</string>
+    <string name="sin_selector">No hay ninguna app para elegir archivos</string>
+    <string name="reiniciado">El lienzo se reinició. Se recuperó lo último guardado.</string>
+    <string name="sin_lienzo">Trazo necesita «Android System WebView». Actualízalo o actívalo desde Google Play y vuelve a abrir la app.</string>
+</resources>

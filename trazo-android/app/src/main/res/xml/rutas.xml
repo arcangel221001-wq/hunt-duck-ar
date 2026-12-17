@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo se comparten los archivos que la app prepara en cache/salida. -->
+<paths>
+    <cache-path
+        name="salida"
+        path="salida/" />
+</paths>
