@@ -14,6 +14,7 @@ val firma = Properties().apply {
 android {
     namespace = "io.github.arcangel221001wq.trazo"
     compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "io.github.arcangel221001wq.trazo"
