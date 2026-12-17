@@ -5,14 +5,14 @@ La app de Android de **Trazo**, el estudio de dibujo y edición de fotos de la c
 ## Cómo está hecha
 
 - **Una capa nativa mínima en Kotlin** (`app/src/main/java/…/trazo/`): una sola pantalla con un `WebView` que muestra la app web incluida en el APK. Kotlin es el lenguaje que Google recomienda para Android y evita por diseño los errores de valores nulos.
-- **El motor de dibujo es el mismo de la versión web**, ya probado: pinceles, capas, filtros, importación de pinceles `.abr`. El lienzo se dibuja con la GPU.
+- **El motor de dibujo es el mismo de la versión web**, ya probado: pinceles, capas, filtros, importación de pinceles `.abr` y dibujo 3D. El lienzo se dibuja con la GPU y el modo 3D usa WebGL 2, que el WebView de Android ofrece en casi todos los dispositivos con Android 10 o más reciente (si falta, Trazo lo avisa y el resto de la app funciona igual).
 - **Sin conexión**: los archivos se sirven desde `https://appassets.androidplatform.net/assets/` con `WebViewAssetLoader`. Es un origen seguro, así que el guardado en el dispositivo (IndexedDB), los workers y las fuentes funcionan igual que en el navegador.
 - **Pocas dependencias**: solo AndroidX `activity`, `core` y `webkit`. Sin anuncios, sin analítica, sin permisos de almacenamiento.
 
 | Archivo | Qué hace |
 |---|---|
 | `MainActivity.kt` | Pantalla de la app: márgenes de las barras del sistema, botón «Atrás», selector de archivos, pantalla completa, recuperación si Android cierra el proceso del lienzo o la app (vuelve al lienzo si estabas dibujando y, si no, a la pantalla de inicio). |
-| `TrazoBridge.kt` | Lo que la página puede pedirle a Android (`window.TrazoAndroid`): guardar en *Imágenes › Trazo* o *Descargas › Trazo* con MediaStore, compartir con el menú de Android, versión y pantalla completa. |
+| `TrazoBridge.kt` | Lo que la página puede pedirle a Android (`window.TrazoAndroid`): guardar en *Imágenes › Trazo* (imágenes) o *Descargas › Trazo* (proyectos `.trazo` y modelos 3D `.glb`) con MediaStore, compartir con el menú de Android, versión y pantalla completa. |
 | `Salidas.kt` | Recibe por trozos los archivos que la página exporta. |
 | `Archivos.kt` | Reglas de nombres y tipos de archivo. |
 | `app/src/test/…` | Pruebas unitarias de `Archivos` y `Salidas` (se ejecutan en la JVM). |

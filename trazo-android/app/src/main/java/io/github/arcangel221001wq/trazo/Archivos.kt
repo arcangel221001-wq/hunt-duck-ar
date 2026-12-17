@@ -27,7 +27,7 @@ object Archivos {
     }
 
     /**
-     * Tipo MIME según la extensión. Lo que no es imagen (.trazo) viaja como binario:
+     * Tipo MIME según la extensión. Lo que no es imagen (.trazo, el modelo 3D .glb) viaja como binario:
      * así Android no le agrega otra extensión al guardarlo.
      */
     fun mime(nombre: String): String = IMAGENES[extension(nombre)] ?: "application/octet-stream"

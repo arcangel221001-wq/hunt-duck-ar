@@ -38,8 +38,10 @@ class ArchivosTest {
         assertEquals("image/webp", Archivos.mime("dibujo.final.webp"))
         assertEquals("application/octet-stream", Archivos.mime("obra.trazo"))
         assertEquals("application/octet-stream", Archivos.mime("sin-extension"))
+        assertEquals("application/octet-stream", Archivos.mime("Capa 3D.glb"))
         assertEquals(Destino.IMAGENES, Archivos.destino("a.jpeg"))
         assertEquals(Destino.DESCARGAS, Archivos.destino("obra.trazo"))
+        assertEquals(Destino.DESCARGAS, Archivos.destino("Capa 3D.glb"))
     }
 
     @Test

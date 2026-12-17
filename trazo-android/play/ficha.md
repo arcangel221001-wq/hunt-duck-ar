@@ -8,7 +8,7 @@ Trazo: dibujo y retoque
 
 ## Descripción breve (máx. 80)
 
-Dibuja, pinta y retoca fotos en tu tableta con lápiz. Sin anuncios ni cuentas.
+Dibuja en 2D y 3D, pinta y retoca fotos con lápiz. Sin anuncios ni cuentas.
 
 ## Descripción completa (máx. 4000)
 
@@ -24,6 +24,12 @@ FORMAS PERFECTAS SIN ESFUERZO
 • Dibuja una línea, un círculo, una elipse, un rectángulo, un triángulo, un polígono o un arco y deja el lápiz quieto un momento al terminar: Trazo lo convierte en una forma limpia con el mismo pincel.
 • Sin levantar el lápiz, muévelo para girar la forma o cambiar su tamaño.
 • Edita la forma antes de aplicarla: arrastra sus vértices, toca dos veces un borde para agregar un punto o un vértice para quitarlo. Las formas de la herramienta Forma también se editan así.
+
+DIBUJO EN 3D
+• Dibuja en el espacio con el S Pen: tubos con volumen, cintas planas o líneas, sobre el plano que elijas (de frente a la pantalla, frente, lado o piso).
+• Gira la vista con un dedo y muévela o acércala con dos. Vistas rápidas de frente, lado, arriba y 3/4, simetría, imán para seguir un trazo y formas rápidas.
+• Al terminar, la vista se vuelve una capa de tu dibujo, encima de lo que ya pintaste. Toca el botón 3D de la capa para girarla y seguir dibujando.
+• Exporta el modelo en formato .glb para usarlo en otras apps 3D.
 
 CAPAS Y SELECCIONES
 • Capas con opacidad, modos de fusión, máscaras, máscara de recorte, bloqueo de transparencia y estilos (sombra, trazo, resplandor).
@@ -48,11 +54,12 @@ TUS DIBUJOS SON TUYOS
 
 Photoshop es una marca de Adobe. Trazo es una app independiente, sin relación con Adobe.
 
-## Novedades de la versión 1.1 (máx. 500)
+## Novedades de la versión 1.2 (máx. 500)
 
-• Nueva pantalla de inicio: elige un tamaño, abre una imagen o sigue con tus dibujos recientes.
-• Formas rápidas: deja el lápiz quieto al final de un trazo y se convierte en línea, círculo, rectángulo, triángulo, polígono o arco.
-• Edita los vértices de las formas antes de aplicarlas.
+• Nuevo modo de dibujo 3D: dibuja con el S Pen en el espacio, gira la vista con los dedos y pásala a una capa de tu dibujo.
+• Trazos de tubo, cinta y línea, planos de dibujo, simetría, imán y formas rápidas en 3D.
+• Exporta tus dibujos 3D como modelo .glb.
+• Abre la pantalla de inicio y elige «Dibujo 3D» para empezar.
 
 ## Datos para Play Console
 
@@ -74,6 +81,6 @@ Photoshop es una marca de Adobe. Trazo es una app independiente, sin relación c
 | icono-512.png | Ícono de la app (512 × 512) |
 | grafico-destacado-1024x500.jpg | Gráfico destacado (1024 × 500) |
 | telefono-1-lienzo.jpg, telefono-2-pinceles.jpg | Capturas de teléfono (1080 × 1920) |
-| tableta-1-capas.jpg … tableta-7-formas.jpg | Capturas de tableta de 7 y 10 pulgadas (1920 × 1200) |
+| tableta-1-capas.jpg … tableta-8-3d.jpg | Capturas de tableta de 7 y 10 pulgadas (1920 × 1200) |
 
-Las capturas muestran un paisaje pintado en Trazo con sus propios pinceles. `tableta-6-inicio.jpg` muestra la pantalla de inicio y `tableta-7-formas.jpg` un círculo hecho con una forma rápida, con sus puntos listos para editar.
+Las capturas muestran un paisaje pintado en Trazo con sus propios pinceles. `tableta-6-inicio.jpg` muestra la pantalla de inicio, `tableta-7-formas.jpg` un círculo hecho con una forma rápida, con sus puntos listos para editar, y `tableta-8-3d.jpg` el modo 3D: un árbol, un camino y unos pájaros dibujados en el espacio sobre el paisaje.
