@@ -13,7 +13,7 @@ val firma = Properties().apply {
 
 android {
     namespace = "io.github.arcangel221001wq.trazo"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.arcangel221001wq.trazo"
@@ -55,7 +55,7 @@ android {
     // La app web (carpeta trazo/ del repositorio) viaja dentro del APK como assets.
     sourceSets {
         getByName("main") {
-            assets.srcDir(rootProject.file("../trazo"))
+            assets.directories.add(rootProject.file("../trazo").path)
         }
     }
 

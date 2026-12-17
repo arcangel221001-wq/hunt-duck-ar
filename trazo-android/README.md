@@ -35,7 +35,7 @@ Android llama además a `trazoBack()` cuando tocas «Atrás» (la página cierra
 
 ## Compilar
 
-Requisitos: JDK 17 o más reciente y el Android SDK con la plataforma 36 (o Android Studio, que lo instala solo).
+Requisitos: JDK 17 o más reciente y el Android SDK con la plataforma 37 y build-tools 37 (o Android Studio, que los instala solo).
 
 ```sh
 ./gradlew test lint          # pruebas y revisión estática
