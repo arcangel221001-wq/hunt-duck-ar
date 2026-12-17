@@ -53,6 +53,12 @@ class TrazoBridge(private val app: MainActivity, private val salidas: Salidas) {
         app.runOnUiThread { app.inmersivo(activo) }
     }
 
+    /** La página avisa si muestra el lienzo (true) o la pantalla de inicio (false). */
+    @JavascriptInterface
+    fun setEditor(activo: Boolean) {
+        app.enEditor = activo
+    }
+
     /** Copia el archivo a Imágenes/Trazo o Descargas/Trazo con MediaStore (sin pedir permisos). */
     private fun guardar(archivo: File): String {
         val nombre = archivo.name

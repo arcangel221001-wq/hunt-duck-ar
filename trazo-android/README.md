@@ -11,7 +11,7 @@ La app de Android de **Trazo**, el estudio de dibujo y edición de fotos de la c
 
 | Archivo | Qué hace |
 |---|---|
-| `MainActivity.kt` | Pantalla del lienzo: márgenes de las barras del sistema, botón «Atrás», selector de archivos, pantalla completa, recuperación si Android cierra el proceso del lienzo. |
+| `MainActivity.kt` | Pantalla de la app: márgenes de las barras del sistema, botón «Atrás», selector de archivos, pantalla completa, recuperación si Android cierra el proceso del lienzo o la app (vuelve al lienzo si estabas dibujando y, si no, a la pantalla de inicio). |
 | `TrazoBridge.kt` | Lo que la página puede pedirle a Android (`window.TrazoAndroid`): guardar en *Imágenes › Trazo* o *Descargas › Trazo* con MediaStore, compartir con el menú de Android, versión y pantalla completa. |
 | `Salidas.kt` | Recibe por trozos los archivos que la página exporta. |
 | `Archivos.kt` | Reglas de nombres y tipos de archivo. |
@@ -29,9 +29,10 @@ La página detecta `window.TrazoAndroid` y entonces:
 | `end(id)` | Termina: guarda o comparte y devuelve el mensaje para mostrar (si empieza con `error`, falló). |
 | `abort(id)` | Descarta el archivo. |
 | `setImmersive(activo)` | Oculta o muestra las barras del sistema. |
+| `setEditor(activo)` | La página avisa si muestra el lienzo (`true`) o la pantalla de inicio (`false`); Android lo recuerda para abrir `index.html?reanudar=1` si recrea la app. |
 | `version()` | Versión de la app. |
 
-Android llama además a `trazoBack()` cuando tocas «Atrás» (la página cierra lo que esté abierto) y a `trazoFlush()` al pasar la app al fondo, para guardar lo pendiente.
+Android llama además a `trazoBack()` cuando tocas «Atrás» (la página cierra lo que esté abierto, luego vuelve a la pantalla de inicio; desde el inicio, la app pasa al fondo) y a `trazoFlush()` al pasar la app al fondo, para guardar lo pendiente.
 
 ## Compilar
 

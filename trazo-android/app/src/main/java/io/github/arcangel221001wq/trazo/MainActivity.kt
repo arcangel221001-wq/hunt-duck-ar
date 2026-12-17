@@ -45,6 +45,10 @@ class MainActivity : ComponentActivity() {
     private var pendiente: ValueCallback<Array<Uri>>? = null
     private val caidas = ArrayDeque<Long>()
 
+    /** Si la página estaba en el lienzo: al recrear la app, se vuelve a él en vez de a la pantalla de inicio. */
+    @Volatile
+    internal var enEditor = false
+
     private val salidas by lazy { Salidas(File(cacheDir, "salida")) }
     private val cargador by lazy {
         WebViewAssetLoader.Builder()
@@ -83,6 +87,7 @@ class MainActivity : ComponentActivity() {
         val hace = System.currentTimeMillis() - 3_600_000L
         Thread { salidas.limpiar(hace) }.start()
 
+        enEditor = savedInstanceState?.getBoolean(CLAVE_EDITOR, false) == true
         abrirLienzo()
 
         // «Atrás» cierra primero menús, diálogos y paneles de la página; si no queda nada
@@ -99,6 +104,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(CLAVE_EDITOR, enEditor)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -128,7 +138,8 @@ class MainActivity : ComponentActivity() {
         w.webChromeClient = Cromo()
         marco.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         web = w
-        w.loadUrl(INICIO)
+        // Recreada por Android o tras un cierre del lienzo: vuelve a lo que estabas haciendo.
+        w.loadUrl(if (enEditor) "$INICIO?reanudar=1" else INICIO)
     }
 
     private fun mostrarAviso() {
@@ -261,5 +272,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val INICIO = "https://" + WebViewAssetLoader.DEFAULT_DOMAIN + "/assets/index.html"
+        const val CLAVE_EDITOR = "trazo.enEditor"
     }
 }

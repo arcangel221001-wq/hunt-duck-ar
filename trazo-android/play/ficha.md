@@ -20,6 +20,11 @@ PINCELES QUE SE SIENTEN REALES
 • Importa pinceles .abr de otros creadores: Trazo lee los pinceles de Photoshop® (versiones 1, 2, 6 y posteriores) con su forma, ángulo, espaciado y dinámicas.
 • Panel «Pinceles» con vista previa de cada trazo, búsqueda y grupos por archivo, y un selector rápido desde la barra de opciones.
 
+FORMAS PERFECTAS SIN ESFUERZO
+• Dibuja una línea, un círculo, una elipse, un rectángulo, un triángulo, un polígono o un arco y deja el lápiz quieto un momento al terminar: Trazo lo convierte en una forma limpia con el mismo pincel.
+• Sin levantar el lápiz, muévelo para girar la forma o cambiar su tamaño.
+• Edita la forma antes de aplicarla: arrastra sus vértices, toca dos veces un borde para agregar un punto o un vértice para quitarlo. Las formas de la herramienta Forma también se editan así.
+
 CAPAS Y SELECCIONES
 • Capas con opacidad, modos de fusión, máscaras, máscara de recorte, bloqueo de transparencia y estilos (sombra, trazo, resplandor).
 • Selección rectangular, elíptica, lazo, lazo poligonal y varita mágica; expandir, contraer, calar e invertir; modo máscara rápida.
@@ -31,6 +36,7 @@ RETOQUE Y AJUSTES
 • Filtros: desenfoque gaussiano y de movimiento, máscara de enfoque, relieve, ruido, mosaico, remolino, nubes, viñeta y otros.
 
 HECHO PARA TABLETAS
+• Pantalla de inicio con tamaños listos (tableta, A4, historia de móvil, video Full HD y más), tus dibujos recientes y búsqueda.
 • Interfaz grande y clara, gestos con dos dedos para mover, hacer zoom y girar el lienzo, y atajos de teclado si usas teclado.
 • Historial para deshacer y rehacer.
 • Pantalla completa para dibujar sin distracciones.
@@ -41,6 +47,12 @@ TUS DIBUJOS SON TUYOS
 • Sin anuncios, sin cuentas y sin analítica. Trazo no recopila datos.
 
 Photoshop es una marca de Adobe. Trazo es una app independiente, sin relación con Adobe.
+
+## Novedades de la versión 1.1 (máx. 500)
+
+• Nueva pantalla de inicio: elige un tamaño, abre una imagen o sigue con tus dibujos recientes.
+• Formas rápidas: deja el lápiz quieto al final de un trazo y se convierte en línea, círculo, rectángulo, triángulo, polígono o arco.
+• Edita los vértices de las formas antes de aplicarlas.
 
 ## Datos para Play Console
 
@@ -62,6 +74,6 @@ Photoshop es una marca de Adobe. Trazo es una app independiente, sin relación c
 | icono-512.png | Ícono de la app (512 × 512) |
 | grafico-destacado-1024x500.jpg | Gráfico destacado (1024 × 500) |
 | telefono-1-lienzo.jpg, telefono-2-pinceles.jpg | Capturas de teléfono (1080 × 1920) |
-| tableta-1-capas.jpg … tableta-5-exportar.jpg | Capturas de tableta de 7 y 10 pulgadas (1920 × 1200) |
+| tableta-1-capas.jpg … tableta-7-formas.jpg | Capturas de tableta de 7 y 10 pulgadas (1920 × 1200) |
 
-Las capturas muestran un paisaje pintado en Trazo con sus propios pinceles.
+Las capturas muestran un paisaje pintado en Trazo con sus propios pinceles. `tableta-6-inicio.jpg` muestra la pantalla de inicio y `tableta-7-formas.jpg` un círculo hecho con una forma rápida, con sus puntos listos para editar.
