@@ -41,11 +41,13 @@ RETOQUE Y AJUSTES
 • Brillo y contraste, niveles, curvas, tono y saturación, equilibrio de color, blanco y negro, invertir y más.
 • Filtros: desenfoque gaussiano y de movimiento, máscara de enfoque, relieve, ruido, mosaico, remolino, nubes, viñeta y otros.
 
-HECHO PARA TABLETAS
+HECHO PARA TABLETAS Y EL S PEN
+• Menú radial: toca la pantalla con cuatro dedos y aparece un círculo con tus herramientas, pinceles, colores, paletas y comandos favoritos. Tú eliges qué va en cada espacio y guardas tus propias paletas.
+• Gestos a tu medida: elige qué hacen el toque con dos, tres o cuatro dedos, mantener un dedo quieto y el botón del S Pen (cuentagotas, borrar mientras lo aprietas, deshacer, menú radial y más).
+• Rechazo de la palma: con el S Pen en uso, la mano apoyada en la pantalla no pinta ni mueve el lienzo, y si deja una marca justo antes de que apoyes el lápiz, se borra sola. Pruébalo en una zona de prueba.
 • Pantalla de inicio con tamaños listos (tableta, A4, historia de móvil, video Full HD y más), tus dibujos recientes y búsqueda.
-• Interfaz grande y clara, gestos con dos dedos para mover, hacer zoom y girar el lienzo, y atajos de teclado si usas teclado.
-• Historial para deshacer y rehacer.
-• Pantalla completa para dibujar sin distracciones.
+• Interfaz grande y clara, pellizca para mover, hacer zoom y girar el lienzo, y atajos de teclado si usas teclado.
+• Historial para deshacer y rehacer y pantalla completa para dibujar sin distracciones.
 
 TUS DIBUJOS SON TUYOS
 • Todo se guarda en tu dispositivo, de forma automática.
@@ -54,12 +56,11 @@ TUS DIBUJOS SON TUYOS
 
 Photoshop es una marca de Adobe. Trazo es una app independiente, sin relación con Adobe.
 
-## Novedades de la versión 1.2 (máx. 500)
+## Novedades de la versión 1.3 (máx. 500)
 
-• Nuevo modo de dibujo 3D: dibuja con el S Pen en el espacio, gira la vista con los dedos y pásala a una capa de tu dibujo.
-• Trazos de tubo, cinta y línea, planos de dibujo, simetría, imán y formas rápidas en 3D.
-• Exporta tus dibujos 3D como modelo .glb.
-• Abre la pantalla de inicio y elige «Dibujo 3D» para empezar.
+• Menú radial: toca con cuatro dedos y elige herramientas, pinceles, colores, paletas propias o comandos. Configúralo en Archivo › Menú radial.
+• Gestos configurables para dos, tres y cuatro dedos, para mantener un dedo quieto y para el botón del S Pen.
+• Rechazo de la palma: con el S Pen, la mano apoyada ya no pinta ni mueve el lienzo. Ajústalo y pruébalo en Archivo › Ajustes del S Pen.
 
 ## Datos para Play Console
 
@@ -80,7 +81,7 @@ Photoshop es una marca de Adobe. Trazo es una app independiente, sin relación c
 |---|---|
 | icono-512.png | Ícono de la app (512 × 512) |
 | grafico-destacado-1024x500.jpg | Gráfico destacado (1024 × 500) |
-| telefono-1-lienzo.jpg, telefono-2-pinceles.jpg | Capturas de teléfono (1080 × 1920) |
+| telefono-1-lienzo.jpg … telefono-3-menu-radial.jpg | Capturas de teléfono (1080 × 1920) |
 | tableta-1-capas.jpg … tableta-8-3d.jpg | Capturas de tableta de 7 y 10 pulgadas (1920 × 1200) |
 
-Las capturas muestran un paisaje pintado en Trazo con sus propios pinceles. `tableta-6-inicio.jpg` muestra la pantalla de inicio, `tableta-7-formas.jpg` un círculo hecho con una forma rápida, con sus puntos listos para editar, y `tableta-8-3d.jpg` el modo 3D: un árbol, un camino y unos pájaros dibujados en el espacio sobre el paisaje.
+Las capturas muestran un paisaje pintado en Trazo con sus propios pinceles. `tableta-5-menu-radial.jpg` y `telefono-3-menu-radial.jpg` muestran el menú radial con herramientas, un pincel, un color, una paleta propia y un comando, `tableta-6-inicio.jpg` la pantalla de inicio, `tableta-7-formas.jpg` un círculo hecho con una forma rápida, con sus puntos listos para editar, y `tableta-8-3d.jpg` el modo 3D: un árbol, un camino y unos pájaros dibujados en el espacio sobre el paisaje.

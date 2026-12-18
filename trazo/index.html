@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Trazo estudio de dibujo</title>
-<meta name="claude:search" content="Trazo es un estudio de dibujo y edición de fotos para tablet con S Pen, instalable como app y para Android: dibujo 3D en el espacio (tubos, cintas, exporta .glb), pantalla de inicio, pinceles con presión, importa pinceles .abr de Photoshop, formas rápidas con vértices editables, capas con máscaras, modos de fusión y estilos, selecciones (lazo, varita mágica, máscara rápida), transformar, recortar, tampón de clonar, pincel corrector, degradados, texto, ajustes (niveles, curvas, tono/saturación) y filtros. Parecida a Photoshop, Clip Studio Paint, Procreate o Krita.">
+<meta name="claude:search" content="Trazo es un estudio de dibujo y edición de fotos para tablet con S Pen, instalable como app y para Android: dibujo 3D (tubos, cintas, exporta .glb), menú radial con cuatro dedos, gestos configurables, rechazo de la palma, pinceles con presión, importa pinceles .abr de Photoshop, formas rápidas con vértices editables, capas con máscaras, modos de fusión y estilos, selecciones (lazo, varita mágica), transformar, recortar, clonar, pincel corrector, degradados, texto, ajustes (niveles, curvas) y filtros. Parecida a Photoshop, Clip Studio Paint, Procreate o Krita.">
 <meta name="theme-color" content="#232428">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -323,6 +323,32 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
  .hfoot{display:flex}
 }
 #bHome{margin-right:2px}
+/* menú radial y rechazo de la palma */
+#rad{position:fixed;inset:0;z-index:16;touch-action:none}
+#rad .rw{position:absolute}
+.rw{border-radius:50%;background:rgba(22,23,27,.94);box-shadow:0 16px 48px rgba(0,0,0,.5),inset 0 0 0 1px #3d3e45}
+.rs{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:50%;background:#2d2e33;border:1px solid #45464e;padding:4px;min-width:0;min-height:0;font-size:11.5px;line-height:1.15;font-weight:600}
+.rs span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center;max-width:72px;overflow-wrap:break-word;hyphens:auto}
+.rs svg{width:24px;height:24px}.rs canvas{width:60px;height:22px}
+.rs:hover,.rs:focus-visible,.rs.hot{background:var(--ac);border-color:var(--ac);color:#fff}
+.rdot{display:block;width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 3px rgba(0,0,0,.35)}
+.rsw{padding:6px}.rsw .rdot{width:100%;height:100%}
+.rpal{display:grid;grid-template-columns:repeat(3,10px);gap:2px}.rpal i{display:block;width:10px;height:10px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.rc{position:absolute;left:50%;top:50%;width:58px;height:58px;min-width:0;min-height:0;margin:-29px 0 0 -29px;border-radius:50%;background:#18191c;border:1px solid #45464e;color:var(--mu)}
+.rc:hover,.rc:focus-visible{color:var(--ink);border-color:var(--ac)}
+#rad .rno{display:none}
+.box.wide{width:min(700px,100%)}.box.mid{width:min(560px,100%)}
+.red{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:start}
+.rprev .rw{position:relative;margin:0 auto}
+.rw.ed .rno{opacity:.55;border-style:dashed}
+.rw.ed .rs.on{background:#4a2c25;border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
+.rctl{display:grid;gap:8px;min-width:0}.rctl .note{margin:0}
+.reh{font-size:15px;margin:8px 0 0}
+.rpl{display:flex;align-items:center;gap:10px;min-height:44px}.rpl span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rctl input[type=text]{flex:1 1 11em;min-width:0;min-height:40px}
+.row.wrap{flex-wrap:wrap}.grow{flex:1}
+.ppad{display:block;width:100%;height:150px;margin:12px 0 6px;border-radius:12px;background:#1b1c20;border:1px dashed #4a4b53;touch-action:none}
+@media(max-width:640px){.red{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -408,6 +434,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
 </div>
 <div id="menu" hidden></div>
 <div id="fly" hidden></div>
+<div id="rad" hidden><div class="rw" role="menu" aria-label="Menú radial"></div></div>
 <div id="bpop" hidden role="dialog" aria-label="Pinceles"><div class="bsr"><input class="bq" type="search" placeholder="Buscar pinceles" aria-label="Buscar pinceles" spellcheck="false"><button class="ob bimp" data-i="plus" title="Importar pinceles de Photoshop (.abr)"><span>Importar .abr</span></button></div><div class="blib" id="bpopL"></div></div>
 <div id="home" role="region" aria-label="Inicio de Trazo">
  <div class="hwrap">
@@ -421,6 +448,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
    <span class="sp"></span>
    <button id="hInst" class="hsm" data-i="install" type="button" hidden>Instalar Trazo como app</button>
    <button id="hPen" class="hsm" data-i="nib" type="button">Ajustes del S Pen</button>
+   <button id="hGes" class="hsm" data-i="radial" type="button">Ajustes de gestos</button>
    <button id="hHelp" class="hsm" data-i="help" type="button">Gestos y atajos</button>
    <button id="hAbout" class="hsm" data-i="info" type="button">Acerca de Trazo</button>
   </nav>
@@ -437,7 +465,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
     <div class="hrec" id="hRec"></div>
     <p id="hNote"></p>
    </section>
-   <div class="hfoot"><button id="hfPen" data-i="nib" type="button">Ajustes del S Pen</button><button id="hfHelp" data-i="help" type="button">Gestos y atajos</button><button id="hfAbout" data-i="info" type="button">Acerca de Trazo</button></div>
+   <div class="hfoot"><button id="hfPen" data-i="nib" type="button">Ajustes del S Pen</button><button id="hfGes" data-i="radial" type="button">Ajustes de gestos</button><button id="hfHelp" data-i="help" type="button">Gestos y atajos</button><button id="hfAbout" data-i="info" type="button">Acerca de Trazo</button></div>
   </div>
  </div>
 </div>
@@ -532,6 +560,11 @@ folder:'M3.5 7A1.5 1.5 0 0 1 5 5.5h4.4l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.
 help:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5M12 16.8h.01',
 info:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5.5M12 7.6h.01',
 cube:'M12 3.2 19.6 7.6v8.8L12 20.8l-7.6-4.4V7.6zM4.4 7.6 12 12l7.6-4.4M12 12v8.8',
+radial:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8zM12 3v5.6M12 15.4V21M3 12h5.6M15.4 12H21',
+tune:'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+addl:'M10 4.1L3 8l9 5 4.5-2.5M3 12.5l9 5 9-5M3 17l9 5 9-5M18 2v6M15 5h6',
+back:'M15 5l-7 7 7 7',
+flip:'M12 3v18M9 7l-5 5 5 5zM15 7l5 5-5 5z',
 orbit:'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM7 7.2C4.6 8.2 3 9.9 3 12c0 3 4 5.5 9 5.5s9-2.5 9-5.5c0-2.1-1.6-3.8-4-4.8M14.6 4.6l2.6 2.7-3.1 1.6'
 };
 const DASH=new Set(['mrect','mell']);
@@ -592,10 +625,11 @@ const BR=JSON.parse(JSON.stringify(BR0));
   else if(typeof v==='number'&&isFinite(v))BR[k][f]=f==='size'?clamp(v,1,500):f==='op'||f==='hard'||f==='min'?clamp(v,0,1):f==='sp'?clamp(v,.01,10):v}}
 let brT=0;
 const saveBr=()=>{clearTimeout(brT);brT=setTimeout(()=>LS.set('br2',Object.fromEntries(Object.entries(BR).map(([k,b])=>[k,Object.fromEntries(KEEP.filter(f=>f in b).map(f=>[f,b[f]]))]))),300)};
-const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true};
+const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'radial',gh:'none',gp:'pick',palm:'normal',hand:'r'};
 const OPT=Object.assign({},OPT0,LS.get('opt',{}));
 for(const k in OPT0)if(typeof OPT[k]!==typeof OPT0[k])OPT[k]=OPT0[k];
-let optT=0;const saveOpt=()=>{clearTimeout(optT);optT=setTimeout(()=>LS.set('opt',OPT),300)};
+let optT=0;const saveOpt=()=>{clearTimeout(optT);optT=setTimeout(()=>{optT=0;LS.set('opt',OPT)},300)};
+const optNow=()=>{if(optT){clearTimeout(optT);optT=0;LS.set('opt',OPT)}};
 const HEX=/^#[0-9a-f]{6}$/i;
 const S={tool:'pluma',grp:{},prev:'pluma',fg:LS.get('color','#24242a'),bg:LS.get('bg','#ffffff'),hsv:[0,0,0],recent:LS.get('rec',[]),finger:LS.get('finger','auto'),pen:false,gamma:+LS.get('gamma',1)||1,sym:false,
  v:{x:0,y:0,s:1,r:0,f:1},doc:null,dirty:true,hover:null,pv:0,fitted:true,
@@ -1129,6 +1163,9 @@ function noSelTap(){if(OPT.selMode==='new'&&hasSel())setSel(null,'Deseleccionar'
 const HB={co:1,down(X,Y,e,p){const q=pr(e);if(!startStroke(X,Y,q,S.tool))return false;ST.pts=[[X,Y,q]];qsArm(p);return true},
  move(X,Y,e,p){const st=ST;if(!st)return;if(st.qs){qsMove(X,Y,p);return}const q=pr(e);addPoint(X,Y,q);st.pts.push([X,Y,q]);qsArm(p)},
  up(){qsStop();if(ST&&ST.qs){vsFromStroke();return}endStroke()},cancel(){qsStop();if(ST&&ST.qs){vsFromStroke();return}cancelStroke()}};
+/* borrador mientras se aprieta el botón del S Pen */
+const HBE={co:1,down(X,Y,e){const q=pr(e);if(!startStroke(X,Y,q,'borrador'))return false;ST.pts=[[X,Y,q]];return true},
+ move(X,Y,e){const q=pr(e);addPoint(X,Y,q);ST.pts.push([X,Y,q])},up(){endStroke()},cancel(){cancelStroke()}};
 const HPICK={tmp:false,down(X,Y){pickStart();pick1(X,Y);return true},move(X,Y){pick1(X,Y)},up(){PK=null;addRecent(S.fg);if(!this.tmp&&S.tool==='gotero'&&isBrush(S.prev))setTool(S.prev)},cancel(){PK=null}};
 const HMQ={down(X,Y){S.mq={t:S.tool==='mell'?'ell':'rect',a:[X,Y],b:[X,Y]};return true},move(X,Y){S.mq.b=[X,Y];S.dirty=true},
  up(){const q=S.mq;S.mq=null;S.dirty=true;if(!q)return;const[a,b]=marqAB(q);
@@ -1179,7 +1216,7 @@ function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]);let h;
   if(S.vs&&!barrel){const hit=vsHit(p,e.pointerType==='touch');if(hit){HVS.h=hit;h=HVS}else vsCommit()}
   if(!h){
   if(S.tool==='clon'&&(barrel||S.cArm||e.altKey)){setCloneSrc(X,Y);return}
-  if(barrel&&!S.tf&&!S.crop){h=HPICK;h.tmp=true}
+  if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'){if(S.vs)vsCommit();h=HBE}else{h=HPICK;h.tmp=true}}
   else if(S.tf)h=HTF;
   else{h=handlerFor(S.tool);if(h===HPICK)h.tmp=false}}}
  if(h&&h.down(X,Y,e,p))D={id:e.pointerId,ty:e.pointerType,h,t0:performance.now()}}
@@ -1189,38 +1226,53 @@ function interrupt(force){if(!D)return;const d=D;D=null;
 function two(){const[a,b]=[...T.values()];return{m:[(a.x+b.x)/2,(a.y+b.y)/2],d:Math.hypot(b.x-a.x,b.y-a.y),a:Math.atan2(b.y-a.y,b.x-a.x)}}
 function startG(){const g=two();G={...g,v:{...S.v},P:toDoc(g.m[0],g.m[1])}}
 function moveG(){const g=two(),v=S.v;v.s=clamp(G.v.s*g.d/Math.max(G.d,1),.02,40);let r=G.v.r+g.a-G.a;r=Math.atan2(Math.sin(r),Math.cos(r));if(Math.abs(r)<.07)r=0;v.r=r;anchor(G.P[0],G.P[1],g.m[0],g.m[1]);S.fitted=false;flash()}
-V.addEventListener('pointerdown',e=>{const p=pos(e);hideMenus();
+V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);hideMenus();
  if(e.pointerType==='touch'){
   if(D&&D.ty!=='touch'){IGN.add(e.pointerId);return}
+  if(palmWhy(e)){IGN.add(e.pointerId);if(TAP)TAP.bad=true;return}
   try{V.setPointerCapture(e.pointerId)}catch(_){}
-  T.set(e.pointerId,{x:p[0],y:p[1],x0:p[0],y0:p[1]});
-  if(T.size===1)TAP={n:1,t:performance.now(),mv:false};else if(TAP)TAP.n=Math.max(TAP.n,T.size);
-  if(T.size>=2){interrupt();PAN=null;startG();return}
-  if(fingerDraws()||S.modal)beginInput(e,p,0);else PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};
+  T.set(e.pointerId,{x:p[0],y:p[1],x0:p[0],y0:p[1],cx:e.clientX,cy:e.clientY});
+  if(T.size===1)TAP={n:1,t:performance.now(),mv:false,bad:false,c:[e.clientX,e.clientY]};else if(TAP&&T.size>TAP.n){TAP.n=T.size;TAP.c=tapC(T)}
+  if(T.size>=2){holdStop();interrupt();PAN=null;startG();return}
+  if(fingerDraws()||S.modal){beginInput(e,p,0);if(D)D.c0=[e.clientX,e.clientY]}else{PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};holdArm(e)}
   return}
  if(e.pointerType==='pen'){
   if(!S.pen){S.pen=true;if(S.finger==='auto')toast('S Pen detectado: con el dedo ahora mueves, giras y haces zoom')}
-  for(const id of T.keys())IGN.add(id);T.clear();G=null;PAN=null;TAP=null;
-  if(D&&D.ty==='touch')interrupt(true)}
+  for(const id of T.keys())IGN.add(id);T.clear();G=null;PAN=null;TAP=null;holdStop();
+  if(D&&D.ty==='touch')interrupt(true);
+  palmRetro(e)}
  if(D)return;
+ const bar=e.pointerType==='pen'&&!!(e.buttons&2);
+ if(bar&&penAct(e,V))return;
  try{V.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='mouse'&&(e.button===1||KEY.sp)){PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};return}
  if(e.pointerType==='mouse'&&e.button>0)return;
- beginInput(e,p,e.pointerType==='pen'&&(e.buttons&2)&&S.tool!=='gotero')});
+ beginInput(e,p,bar&&S.tool!=='gotero'&&(OPT.gp!=='none'||S.tool==='clon'))});
 V.addEventListener('pointermove',e=>{if(IGN.has(e.pointerId))return;const p=pos(e);
  if(e.pointerType!=='touch'){S.hover=toDoc(p[0],p[1]);S.dirty=true}
- else{const q=T.get(e.pointerId);if(!q)return;q.x=p[0];q.y=p[1];if(TAP&&Math.hypot(q.x-q.x0,q.y-q.y0)>14)TAP.mv=true;if(G){moveG();return}}
+ else{const q=T.get(e.pointerId);if(!q)return;if(palmBig(e)){palmDrop(e.pointerId);return}holdMove(e);
+  q.x=p[0];q.y=p[1];q.cx=e.clientX;q.cy=e.clientY;if(TAP&&Math.hypot(q.x-q.x0,q.y-q.y0)>14)TAP.mv=true;if(G){moveG();return}}
  if(PAN&&PAN.id===e.pointerId){S.v.x=PAN.vx+p[0]-PAN.x;S.v.y=PAN.vy+p[1]-PAN.y;S.fitted=false;S.dirty=true;return}
  if(!D||D.id!==e.pointerId)return;
  const evs=D.h.co&&e.getCoalescedEvents?e.getCoalescedEvents():[];
  for(const c of evs.length?evs:[e]){const q=pos(c),[X,Y]=toDoc(q[0],q[1]);D.h.move(X,Y,c,q);if(!D)break}
  S.dirty=true});
 function up(e){if(IGN.delete(e.pointerId))return;
- if(e.pointerType==='touch'){T.delete(e.pointerId);
+ if(e.pointerType==='touch'){T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();
   if(G&&T.size<2){G=null;if(T.size===1&&!fingerDraws()){const[[id,q]]=[...T];PAN={id,x:q.x,y:q.y,vx:S.v.x,vy:S.v.y}}}
-  if(!T.size){if(TAP&&!TAP.mv&&TAP.n>=2&&performance.now()-TAP.t<450){const n=TAP.n;TAP=null;if(n===2?undo():redo())flash(n===2?'Deshacer':'Rehacer')}TAP=null}}
+  if(!T.size){const tp=TAP;TAP=null;tapEnd(tp)}}
  if(PAN&&PAN.id===e.pointerId)PAN=null;
- if(D&&D.id===e.pointerId){const d=D;D=null;const p=pos(e),[X,Y]=toDoc(p[0],p[1]);try{d.h.up(X,Y,e,p)}catch(err){console.warn(err);toast('Algo salió mal con esa acción')}S.dirty=true}}
+ if(D&&D.id===e.pointerId){const d=D;D=null;const p=pos(e),[X,Y]=toDoc(p[0],p[1]),u0=U.s[U.s.length-1];try{d.h.up(X,Y,e,p)}catch(err){console.warn(err);toast('Algo salió mal con esa acción')}
+  const u1=U.s[U.s.length-1];if(d.ty==='touch'&&d.h===HB&&u1&&u1!==u0)palmMark(d,e,{u:u1});S.dirty=true}}
+/* un contacto que creció hasta parecer la palma: se ignora y se deshace lo que movió */
+function palmDrop(id){IGN.add(id);if(HOLD&&HOLD.id===id)holdStop();if(TAP)TAP.bad=true;
+ if(D&&D.id===id)interrupt(true);
+ if(T.delete(id)){if(G){Object.assign(S.v,G.v);G=null;S.fitted=false;S.dirty=true}if(PAN&&PAN.id===id){S.v.x=PAN.vx;S.v.y=PAN.vy;PAN=null;S.dirty=true}}}
+/* mantener un dedo quieto: el dedo deja de mover la vista y hace la acción */
+function hold2(h,a){if(D||G||T.size!==1||!T.has(h.id)||!PAN||PAN.id!==h.id)return false;PAN=null;TAP=null;
+ if(a==='radial'){T.delete(h.id);IGN.add(h.id);try{V.releasePointerCapture(h.id)}catch(_){}}
+ else if(a==='pick'){const r=V.getBoundingClientRect(),[X,Y]=toDoc(h.x-r.left,h.y-r.top);HPICK.tmp=true;if(HPICK.down(X,Y))D={id:h.id,ty:'touch',h:HPICK,t0:performance.now()}}
+ return true}
 V.addEventListener('pointerup',up);V.addEventListener('pointercancel',up);
 V.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'){S.hover=null;S.dirty=true}});
 V.addEventListener('contextmenu',e=>e.preventDefault());
@@ -1278,7 +1330,7 @@ function dialog(title,body,acts,o={}){if(dlgFin)dlgFin(null);return new Promise(
   b.onclick=async()=>{if(done)return;if(a.keep){a.v();return}let v=typeof a.v==='function'?a.v():a.v;if(v&&typeof v.then==='function'){b.disabled=true;try{v=await v}finally{b.disabled=false}}if(v===undefined&&a.stay)return;fin(v)};return b}));
  dl.onclick=e=>{if(e.target===dl&&!o.float)fin(null)};
  dl.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();fin(null)}else if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='range'){e.preventDefault();A.lastChild.click()}e.stopPropagation()};
- dl.hidden=false;box.scrollTop=0;setTimeout(()=>{if(done)return;const i=B.querySelector('input[type=text],input[type=number]');(o.float?A.lastChild:i||A.lastChild).focus({preventScroll:true})},40)})}
+ dl.hidden=false;box.scrollTop=0;setTimeout(()=>{if(done)return;const i=B.querySelector('input[type=text]:not([data-nf]),input[type=number]:not([data-nf])');(o.float?A.lastChild:i||A.lastChild).focus({preventScroll:true})},40)})}
 addEventListener('keydown',e=>{if(e.key==='Escape'&&dlgFin&&!$('#dlg').hidden){e.preventDefault();dlgFin(null)}});
 function prompt2(title,val){const i=mk('input');i.type='text';i.value=val;i.maxLength=60;i.setAttribute('aria-label',title);return dialog(title,i,[{t:'Cancelar',v:null},{t:'Guardar',c:'pri',v:()=>i.value.trim()}])}
 
@@ -1296,7 +1348,7 @@ function openFly(g,btn){const f=$('#fly');closeMenu();
   if(act&&GR[gi].length>1&&$('#fly').hidden){openFly(gi,b);return}setTool(act?S.tool:grpTool(gi))});
  g.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-g]');if(!b)return;e.preventDefault();clearTimeout(lp);const gi=+b.dataset.g;if(GR[gi].length>1){lpd=true;openFly(gi,b)}})}
 $('#fly').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;$('#fly').hidden=true;setTool(b.dataset.t)});
-function hideMenus(){closeMenu();$('#fly').hidden=true;$('#bpop').hidden=true}
+function hideMenus(){closeMenu();$('#fly').hidden=true;$('#bpop').hidden=true;radClose()}
 document.addEventListener('pointerdown',e=>{const t=e.target;
  if(!$('#menu').hidden&&!t.closest('#menu,#menus,#bMenu,#lMask'))closeMenu();
  if(!$('#fly').hidden&&!t.closest('#fly,#tgrid'))$('#fly').hidden=true;
@@ -1587,7 +1639,7 @@ function menuDefs(){const hs=()=>!!S.doc&&hasSel(),ms=()=>!!curL().mask,top=()=>
  return[
  ['Archivo',[['Inicio','',goHome],'-',['Nuevo…','Ctrl+N',newFlow],['Abrir imagen…','Ctrl+O',()=>$('#fOpen').click()],['Mis dibujos…','',openGal],'-',
   ['Colocar imagen como capa…','',()=>$('#fImp').click()],'-',['Guardar ahora','Ctrl+S',quickSave],['Exportar como…','Mayús+Ctrl+S',exportDlg],'-',
-  ['Guardar proyecto (.trazo)','',saveProject],['Abrir proyecto (.trazo)…','',()=>$('#fProj').click()],'-',['Instalar Trazo como app…','',installFlow],['Ajustes del S Pen…','Ctrl+K',settingsDlg]]],
+  ['Guardar proyecto (.trazo)','',saveProject],['Abrir proyecto (.trazo)…','',()=>$('#fProj').click()],'-',['Instalar Trazo como app…','',installFlow],['Ajustes del S Pen…','Ctrl+K',settingsDlg],['Ajustes de gestos…','',gestDlg],['Menú radial…','',radEdit]]],
  ['Edición',[['Deshacer','Ctrl+Z',undo,()=>S.d3?S.d3.u.length>0:U.s.length>0||!!S.tf||!!S.poly||!!S.vs],['Rehacer','Mayús+Ctrl+Z',redo,()=>S.d3?S.d3.r.length>0:U.r.length>0],'-',
   ['Cortar','Ctrl+X',cutSel],['Copiar','Ctrl+C',()=>copySel(false)],['Copiar combinado','Mayús+Ctrl+C',()=>copySel(true)],['Pegar','Ctrl+V',pasteAny],['Borrar','Supr',clearSel],'-',
   ['Rellenar…','',fillDlg],['Rellenar según el contenido','',contentFill,hs],['Contornear…','',strokeSelDlg,hs],'-',
@@ -1621,7 +1673,8 @@ function menuDefs(){const hs=()=>!!S.doc&&hasSel(),ms=()=>!!curL().mask,top=()=>
  ['Vista',[['Acercar','Ctrl++',()=>setZoom(S.v.s*1.25)],['Alejar','Ctrl+−',()=>setZoom(S.v.s/1.25)],['Ajustar a la pantalla','Ctrl+0',()=>fit()],['Tamaño real (100 %)','Ctrl+1',()=>setZoom(1)],
   ['Restablecer giro','',resetRot,()=>!!S.v.r],['Voltear vista','F',flipView,null,()=>S.v.f<0],'-',
   ['Cuadrícula',"Ctrl+'",toggleGrid,null,()=>S.grid],['Simetría','',toggleSym,null,()=>S.sym],'-',
-  ['Panel de color y capas','',()=>toggleSide(),null,()=>!$('#side').classList.contains('off')],['Pantalla completa','',toggleFull,null,()=>!!document.fullscreenElement]]],
+  ['Panel de color y capas','',()=>toggleSide(),null,()=>!$('#side').classList.contains('off')],['Pantalla completa','',toggleFull,null,()=>!!document.fullscreenElement],'-',
+  ['Menú radial','',()=>radOpen()]]],
  ['Ayuda',[['Gestos y atajos…','',helpDlg],...(AND?[]:[['Instalar en la tableta…','',installHelp]]),['Acerca de Trazo','',aboutDlg]]]]}
 
 /* ---------- vista y paneles ---------- */
@@ -1635,18 +1688,25 @@ $('#bInstall').onclick=()=>installFlow();
 $('#docName').addEventListener('change',e=>{S.doc.name=e.target.value.trim().slice(0,60)||'Sin título';e.target.value=S.doc.name;meta();sched()});
 
 /* ---------- ajustes y ayuda ---------- */
-function settingsDlg(){const f=mk('div'),g=Math.round(Math.log(S.gamma/.4)/Math.log(2.5/.4)*100);
- f.innerHTML=`<label class="kv" style="grid-template-columns:7em minmax(0,1fr)">Con el dedo<select id="fing"><option value="auto">Automático</option><option value="draw">Dibujar</option><option value="nav">Mover y hacer zoom</option></select></label>
+function settingsDlg(){const f=mk('div'),g=Math.round(Math.log(S.gamma/.4)/Math.log(2.5/.4)*100),c2='style="grid-template-columns:7.4em minmax(0,1fr)"';
+ f.innerHTML=`<label class="kv" ${c2}>Con el dedo<select id="fing"><option value="auto">Automático</option><option value="draw">Dibujar</option><option value="nav">Mover y hacer zoom</option></select></label>
  <label class="kv">Presión<input id="gam" type="range" min="0" max="100" value="${g}"><output id="oGam"></output></label>
  <p class="note">A la izquierda, trazos gruesos con poca fuerza; a la derecha, hay que presionar más.</p>
- <ul class="help"><li>Automático: en cuanto usas el S Pen, el dedo solo mueve la vista y la palma no pinta.</li><li>Botón del S Pen apretado: cuentagotas. Con el tampón de clonar, fija el origen.</li></ul>`;
- const fs=f.querySelector('#fing'),gm=f.querySelector('#gam'),og=f.querySelector('#oGam'),lab=()=>{og.textContent=S.gamma<.85?'Suave':S.gamma>1.18?'Firme':'Normal'};
+ <label class="kv" ${c2}>La mano<select id="palm"><option value="normal">Ignorarla (normal)</option><option value="strict">Ignorarla (estricto)</option><option value="off">No ignorarla</option></select></label>
+ <label class="kv" ${c2}>Dibujas con<select id="hand"><option value="r">La mano derecha</option><option value="l">La mano izquierda</option></select></label>
+ <canvas id="ppad" class="ppad" aria-label="Zona de prueba de la mano"></canvas>
+ <p class="note" id="ppN">Zona de prueba: apoya la mano y toca con los dedos. Verde se usa; rojo se ignora.</p>
+ <ul class="help"><li>Con el S Pen en uso, Trazo ignora los contactos grandes (la palma) y los que caen junto al lápiz, del lado de tu mano. Si la mano deja una marca justo antes de que apoyes el lápiz, se borra sola. «Estricto» ignora más: úsalo si todavía se cuelan marcas.</li><li>Automático: en cuanto usas el S Pen, el dedo solo mueve la vista.</li><li>Botón del S Pen: cuentagotas. Con el tampón de clonar, fija el origen. Puedes cambiarlo en Archivo › Ajustes de gestos.</li></ul>`;
+ const fs=f.querySelector('#fing'),gm=f.querySelector('#gam'),og=f.querySelector('#oGam'),pm=f.querySelector('#palm'),hd=f.querySelector('#hand'),lab=()=>{og.textContent=S.gamma<.85?'Suave':S.gamma>1.18?'Firme':'Normal'};
  fs.value=S.finger;lab();fs.onchange=()=>{S.finger=fs.value;LS.set('finger',S.finger)};gm.oninput=()=>{S.gamma=.4*Math.pow(2.5/.4,gm.value/100);LS.set('gamma',S.gamma);lab()};
- return dialog('Ajustes del S Pen',f,[{t:'Listo',c:'pri',v:true}])}
+ pm.value=OPT.palm;hd.value=OPT.hand;pm.onchange=()=>{OPT.palm=pm.value;saveOpt()};hd.onchange=()=>{OPT.hand=hd.value;saveOpt()};
+ const d=dialog('Ajustes del S Pen',f,[{t:'Listo',c:'pri',v:true}]);palmPad(f.querySelector('#ppad'),f.querySelector('#ppN'));return d}
 function helpDlg(){const f=mk('div');
  f.innerHTML=`<ul class="help" style="margin:0">
- <li><b>S Pen:</b> dibuja con presión. Con el botón del lápiz apretado tomas un color.</li>
- <li><b>Dedos:</b> dos dedos mueven, giran y hacen zoom. Toque con dos dedos: deshacer; con tres: rehacer.</li>
+ <li><b>S Pen:</b> dibuja con presión. Con el botón del lápiz apretado tomas un color, o haces lo que elijas en Archivo › Ajustes de gestos.</li>
+ <li><b>Dedos:</b> dos dedos mueven, giran y hacen zoom. Toque con dos dedos: deshacer; con tres: rehacer; con cuatro: menú radial. Cámbialos en Archivo › Ajustes de gestos.</li>
+ <li><b>Menú radial:</b> herramientas, pinceles, colores, paletas y comandos a mano. Toca un espacio, o desliza el dedo o el lápiz hasta él y suelta. El centro lo configura.</li>
+ <li><b>La mano:</b> con el S Pen en uso, la palma y los toques junto al lápiz no pintan ni mueven la vista. Ajústalo y pruébalo en Archivo › Ajustes del S Pen.</li>
  <li><b>Herramientas:</b> las que tienen un triángulo esconden más; mantenlas presionadas o tócalas otra vez.</li>
  <li><b>Formas rápidas:</b> al terminar un trazo, deja el lápiz quieto medio segundo y se vuelve una línea, un círculo, una elipse, un rectángulo, un triángulo, un polígono o un arco. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Se desactivan con «Formas» en la barra de arriba.</li>
  <li><b>Editar una forma:</b> arrastra sus puntos o la forma entera. Toca dos veces un borde para añadir un punto, o un punto para quitarlo. Intro aplica, Esc la descarta y «Trazo libre» vuelve a tu trazo original. Las herramientas de forma (U) también quedan editables.</li>
@@ -3006,8 +3066,17 @@ function d3Begin(e,p,t){const E=S.d3;E.tw=null;E.hi=null;
  P3.D={id:e.pointerId,ty:e.pointerType,t,x0:p[0],y0:p[1],cam:{...E.cam,t:E.cam.t.slice()},mv:false,t0:performance.now(),pushed:false};
  if(t==='dib')d3StrokeStart(p,e);else if(t==='borr')d3EraseAt(p)}
 /* un segundo dedo cancela el trazo recién empezado */
-function d3Abort(){const E=S.d3,d=P3.D;if(!d)return;P3.D=null;
- if(d.t==='dib'&&E&&E.live){if(performance.now()-d.t0>=300&&(E.live.p.length>>2)>=6)d3StrokeEnd();else{qs3Stop();E.live=null;d3Dirty()}}}
+function d3Abort(force){const E=S.d3,d=P3.D;if(!d)return;P3.D=null;
+ if(d.t==='dib'&&E&&E.live){if(!force&&performance.now()-d.t0>=300&&(E.live.p.length>>2)>=6)d3StrokeEnd();else{qs3Stop();E.live=null;d3Dirty()}}}
+/* un contacto que creció hasta parecer la palma: se ignora y se deshace lo que movió */
+function palmDrop3(id){const E=S.d3,d=P3.D;P3.ign.add(id);if(HOLD&&HOLD.id===id)holdStop();if(P3.tap)P3.tap.bad=true;
+ if(d&&d.id===id){P3.D=null;if(d.t==='dib'){qs3Stop();if(E)E.live=null}else if(E&&(d.t==='gir'||d.t==='mov'))E.cam={...d.cam,t:d.cam.t.slice()};d3Dirty()}
+ if(P3.T.delete(id)&&P3.G){if(E)E.cam={...P3.G.cam,t:P3.G.cam.t.slice()};P3.G=null;d3Dirty()}}
+/* mantener un dedo quieto en 3D (el cuentagotas no aplica) */
+function hold3(h,a){const d=P3.D,E=S.d3;if(a==='pick'||!E||P3.G||P3.T.size!==1||!P3.T.has(h.id)||!d||d.id!==h.id||d.mv)return false;
+ P3.D=null;P3.tap=null;E.cam={...d.cam,t:d.cam.t.slice()};d3Dirty();
+ if(a==='radial'){P3.T.delete(h.id);P3.ign.add(h.id);try{G3.cv.releasePointerCapture(h.id)}catch(_){}}
+ return true}
 function d3GInfo(){const Q=[...P3.T.values()],n=Q.length;let x=0,y=0,s=0;for(const q of Q){x+=q.x;y+=q.y}x/=n;y/=n;for(const q of Q)s+=Math.hypot(q.x-x,q.y-y);return{x,y,s:s/n,n}}
 function d3GStart(){const E=S.d3;E.spin=false;E.tw=null;d3P3UI();P3.G={...d3GInfo(),cam:{...E.cam,t:E.cam.t.slice()}}}
 /* dos dedos giran (o mueven, si dibujas con el S Pen); tres dedos mueven; pellizcar acerca */
@@ -3015,25 +3084,30 @@ function d3GMove(){const G0=P3.G,g=d3GInfo();if(g.n!==G0.n){d3GStart();return}co
  if(g.n===2&&fingerDraws())d3Orbit(c0,dx,dy);else d3Pan(c0,dx,dy);
  if(G0.s>10&&g.s>1)S.d3.cam.d=clamp(c0.d*G0.s/g.s,.3,200);d3Dirty()}
 {const cv=$('#v3');
- cv.addEventListener('pointerdown',e=>{const E=S.d3;if(!E)return;const p=pos3(e);hideMenus();if(E.spin){E.spin=false;d3P3UI()}
+ cv.addEventListener('pointerdown',e=>{const E=S.d3;if(!E)return;const p=pos3(e);P3.ign.delete(e.pointerId);hideMenus();if(E.spin){E.spin=false;d3P3UI()}
   if(e.pointerType==='touch'){
    if(P3.D&&P3.D.ty!=='touch'){P3.ign.add(e.pointerId);return}
+   if(palmWhy(e)){P3.ign.add(e.pointerId);if(P3.tap)P3.tap.bad=true;return}
    try{cv.setPointerCapture(e.pointerId)}catch(_){}
-   P3.T.set(e.pointerId,{x:p[0],y:p[1],x0:p[0],y0:p[1]});
-   if(P3.T.size===1)P3.tap={n:1,t:performance.now(),mv:false};else if(P3.tap)P3.tap.n=Math.max(P3.tap.n,P3.T.size);
-   if(P3.T.size>=2){d3Abort();d3GStart();return}
-   d3Begin(e,p,fingerDraws()?E.tool:'gir');return}
+   P3.T.set(e.pointerId,{x:p[0],y:p[1],x0:p[0],y0:p[1],cx:e.clientX,cy:e.clientY});
+   if(P3.T.size===1)P3.tap={n:1,t:performance.now(),mv:false,bad:false,c:[e.clientX,e.clientY]};else if(P3.tap&&P3.T.size>P3.tap.n){P3.tap.n=P3.T.size;P3.tap.c=tapC(P3.T)}
+   if(P3.T.size>=2){holdStop();d3Abort();d3GStart();return}
+   const fd=fingerDraws();d3Begin(e,p,fd?E.tool:'gir');if(P3.D)P3.D.c0=[e.clientX,e.clientY];if(!fd)holdArm(e);return}
   if(e.pointerType==='pen'){
    if(!S.pen){S.pen=true;if(S.finger==='auto')toast('S Pen detectado: con el dedo ahora giras y mueves la vista')}
-   for(const id of P3.T.keys())P3.ign.add(id);P3.T.clear();P3.G=null;P3.tap=null;if(P3.D&&P3.D.ty==='touch')d3Abort()}
+   for(const id of P3.T.keys())P3.ign.add(id);P3.T.clear();P3.G=null;P3.tap=null;holdStop();if(P3.D&&P3.D.ty==='touch')d3Abort(true);
+   palmRetro(e)}
   if(P3.D)return;
+  const bar=e.pointerType==='pen'&&!!(e.buttons&2);
+  if(bar&&penAct(e,cv))return;
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   let t=E.tool;
   if(e.pointerType==='mouse'){if(e.button===1||KEY.sp)t='mov';else if(e.button===2||e.altKey)t='gir';else if(e.button>0)return}
-  else if(KEY.sp)t='mov';else if(e.buttons&2)t='gir';
+  else if(KEY.sp)t='mov';else if(bar)t=OPT.gp==='tmp'?'borr':OPT.gp==='none'?E.tool:'gir';
   d3Begin(e,p,t)});
  cv.addEventListener('pointermove',e=>{const E=S.d3;if(!E||P3.ign.has(e.pointerId))return;const p=pos3(e);
-  if(e.pointerType==='touch'){const q=P3.T.get(e.pointerId);if(!q)return;q.x=p[0];q.y=p[1];if(P3.tap&&Math.hypot(q.x-q.x0,q.y-q.y0)>14)P3.tap.mv=true;if(P3.G){d3GMove();return}}
+  if(e.pointerType==='touch'){const q=P3.T.get(e.pointerId);if(!q)return;if(palmBig(e)){palmDrop3(e.pointerId);return}holdMove(e);
+   q.x=p[0];q.y=p[1];q.cx=e.clientX;q.cy=e.clientY;if(P3.tap&&Math.hypot(q.x-q.x0,q.y-q.y0)>14)P3.tap.mv=true;if(P3.G){d3GMove();return}}
   const d=P3.D;
   if(!d){if(E.tool==='borr'&&e.pointerType!=='touch'){const hs=d3Pick(p,14,true);E.hi=hs.size?hs:null;d3Dirty()}return}
   if(d.id!==e.pointerId)return;
@@ -3042,11 +3116,11 @@ function d3GMove(){const G0=P3.G,g=d3GInfo();if(g.n!==G0.n){d3GStart();return}co
   else if(d.t==='gir')d3Orbit(d.cam,p[0]-d.x0,p[1]-d.y0);
   else if(d.t==='mov')d3Pan(d.cam,p[0]-d.x0,p[1]-d.y0)});
  const up3=e=>{const E=S.d3;if(P3.ign.delete(e.pointerId)||!E)return;
-  if(e.pointerType==='touch'){P3.T.delete(e.pointerId);
+  if(e.pointerType==='touch'){P3.T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();
    if(P3.G&&P3.T.size<2){P3.G=null;if(P3.T.size===1&&!fingerDraws()){const[[id,q]]=[...P3.T];P3.D={id,ty:'touch',t:'gir',x0:q.x,y0:q.y,cam:{...E.cam,t:E.cam.t.slice()},mv:true,t0:performance.now(),pushed:false}}}
-   if(!P3.T.size){const tp=P3.tap;P3.tap=null;if(tp&&!tp.mv&&tp.n>=2&&performance.now()-tp.t<450&&(tp.n===2?d3Undo():d3Redo()))flash(tp.n===2?'Deshacer':'Rehacer')}}
+   if(!P3.T.size){const tp=P3.tap;P3.tap=null;tapEnd(tp)}}
   const d=P3.D;if(!d||d.id!==e.pointerId)return;P3.D=null;
-  if(d.t==='dib')d3StrokeEnd();
+  if(d.t==='dib'){const s0=E.st;d3StrokeEnd();if(d.ty==='touch'&&E.st!==s0)palmMark(d,e,{st:E.st})}
   else if(d.t==='gir'&&!d.mv&&e.type==='pointerup'){const h=d3Pick(pos3(e),16);if(h)d3TweenTo({t:h.P})}};
  cv.addEventListener('pointerup',up3);cv.addEventListener('pointercancel',up3);
  cv.addEventListener('pointerleave',e=>{const E=S.d3;if(E&&E.hi&&e.pointerType!=='touch'){E.hi=null;d3Dirty()}});
@@ -3069,6 +3143,216 @@ async function d3ExportGlb(L){const E=S.d3,src=L?L.d3:E?{st:E.st}:null;if(!src||
  let b=null;try{b=d3Glb(src,((L||E&&E.L)||{}).name||S.doc.name)}catch(err){console.warn(err)}
  if(!b){toast('No se pudo crear el modelo 3D');return}
  await deliver(b,fileName('glb'),'model/gltf-binary')}
+
+/* ---------- gestos configurables ---------- */
+/* acciones para los gestos y el menú radial. k3: se puede usar sin salir del 3D; pen: solo para el botón del S Pen */
+const RACT={
+ undo:{n:'Deshacer',i:'undo',k3:1,f:()=>!!undo()},
+ redo:{n:'Rehacer',i:'redo',k3:1,f:()=>!!redo()},
+ radial:{n:'Menú radial',i:'radial',k3:1,f:(x,y,o)=>radOpen(x,y,o)},
+ pick:{n:'Cuentagotas',i:'picker',f:()=>setTool('gotero')},
+ erase:{n:'Pincel o borrador',i:'eraser',f:toggleErase},
+ swap:{n:'Intercambiar colores',i:'swap',k3:1,f:swapColors},
+ brushes:{n:'Elegir pincel',i:'brush',f:openBrushPick},
+ layer:{n:'Capa nueva',i:'addl',f:newLayer},
+ side:{n:'Panel de color y capas',i:'layers',k3:1,f:()=>toggleSide()},
+ fit:{n:'Ajustar a la pantalla',i:'target',k3:1,f:()=>S.d3?d3Fit():fit()},
+ flip:{n:'Voltear vista',i:'flip',f:flipView},
+ full:{n:'Pantalla completa',i:'full',k3:1,f:toggleFull},
+ tmp:{n:'Borrar mientras lo aprietas',i:'eraser',pen:1}};
+const GEST=[['g2','Toque con dos dedos','undo'],['g3','Toque con tres dedos','redo'],['g4','Toque con cuatro dedos','radial'],['gh','Mantener un dedo quieto','none'],['gp','Botón del S Pen','pick']];
+const GPEN=['pick','tmp','none','radial','undo','redo','erase','swap'];
+const gOk=(k,a)=>k==='gp'?GPEN.includes(a):a==='none'||(!!RACT[a]&&!RACT[a].pen);
+for(const[k,,d]of GEST)if(!gOk(k,OPT[k]))OPT[k]=d;
+function toggleErase(){const g=TL[S.tool]?TL[S.tool].g:-1;setTool(grpTool(g===8?7:8))}
+function openBrushPick(){if(!isBrush(S.tool)||S.tool==='corrector')setTool(grpTool(7));const b=$('#obar .pbtn');if(b)openBpop(b);else{toggleSide(true);setTab('B')}}
+/* hace la acción de un gesto o del menú radial; x, y: dónde, en px de la ventana */
+function runAct(a,x,y,o){const A=RACT[a];if(!A||A.pen)return false;if(S.d3&&!A.k3)d3Close(true);let r;
+ try{r=A.f(x,y,o)}catch(err){console.warn(err);toast('No se pudo completar «'+A.n+'»');return false}
+ if(r===false)return false;if(a!=='radial'&&a!=='brushes')flash(A.n);return true}
+const tapC=M=>{let x=0,y=0;for(const q of M.values()){x+=q.cx;y+=q.cy}return[x/M.size,y/M.size]};
+/* se levantaron todos los dedos de un toque con varios: acción del gesto */
+function tapEnd(tp){if(!tp||tp.mv||tp.bad||tp.n<2||performance.now()-tp.t>(tp.n>=4?700:450))return false;
+ const a=OPT[tp.n>=4?'g4':'g'+tp.n];return a!=='none'&&runAct(a,tp.c[0],tp.c[1])}
+/* mantener un dedo quieto: solo cuando el dedo no dibuja */
+let HOLD=null;
+function holdArm(e){holdStop();if(OPT.gh!=='none')HOLD={id:e.pointerId,x:e.clientX,y:e.clientY,tm:setTimeout(holdFire,500)}}
+function holdStop(){if(HOLD){clearTimeout(HOLD.tm);HOLD=null}}
+function holdMove(e){if(HOLD&&HOLD.id===e.pointerId&&Math.hypot(e.clientX-HOLD.x,e.clientY-HOLD.y)>10)holdStop()}
+function holdFire(){const h=HOLD,a=OPT.gh;HOLD=null;if(!h||a==='none'||!S.doc||!$('#rad').hidden)return;
+ if(!(S.d3?hold3(h,a):hold2(h,a)))return;
+ if(a==='radial')radOpen(h.x,h.y,{drag:h.id});else if(a==='pick')flash('Cuentagotas');else runAct(a,h.x,h.y)}
+/* botón del S Pen con una acción de una vez (menú radial, deshacer…): ese toque no dibuja */
+function penAct(e,el){const a=OPT.gp;if(a==='pick'||a==='tmp'||a==='none'||(S.tool==='clon'&&!S.d3))return false;
+ if(a==='radial'){try{el.releasePointerCapture(e.pointerId)}catch(_){}radOpen(e.clientX,e.clientY,{drag:e.pointerId})}else runAct(a,e.clientX,e.clientY);return true}
+function gestDlg(){const f=mk('div'),lab=(k,a)=>a==='none'?(k==='gp'?'Nada: dibuja normal':'Nada'):a==='pick'?(k==='gh'?'Cuentagotas bajo el dedo':k==='gp'?'Cuentagotas mientras lo aprietas':'Cuentagotas'):RACT[a].n;
+ const opts=k=>(k==='gp'?GPEN:['none',...Object.keys(RACT).filter(a=>!RACT[a].pen)]).map(a=>`<option value="${a}">${esc(lab(k,a))}</option>`).join('');
+ f.innerHTML=GEST.map(([k,l])=>`<label class="kv" style="grid-template-columns:minmax(0,12em) minmax(0,1fr)">${esc(l)}<select data-g="${k}">${opts(k)}</select></label>`).join('')+
+ `<ul class="help"><li>Pellizcar con dos dedos siempre mueve, gira y hace zoom.</li><li>«Mantener un dedo quieto» funciona cuando el dedo no dibuja: con el S Pen en uso o con «Con el dedo: mover y hacer zoom».</li><li>En 3D, el botón del S Pen gira la vista; con «Borrar mientras lo aprietas» borra trazos.</li></ul>
+ <div class="row wrap" style="margin-top:12px"><button type="button" class="ob" id="gR">${ic('radial')}<span>Configurar el menú radial…</span></button><button type="button" class="ob" id="gD"><span>Restablecer</span></button></div>`;
+ const ss=[...f.querySelectorAll('select')],sync=()=>{for(const s of ss)s.value=OPT[s.dataset.g]};
+ for(const s of ss)s.onchange=()=>{if(gOk(s.dataset.g,s.value)){OPT[s.dataset.g]=s.value;saveOpt()}};
+ f.querySelector('#gR').onclick=()=>radEdit();
+ f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;saveOpt();sync();toast('Gestos restablecidos')};
+ sync();const bx=$('#dlg .box'),r=dialog('Ajustes de gestos',f,[{t:'Listo',c:'pri',v:true}],{onClose:()=>bx.classList.remove('mid')});bx.classList.add('mid');return r}
+
+/* ---------- rechazo de la palma ---------- */
+/* sz: tamaño del contacto (px) desde el que es la mano; r: radio de la zona de la mano junto al S Pen;
+   w: cuánto dura esa zona después de usar el lápiz (ms); back: cuánto antes del lápiz se descarta un trazo hecho con la mano */
+const PALMS={normal:{sz:64,r:220,w:400,back:700},strict:{sz:46,r:320,w:800,back:1200}};
+if(!PALMS[OPT.palm]&&OPT.palm!=='off')OPT.palm='normal';
+if(OPT.hand!=='l')OPT.hand='r';
+const PALM={near:false,t:-1e9,x:-1e4,y:-1e4,last:null};
+/* la punta del S Pen: mientras flota sobre la pantalla o la toca */
+for(const ty of['pointerdown','pointermove','pointerup'])addEventListener(ty,e=>{if(e.pointerType==='pen'){PALM.t=performance.now();PALM.x=e.clientX;PALM.y=e.clientY;PALM.near=true}},{capture:true,passive:true});
+document.addEventListener('pointerout',e=>{if(e.pointerType==='pen'&&!e.relatedTarget)PALM.near=false},{passive:true});
+const palmBig=e=>{const P=PALMS[OPT.palm];return!!P&&e.pointerType==='touch'&&Math.max(e.width||0,e.height||0)>=P.sz};
+/* centro de la zona donde se apoya la mano: abajo y hacia el lado de la mano que dibuja */
+const palmC=(px,py)=>{const P=PALMS[OPT.palm],s=OPT.hand==='l'?-1:1;return[px+s*P.r*.6,py+P.r*.55]};
+/* ¿cae (x, y) donde se apoya la mano que sostiene el S Pen (px, py)? */
+function palmIn(x,y,px,py){const P=PALMS[OPT.palm];if(!P)return false;const c=palmC(px,py);return Math.hypot(x-c[0],y-c[1])<P.r}
+function palmZone(x,y){const P=PALMS[OPT.palm];if(!P||PALM.t<-1e8)return false;const dt=performance.now()-PALM.t;
+ return((PALM.near&&dt<1500)||dt<P.w)&&palmIn(x,y,PALM.x,PALM.y)}
+/* por qué se ignora un toque: 'mano' si el contacto es grande, 'zona' si cae junto al S Pen; '' si es un dedo */
+function palmWhy(e){if(e.pointerType!=='touch'||!PALMS[OPT.palm])return'';return palmBig(e)?'mano':palmZone(e.clientX,e.clientY)?'zona':''}
+/* un trazo hecho con el dedo acaba de terminar: se recuerda por si el S Pen se apoya justo después */
+function palmMark(d,e,o){const now=performance.now(),c0=d.c0||[e.clientX,e.clientY];PALM.last={...o,t:now,dur:now-d.t0,x0:c0[0],y0:c0[1],x:e.clientX,y:e.clientY}}
+/* el S Pen se apoya: si la mano dejó un trazo corto justo antes y junto al lápiz, se descarta */
+function palmRetro(e){const P=PALMS[OPT.palm],l=PALM.last;PALM.last=null;
+ if(!P||!l||performance.now()-l.t>P.back)return false;
+ if(l.dur>500&&Math.hypot(l.x-l.x0,l.y-l.y0)>=60)return false;
+ if(!palmIn(l.x,l.y,e.clientX,e.clientY)&&!palmIn(l.x0,l.y0,e.clientX,e.clientY))return false;
+ if(l.st){const E=S.d3;if(!E||E.st!==l.st||!d3Undo())return false;E.r.pop()}
+ else{if(S.d3||U.s[U.s.length-1]!==l.u||!undo())return false;if(U.r[U.r.length-1]===l.u)U.r.pop()}
+ updUndo();renderHist();flash('Trazo de la mano descartado');return true}
+/* zona de prueba en los ajustes del S Pen: verde se usa, rojo se ignora */
+function palmPad(cv,nt){const M=[];let raf=0;
+ const draw=()=>{raf=0;if(!cv.isConnected)return;const dpr=devicePixelRatio||1,W=Math.round(cv.clientWidth*dpr),H=Math.round(cv.clientHeight*dpr);if(!W||!H)return;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const x=cx(cv),r=cv.getBoundingClientRect(),now=performance.now(),P=PALMS[OPT.palm];
+  x.clearRect(0,0,W,H);x.save();x.scale(dpr,dpr);
+  const near=PALM.near&&now-PALM.t<1500;
+  if(P&&near){const c=palmC(PALM.x,PALM.y);x.beginPath();x.arc(c[0]-r.left,c[1]-r.top,P.r,0,7);x.fillStyle='rgba(229,57,53,.12)';x.fill();
+   x.setLineDash([6,5]);x.strokeStyle='rgba(229,57,53,.7)';x.lineWidth=1.5;x.stroke();x.setLineDash([])}
+  if(near){x.beginPath();x.arc(PALM.x-r.left,PALM.y-r.top,5,0,7);x.fillStyle='#4aa3ff';x.fill()}
+  for(let i=M.length-1;i>=0;i--){const m=M[i],a=1-(now-m.t)/1500;if(a<=0){M.splice(i,1);continue}
+   x.globalAlpha=a;x.beginPath();x.arc(m.x,m.y,m.r,0,7);x.fillStyle=m.bad?'rgba(229,57,53,.45)':'rgba(67,160,71,.5)';x.fill();x.lineWidth=2;x.strokeStyle=m.bad?'#e53935':'#43a047';x.stroke()}
+  x.restore();if(M.length||near)raf=requestAnimationFrame(draw)};
+ const kick=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+ const on=e=>{if(e.pointerType==='pen'){kick();return}if(e.pointerType!=='touch')return;e.preventDefault();
+  const r=cv.getBoundingClientRect(),sz=Math.max(e.width||0,e.height||0),why=palmWhy(e);
+  M.push({x:e.clientX-r.left,y:e.clientY-r.top,r:Math.max(9,sz/2),bad:!!why,t:performance.now()});if(M.length>60)M.shift();
+  nt.textContent=(why==='mano'?'Parece la mano':why==='zona'?'Junto al S Pen, del lado de la mano':'Dedo')+(sz?' · contacto de '+Math.round(sz)+' px':'')+(why?' · se ignora':' · se usa');kick()};
+ for(const ty of['pointerdown','pointermove'])cv.addEventListener(ty,on);cv.addEventListener('pointerover',kick);kick()}
+
+/* ---------- menú radial ---------- */
+const RAD0=[['t','pincel'],['t','borrador'],['t','gotero'],['t','lazo'],['t','mover'],['p','rec'],['p','base'],['a','layer']].map(([t,v])=>({t,v}));
+function radSlotOk(s){if(!s||typeof s!=='object'||typeof s.v!=='string'||s.v.length>200)return false;
+ switch(s.t){case'':return true;case't':return!!TL[s.v];case'b':return!!s.v;case'c':return HEX.test(s.v);
+  case'p':return s.v==='rec'||s.v==='base'||/^u\d+$/.test(s.v);case'a':return!!RACT[s.v]&&!RACT[s.v].pen&&s.v!=='radial';
+  case'm':return s.v.includes(' › ');default:return false}}
+function radLoad(){const a=LS.get('radial',null);if(!Array.isArray(a)||a.length<4)return RAD0.map(s=>({...s}));
+ return a.slice(0,12).map(s=>radSlotOk(s)&&s.t?{t:s.t,v:s.v}:{t:'',v:''})}
+function palsLoad(){const a=LS.get('pals',[]);if(!Array.isArray(a))return[];
+ return a.filter(q=>q&&typeof q.id==='string'&&/^u\d+$/.test(q.id)&&typeof q.n==='string'&&Array.isArray(q.c)).slice(0,30)
+  .map(q=>({id:q.id,n:q.n.slice(0,40)||'Paleta',c:q.c.filter(c=>HEX.test(c)).map(c=>c.toLowerCase()).slice(0,24)})).filter(q=>q.c.length)}
+let RAD=radLoad(),PALS=palsLoad();
+const radSave=()=>LS.set('radial',RAD),palsSave=()=>LS.set('pals',PALS);
+const RS={x:0,y:0,pal:null,drag:null,sel:0};
+function palOf(v){if(v==='rec')return{n:'Colores recientes',c:S.recent.filter(c=>HEX.test(c))};if(v==='base')return{n:'Paleta básica',c:PAL};return PALS.find(q=>q.id===v)||null}
+const radDots=cs=>`<b class="rpal">${cs.slice(0,6).map(c=>`<i style="background:${c}"></i>`).join('')}</b>`;
+/* nombre e imagen de un espacio */
+function radInfo(s){switch(s.t){
+ case't':return{n:TL[s.v].n,h:ic(TL[s.v].i)};
+ case'b':{const P=BS.by.get(s.v);return{n:P?P.name:'Pincel no disponible',h:P?'<canvas aria-hidden="true"></canvas>':ic('brush')}}
+ case'c':return{n:s.v,h:`<b class="rdot" style="background:${s.v}"></b>`};
+ case'p':{const q=palOf(s.v);return{n:q?q.n:'Paleta borrada',h:radDots(q?q.c:[])}}
+ case'a':return{n:RACT[s.v].n,h:ic(RACT[s.v].i)};
+ case'm':return{n:s.v.slice(s.v.indexOf(' › ')+3),h:ic('menu')};
+ default:return{n:'Vacío',h:ic('plus')}}}
+/* botones alrededor de un centro; d: diámetro del círculo */
+function radRing(items,o){const n=items.length,bs=o.bs,R=Math.max(o.R,(bs+6)*n/(2*Math.PI)),d=Math.ceil(2*(R+bs/2)+14);
+ return{d,h:items.map((it,i)=>{const a=-Math.PI/2+i*2*Math.PI/n,x=Math.cos(a)*R,y=Math.sin(a)*R;
+  return`<button type="button" class="rs${it.cls||''}" data-r="${i}"${it.c?` data-c="${it.c}"`:''} role="menuitem" style="left:${(d/2+x-bs/2).toFixed(1)}px;top:${(d/2+y-bs/2).toFixed(1)}px;width:${bs}px;height:${bs}px" title="${esc(it.n)}" aria-label="${esc(it.n)}">${it.h}${o.lab?`<span>${esc(it.n)}</span>`:''}</button>`}).join('')+
+  `<button type="button" class="rc" data-r="c" title="${esc(o.cT)}" aria-label="${esc(o.cT)}">${ic(o.cI)}</button>`}}
+function radPv(w,slots,W,H){for(const c of w.querySelectorAll('.rs canvas')){const s=slots[+c.parentNode.dataset.r],P=s&&BS.by.get(s.v);if(P)pvAsync(c,P,W,H)}}
+function radDraw(){const w=$('#rad .rw');let r;
+ if(RS.pal)r=radRing(RS.pal.c.slice(0,24).map(c=>({n:c,h:`<b class="rdot" style="background:${c}"></b>`,c,cls:' rsw'})),{bs:46,R:96,lab:false,cT:'Volver',cI:'back'});
+ else r=radRing(RAD.map(s=>({...radInfo(s),cls:s.t?'':' rno'})),{bs:80,R:RAD.length>8?130:114,lab:true,cT:'Configurar el menú radial',cI:'tune'});
+ w.innerHTML=r.h;w.style.width=w.style.height=r.d+'px';const m=r.d/2+6;
+ w.style.left=Math.round(clamp(RS.x,m,Math.max(m,innerWidth-m))-r.d/2)+'px';w.style.top=Math.round(clamp(RS.y,m,Math.max(m,innerHeight-m))-r.d/2)+'px';
+ if(!RS.pal)radPv(w,RAD,60,22)}
+/* abre el menú en (x, y) de la ventana; o.drag: el dedo o lápiz que sigue apoyado (soltarlo sobre un espacio lo elige) */
+function radOpen(x,y,o){if(!S.doc||homeOn())return false;hideMenus();if(D)interrupt();
+ if(x==null){const r=$('#stage').getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2}
+ RS.x=x;RS.y=y;RS.pal=null;RS.drag=o&&o.drag!=null?{id:o.drag,x0:x,y0:y}:null;radDraw();$('#rad').hidden=false;return true}
+function radClose(){const r=$('#rad');if(r.hidden)return;r.hidden=true;RS.pal=null;RS.drag=null;r.querySelector('.rw').innerHTML=''}
+function radBack(){if(RS.pal){RS.pal=null;radDraw()}else radClose()}
+function radPick(b){const k=b.dataset.r;
+ if(RS.pal){if(k==='c'){RS.pal=null;radDraw();return}const c=b.dataset.c;if(c&&HEX.test(c)){radClose();setColor(c);addRecent(c);flash('Color '+c)}return}
+ if(k==='c'){radClose();radEdit();return}
+ const s=RAD[+k];if(!s||!s.t)return;
+ if(s.t==='p'){const q=palOf(s.v);if(!q||!q.c.length){toast(s.v==='rec'?'Todavía no hay colores recientes':'Esa paleta está vacía');return}RS.pal=q;radDraw();return}
+ radClose();radRun(s)}
+function radRun(s){switch(s.t){
+ case't':setTool(s.v);flash(TL[s.v].n);break;
+ case'b':{const P=BS.by.get(s.v);if(!P){toast('Ese pincel ya no está: cámbialo en Archivo › Menú radial');break}if(S.d3)d3Close(true);if(KIND[S.tool]!=='paint')setTool('pincel');applyPreset(P);flash(P.name);break}
+ case'c':setColor(s.v);addRecent(s.v);flash('Color '+s.v);break;
+ case'a':runAct(s.v,RS.x,RS.y);break;
+ case'm':radMenu(s.v)}}
+/* comando de un menú, por «Menú › Opción» */
+function radMenu(path){const i=path.indexOf(' › '),m=path.slice(0,i),l=path.slice(i+3),M=menuDefs().find(x=>x[0]===m),it=M&&M[1].find(x=>Array.isArray(x)&&x[0]===l);
+ if(!it||!it[2]){toast('Ese comando ya no existe');return false}if(it[3]&&!it[3]()){toast('«'+l+'» no está disponible ahora');return false}runItem(it);return true}
+{const r=$('#rad');
+ r.addEventListener('pointerdown',e=>{if(!e.target.closest('.rw'))radClose()});
+ r.addEventListener('click',e=>{const b=e.target.closest('#rad [data-r]');if(b)radPick(b)});
+ r.addEventListener('pointermove',e=>{const d=RS.drag;if(!d||e.pointerId!==d.id)return;const el=document.elementFromPoint(e.clientX,e.clientY),t=el&&el.closest('#rad .rs');
+  for(const x of r.querySelectorAll('.hot'))if(x!==t)x.classList.remove('hot');if(t)t.classList.add('hot')});
+ const end=e=>{const d=RS.drag;if(!d||e.pointerId!==d.id)return;RS.drag=null;const h=r.querySelector('.hot');if(h)h.classList.remove('hot');
+  if(e.type==='pointerup'&&h&&Math.hypot(e.clientX-d.x0,e.clientY-d.y0)>24)radPick(h)};
+ r.addEventListener('pointerup',end);r.addEventListener('pointercancel',end);r.addEventListener('contextmenu',e=>e.preventDefault())}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#rad').hidden){e.preventDefault();e.stopImmediatePropagation();radBack()}},true);
+addEventListener('resize',()=>{if(!$('#rad').hidden)radDraw()});
+/* editor del menú radial */
+const radVal=s=>s.t?s.t+':'+s.v:'';
+function radParse(v){const i=v.indexOf(':'),s=i>0?{t:v.slice(0,i),v:v.slice(i+1)}:{t:'',v:''};return radSlotOk(s)?s:{t:'',v:''}}
+function radOpts(cur){const g=(l,a)=>a.length?`<optgroup label="${esc(l)}">${a.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('')}</optgroup>`:'';
+ const cs=[...new Set([S.fg,...S.recent].filter(c=>HEX.test(c)))];
+ let h='<option value="">Vacío</option>'+g('Herramientas',Object.keys(TL).map(t=>['t:'+t,TL[t].n]));
+ for(const s of BS.sets)h+=g('Pinceles · '+s.name,s.presets.map(P=>['b:'+P.id,P.name]));
+ h+=g('Colores',cs.map((c,i)=>['c:'+c,(i?'Color ':'Color actual ')+c]))+g('Paletas',[['p:rec','Colores recientes'],['p:base','Paleta básica'],...PALS.map(q=>['p:'+q.id,q.n])]);
+ h+=g('Acciones',Object.keys(RACT).filter(a=>!RACT[a].pen&&a!=='radial').map(a=>['a:'+a,RACT[a].n]));
+ for(const[m,items]of menuDefs())h+=g('Menú '+m,items.filter(x=>Array.isArray(x)&&x[2]).map(x=>['m:'+m+' › '+x[0],x[0]]));
+ const v=radVal(cur);if(v&&!h.includes(`value="${esc(v)}"`))h=g('Actual',[[v,radInfo(cur).n]])+h;return h}
+function radEdit(){RS.sel=clamp(RS.sel,0,RAD.length-1);const f=mk('div','red');
+ f.innerHTML=`<div class="rprev"><div class="rw ed" role="group" aria-label="Espacios del menú radial"></div></div><div class="rctl">
+ <p class="note">Toca un espacio del círculo y elige qué poner en él: herramientas, pinceles, colores, paletas, acciones o comandos de los menús.</p>
+ <label class="kv" style="grid-template-columns:5.6em minmax(0,1fr)"><span id="reN"></span><select id="reS"></select></label>
+ <div class="row wrap"><button type="button" class="ob" id="reV">${ic('trash')}<span>Vaciar</span></button><span class="grow"></span><button type="button" class="ob" id="reM" aria-label="Un espacio menos">−</button><span id="reC" class="note"></span><button type="button" class="ob" id="reP" aria-label="Un espacio más">+</button></div>
+ <h3 class="reh">Paletas propias</h3><div id="reL"></div>
+ <div class="row wrap"><input id="reNm" type="text" data-nf maxlength="40" placeholder="Nombre de la paleta" aria-label="Nombre de la paleta"><button type="button" class="ob" id="reA">${ic('plus')}<span>Guardar los colores recientes</span></button></div>
+ <div class="row wrap" style="margin-top:12px"><button type="button" class="ob" id="reD"><span>Restablecer el menú</span></button><button type="button" class="ob" id="reG">${ic('hand')}<span>Gestos…</span></button></div></div>`;
+ const q=s=>f.querySelector(s),sel=q('#reS'),w=q('.rw');
+ const draw=()=>{const r=radRing(RAD.map((s,i)=>({...radInfo(s),cls:(s.t?'':' rno')+(i===RS.sel?' on':'')})),{bs:62,R:RAD.length>8?112:96,lab:false,cT:'Probar el menú radial',cI:'radial'});
+  w.innerHTML=r.h;w.style.width=w.style.height=r.d+'px';radPv(w,RAD,50,20);
+  const n=RAD[RS.sel];q('#reN').textContent='Espacio '+(RS.sel+1);q('#reC').textContent=RAD.length+' espacios';
+  sel.innerHTML=radOpts(n);sel.value=radVal(n);q('#reM').disabled=RAD.length<=4;q('#reP').disabled=RAD.length>=12;
+  q('#reL').innerHTML=PALS.length?PALS.map(p=>`<div class="rpl">${radDots(p.c)}<span>${esc(p.n)} · ${p.c.length}</span><button type="button" class="ob" data-del="${p.id}" aria-label="Borrar la paleta ${esc(p.n)}" title="Borrar la paleta">${ic('trash')}</button></div>`).join(''):'<p class="note">Todavía no tienes paletas propias: elige colores y guárdalos aquí.</p>'};
+ w.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;if(b.dataset.r==='c'){if(dlgFin)dlgFin(true);radOpen();return}RS.sel=+b.dataset.r;draw()});
+ sel.onchange=()=>{RAD[RS.sel]=radParse(sel.value);radSave();draw()};
+ q('#reV').onclick=()=>{RAD[RS.sel]={t:'',v:''};radSave();draw()};
+ q('#reM').onclick=()=>{if(RAD.length<=4)return;RAD.pop();RS.sel=Math.min(RS.sel,RAD.length-1);radSave();draw()};
+ q('#reP').onclick=()=>{if(RAD.length>=12)return;RAD.push({t:'',v:''});RS.sel=RAD.length-1;radSave();draw()};
+ q('#reD').onclick=()=>{RAD=RAD0.map(s=>({...s}));RS.sel=0;radSave();draw();toast('Menú radial restablecido')};
+ q('#reG').onclick=()=>gestDlg();
+ const keepPal=()=>{const cs=S.recent.filter(c=>HEX.test(c));if(!cs.length){toast('Todavía no hay colores recientes: pinta o elige algunos colores');return}
+  let k=1;while(PALS.some(p=>p.id==='u'+k))k++;const nm=q('#reNm').value.trim().slice(0,40)||'Paleta '+(PALS.length+1);
+  PALS.push({id:'u'+k,n:nm,c:cs.slice(0,24)});palsSave();q('#reNm').value='';
+  const i=RAD.findIndex(s=>!s.t);if(i>=0){RAD[i]={t:'p',v:'u'+k};RS.sel=i;radSave()}
+  draw();toast(i>=0?'Paleta «'+nm+'» guardada en el espacio '+(i+1):'Paleta «'+nm+'» guardada: elígela en un espacio')};
+ q('#reA').onclick=keepPal;q('#reNm').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();keepPal()}});
+ q('#reL').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;const id=b.dataset.del;PALS=PALS.filter(p=>p.id!==id);palsSave();
+  if(RAD.some(s=>s.t==='p'&&s.v===id)){RAD=RAD.map(s=>s.t==='p'&&s.v===id?{t:'',v:''}:s);radSave()}draw()});
+ draw();const bx=$('#dlg .box'),r=dialog('Menú radial',f,[{t:'Listo',c:'pri',v:true}],{onClose:()=>bx.classList.remove('wide')});bx.classList.add('wide');return r}
 
 /* ---------- pantalla de inicio: crear, abrir y seguir donde quedaste ---------- */
 let homeUrls=[],homeList=[],homeTok=0,homeLoaded=false;
@@ -3127,7 +3411,7 @@ $('#h3d').onclick=async()=>{await newSized(2560,1600);d3New()};
 $('#hOpen').onclick=()=>$('#fOpen').click();
 $('#hProj').onclick=()=>$('#fProj').click();
 $('#hGal').onclick=$('#hAll').onclick=()=>openGal();
-for(const[id,f]of[['hPen',()=>settingsDlg()],['hHelp',()=>helpDlg()],['hAbout',()=>aboutDlg()],['hInst',()=>installFlow()],['hfPen',()=>settingsDlg()],['hfHelp',()=>helpDlg()],['hfAbout',()=>aboutDlg()]])$('#'+id).onclick=f;
+for(const[id,f]of[['hPen',()=>settingsDlg()],['hGes',()=>gestDlg()],['hfGes',()=>gestDlg()],['hHelp',()=>helpDlg()],['hAbout',()=>aboutDlg()],['hInst',()=>installFlow()],['hfPen',()=>settingsDlg()],['hfHelp',()=>helpDlg()],['hfAbout',()=>aboutDlg()]])$('#'+id).onclick=f;
 $('#hPre').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;if(b.dataset.p==='c'){newFlow();return}const p=PRE[+b.dataset.p];if(p)newSized(p[1],p[2])});
 $('#hRec').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)openDrawing(b.dataset.id)});
 $('#hCont').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;if(b.dataset.go)openDrawing(b.dataset.go);else closeHome()});
@@ -3353,9 +3637,10 @@ function start(data){
   if(resume&&!homeOn()&&typeof last==='string'&&!S.doc.touched&&Store.mode!=='none')await openDrawing(last,1);
   if(S.doc.touched)save();else setStatus(Store.mode==='none'?'Sin guardado: exporta tu imagen':S.doc.saved?savedText():'Se guarda solo al dibujar');
   if(homeOn())renderHome()})}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){optNow();if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush()}});
 /* botón «atrás» de Android: cierra lo que esté abierto, luego vuelve al inicio; desde el inicio, la app se va al fondo */
 window.trazoBack=()=>{try{
+ if(!$('#rad').hidden){radBack();return true}
  if(!$('#menu').hidden||!$('#fly').hidden||!$('#bpop').hidden){hideMenus();return true}
  if(!$('#dlg').hidden&&dlgFin){dlgFin(null);return true}
  if(!$('#gal').hidden){closeGal();return true}
@@ -3369,7 +3654,7 @@ window.trazoBack=()=>{try{
  goHome();return true}catch(e){console.warn(e)}
  flush();return false};
 window.trazoFlush=()=>{if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush();return true};
-addEventListener('pagehide',()=>{if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush()});
+addEventListener('pagehide',()=>{optNow();if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush()});
 const HOT=window.claude&&window.claude.hot;
 if(HOT&&HOT.snapshot)HOT.snapshot(()=>({last:S.doc&&S.doc.saved?S.doc.id:null}));
 if(HOT&&HOT.ready)HOT.ready(start);else start((HOT&&HOT.data)||{});

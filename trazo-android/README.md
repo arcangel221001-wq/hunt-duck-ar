@@ -5,7 +5,7 @@ La app de Android de **Trazo**, el estudio de dibujo y edición de fotos de la c
 ## Cómo está hecha
 
 - **Una capa nativa mínima en Kotlin** (`app/src/main/java/…/trazo/`): una sola pantalla con un `WebView` que muestra la app web incluida en el APK. Kotlin es el lenguaje que Google recomienda para Android y evita por diseño los errores de valores nulos.
-- **El motor de dibujo es el mismo de la versión web**, ya probado: pinceles, capas, filtros, importación de pinceles `.abr` y dibujo 3D. El lienzo se dibuja con la GPU y el modo 3D usa WebGL 2, que el WebView de Android ofrece en casi todos los dispositivos con Android 10 o más reciente (si falta, Trazo lo avisa y el resto de la app funciona igual).
+- **El motor de dibujo es el mismo de la versión web**, ya probado: pinceles, capas, filtros, importación de pinceles `.abr`, dibujo 3D, gestos configurables, menú radial y rechazo de la palma. El lienzo se dibuja con la GPU y el modo 3D usa WebGL 2, que el WebView de Android ofrece en casi todos los dispositivos con Android 10 o más reciente (si falta, Trazo lo avisa y el resto de la app funciona igual).
 - **Sin conexión**: los archivos se sirven desde `https://appassets.androidplatform.net/assets/` con `WebViewAssetLoader`. Es un origen seguro, así que el guardado en el dispositivo (IndexedDB), los workers y las fuentes funcionan igual que en el navegador.
 - **Pocas dependencias**: solo AndroidX `activity`, `core` y `webkit`. Sin anuncios, sin analítica, sin permisos de almacenamiento.
 
