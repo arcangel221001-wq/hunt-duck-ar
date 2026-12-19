@@ -111,6 +111,33 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #qsb:not([hidden])~#zl{top:64px}
 .qsb-on #toast{top:max(100px,var(--qsbB,160px))}
 @media (prefers-reduced-motion:reduce){#qsb.in{animation:none}}
+#qsb .qx{padding:0;width:36px;justify-content:center}
+/* barra flotante junto a la forma al editarla: tipos arriba, acciones abajo */
+#vsp{position:absolute;left:0;top:0;z-index:6;display:flex;flex-direction:column;gap:6px;max-width:calc(100% - 16px);padding:6px;border-radius:16px;background:rgba(20,20,23,.95);border:1px solid rgba(255,255,255,.08);box-shadow:0 12px 32px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3);font-size:13px;color:var(--ink);transform-origin:50% 0;transition:opacity .15s}
+#vsp[hidden]{display:none}
+#vsp.in{animation:vspIn .2s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes vspIn{from{opacity:0;transform:translateY(-6px) scale(.95)}to{opacity:1;transform:none}}
+#vsp.dim{opacity:0;pointer-events:none}
+#vsp .vk,#vsp .va{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
+#vsp .vk{flex-wrap:wrap}
+#vsp .va>*,#qsb>*{flex-shrink:0}
+#vsp.c1 .vb:not(.vt) span,#vsp.c2 .qe span,#qsb.c1 button:not(.qe) span,#qsb.c2 .qe span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#vsp.c1 .vb:not(.vt){padding:0;width:34px}
+#vsp.c1 .vt svg{display:none}
+#vsp.c2 .qe,#qsb.c2 .qe{padding:0;width:44px;justify-content:center}
+#qsb.c1 button:not(.qe){padding:0;width:36px;justify-content:center}
+#vsp .vk::-webkit-scrollbar,#vsp .va::-webkit-scrollbar{display:none}
+#vsp .vk{padding:3px;border-radius:12px;background:rgba(255,255,255,.06)}
+#vsp button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;min-width:34px;padding:0 10px;border-radius:10px;font-size:13px;white-space:nowrap;background:transparent;color:var(--ink)}
+#vsp button:hover{background:var(--hi)}
+#vsp button svg{width:18px;height:18px}
+#vsp .qk[aria-pressed=true]{background:#fff;color:#141416;font-weight:600}
+#vsp .vb[aria-pressed=true]{background:rgba(47,123,255,.24);color:#a9c8ff}
+#vsp .vi{padding:0;width:34px}
+#vsp .vsep{flex:1 0 6px}
+#vsp .qe{background:var(--ac);color:#fff;font-weight:600;padding:0 14px}
+#vsp .qe:hover{background:#ff6f4f}
+@media (prefers-reduced-motion:reduce){#vsp.in{animation:none}}
 #side{width:310px;grid-row:3;grid-column:3;border-left:1px solid var(--ln);display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;background:var(--bg)}
 #side.off{display:none}
 #side section{padding:12px 14px;border-bottom:1px solid var(--ln)}
@@ -443,6 +470,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
  <div id="h3" hidden></div>
  <textarea id="txEd" hidden spellcheck="false" autocomplete="off" aria-label="Texto"></textarea>
  <div id="qsb" role="toolbar" aria-label="Forma" hidden></div>
+ <div id="vsp" role="toolbar" aria-label="Editar forma" hidden></div>
  <div id="zl"></div>
  <div id="hint">Dibuja con el S Pen · dos dedos para mover, girar y hacer zoom · toca con dos dedos para deshacer</div>
 </main>
@@ -580,6 +608,7 @@ frect:'M4 6h16v12H4z',
 fell:'M12 5c4.4 0 8.5 3.1 8.5 7s-4.1 7-8.5 7-8.5-3.1-8.5-7 4.1-7 8.5-7z',
 fline:'M5 19L19 5',
 fpoli:'M12 3l8.5 6.2-3.2 10H6.7L3.5 9.2z',
+fvert:'M4.5 17.5L9 6.5l6 9 4.5-8M4.5 15.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM9 4.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM15 13.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM19.5 5.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8z',
 hand:'M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-2.8 0-4.4-1.4-5.6-3.3L2.6 14.5a1.6 1.6 0 0 1 2.7-1.7L8 16',
 rotview:'M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4',
 zoom:'M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM14.5 14.5L20 20M10 7.5v5M7.5 10h5',
@@ -634,7 +663,7 @@ const TL={
  desenf:{n:'Desenfocar',i:'blur',k:'',g:10},enfocar:{n:'Enfocar',i:'sharpen',k:'',g:10},dedo:{n:'Dedo',i:'smudge',k:'',g:10},
  sobreexp:{n:'Sobreexponer',i:'dodge',k:'O',g:11},subexp:{n:'Subexponer',i:'burn',k:'O',g:11},esponja:{n:'Esponja',i:'sponge',k:'O',g:11},
  texto:{n:'Texto',i:'text',k:'T',g:12},
- frect:{n:'Rectángulo',i:'frect',k:'U',g:13},fell:{n:'Elipse',i:'fell',k:'U',g:13},flinea:{n:'Línea',i:'fline',k:'U',g:13},fpoli:{n:'Polígono',i:'fpoli',k:'U',g:13},
+ frect:{n:'Rectángulo',i:'frect',k:'U',g:13},fell:{n:'Elipse',i:'fell',k:'U',g:13},flinea:{n:'Línea',i:'fline',k:'U',g:13},fpoli:{n:'Polígono',i:'fpoli',k:'U',g:13},fvert:{n:'Vértices',i:'fvert',k:'U',g:13},
  mano:{n:'Mano',i:'hand',k:'H',g:14},rotvista:{n:'Rotar vista',i:'rotview',k:'R',g:14},
  zoom:{n:'Zoom',i:'zoom',k:'Z',g:15}
 };
@@ -672,13 +701,13 @@ const BR=JSON.parse(JSON.stringify(BR0));
   else if(typeof v==='number'&&isFinite(v))BR[k][f]=f==='size'?clamp(v,1,500):f==='op'||f==='hard'||f==='min'?clamp(v,0,1):f==='sp'?clamp(v,.01,10):v}}
 let brT=0;
 const saveBr=()=>{clearTimeout(brT);brT=setTimeout(()=>LS.set('br2',Object.fromEntries(Object.entries(BR).map(([k,b])=>[k,Object.fromEntries(KEEP.filter(f=>f in b).map(f=>[f,b[f]]))]))),300)};
-const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,qsD:600,qsE:false,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:100,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
+const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,qsD:600,qsE:false,vsA:false,vxB:'pincel',vxS:false,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:100,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
 const OPT=Object.assign({},OPT0,LS.get('opt',{}));
 for(const k in OPT0)if(typeof OPT[k]!==typeof OPT0[k])OPT[k]=OPT0[k];
 let optT=0;const saveOpt=()=>{clearTimeout(optT);optT=setTimeout(()=>{optT=0;LS.set('opt',OPT)},300)};
 const optNow=()=>{if(optT){clearTimeout(optT);optT=0;LS.set('opt',OPT)}};
 const HEX=/^#[0-9a-f]{6}$/i;
-const S={tool:'pluma',grp:{},prev:'pluma',fg:LS.get('color','#24242a'),bg:LS.get('bg','#ffffff'),hsv:[0,0,0],recent:LS.get('rec',[]),finger:LS.get('finger','auto'),pen:false,gamma:+LS.get('gamma',1)||1,sym:false,
+const S={tool:'pluma',grp:{},prev:'pluma',lb:LS.get('lb','pluma'),fg:LS.get('color','#24242a'),bg:LS.get('bg','#ffffff'),hsv:[0,0,0],recent:LS.get('rec',[]),finger:LS.get('finger','auto'),pen:false,gamma:+LS.get('gamma',1)||1,sym:false,
  v:{x:0,y:0,s:1,r:0,f:1},doc:null,dirty:true,hover:null,pv:0,fitted:true,
  sel:null,selPath:null,selBB:null,lastSel:null,qm:false,grid:false,tf:null,mv:null,crop:null,poly:null,mq:null,gr:null,sh:null,te:null,lv:null,pw:null,modal:false,cs:null,co:null,cArm:false,clip:null,vs:null,d3:null};
 {const g=LS.get('grp',{});if(g&&typeof g==='object')for(const k in g)if(TL[g[k]]&&String(TL[g[k]].g)===k)S.grp[k]=g[k]}
@@ -798,11 +827,11 @@ function apply(e,dir){const d=S.doc,Ls=d.layers;
  else{const i=Ls.indexOf(e.L);if(i>=0)Ls.splice(i,1);d.cur=clamp(i-1,0,Ls.length-1)}
  meta()}
 const busyU=()=>!!(D||S.te||S.pw||S.modal);
-function undo(){if(S.d3)return d3Undo();if(S.vs&&!D){vsCancel();flash('Forma descartada');return true}if(S.tf&&!D){tfCancel();return true}if(S.poly&&!D){polyBack();return true}if(busyU())return false;const e=U.s.pop();if(!e)return false;apply(e,-1);U.r.push(e);after();return true}
-function redo(){if(S.d3)return d3Redo();if(S.tf||S.poly||S.vs||busyU())return false;const e=U.r.pop();if(!e)return false;apply(e,1);U.s.push(e);after();return true}
+function undo(){if(S.d3)return d3Undo();if(S.vs&&!D){vsCancel();flash('Forma descartada');return true}if(S.tf&&!D){tfCancel();return true}if(S.vx&&!D){vxBack();return true}if(S.poly&&!D){polyBack();return true}if(busyU())return false;const e=U.s.pop();if(!e)return false;apply(e,-1);U.r.push(e);after();return true}
+function redo(){if(S.d3)return d3Redo();if(S.tf||S.poly||S.vs||S.vx||busyU())return false;const e=U.r.pop();if(!e)return false;apply(e,1);U.s.push(e);after();return true}
 function histTo(n){if(S.d3)d3Close(true);if(S.tf)tfCancel();if(busyU())return;let k=0;while(U.s.length>n&&k++<200){const e=U.s.pop();apply(e,-1);U.r.push(e)}while(U.s.length<n&&U.r.length&&k++<400){const e=U.r.pop();apply(e,1);U.s.push(e)}after()}
 function after(){updUndo();renderLayers();renderHist();S.dirty=true;sched()}
-function updUndo(){const E=S.d3;$('#bUndo').disabled=E?!E.u.length:!U.s.length&&!S.vs;$('#bRedo').disabled=E?!E.r.length:!U.r.length}
+function updUndo(){const E=S.d3;$('#bUndo').disabled=E?!E.u.length:!U.s.length&&!S.vs&&!S.vx;$('#bRedo').disabled=E?!E.r.length:!U.r.length}
 
 /* ---------- selección ---------- */
 const hasSel=()=>!!(S.sel&&S.selBB);
@@ -957,6 +986,7 @@ function hovFrame(){const c=VH.c,dpr=Math.min(devicePixelRatio||1,3),w=V.clientW
 function frame(){requestAnimationFrame(frame);
  if(S.d3){d3Frame();return}
  if(S.vs)vsSync();
+ if(S.vx)vxSync();
  if(S.pv&&performance.now()-S.pv>=900){S.pv=0;S.hd=true}
  if(!S.doc||!S.dirty&&!(S.hd&&!hovFrame()))return;S.dirty=false;S.hd=false;
  if(S.te)textStyle();
@@ -984,6 +1014,7 @@ function frame(){requestAnimationFrame(frame);
  if(S.crop){const c=S.crop;for(const[hx,hy]of cropH(c)){const[sx,sy]=toScr(hx,hy);hdl(sx,sy,12)}}
  if(S.tf){for(const[hx,hy]of tfHandles()){const[sx,sy]=toScr(hx,hy);hdl(sx,sy,12)}const r=tfRotKnob();X.fillStyle='#fff';X.strokeStyle='#17181b';X.lineWidth=1.5;X.beginPath();X.arc(r[0],r[1],8,0,7);X.fill();X.stroke()}
  if(S.vs)vsMarks();
+ if(S.vx)vxMarks();
  if(S.poly){const[sx,sy]=toScr(S.poly.pts[0][0],S.poly.pts[0][1]);X.strokeStyle='#fff';X.lineWidth=2;X.beginPath();X.arc(sx,sy,9,0,7);X.stroke()}
  if(S.gr){for(const p of[S.gr.a,S.gr.b]){const[sx,sy]=toScr(p[0],p[1]);X.fillStyle='#fff';X.strokeStyle='#17181b';X.beginPath();X.arc(sx,sy,6,0,7);X.fill();X.stroke()}}
  rs(X);
@@ -1354,7 +1385,7 @@ const HROT={down(X,Y,e,p){const w=V.clientWidth,h=V.clientHeight;this.c=[w/2,h/2
 const HZ={down(X,Y,e,p){this.p=p;this.s=S.v.s;this.P=[X,Y];this.m=false;return true},
  move(X,Y,e,p){const dx=p[0]-this.p[0];if(Math.abs(dx)>6)this.m=true;if(this.m){S.v.s=clamp(this.s*Math.exp(dx/150),.02,40);anchor(this.P[0],this.P[1],this.p[0],this.p[1]);S.fitted=false;flash()}},
  up(X,Y,e){if(!this.m)zoomAt(this.p[0],this.p[1],OPT.zOut||(e&&e.altKey)?.5:2)},cancel(){}};
-function handlerFor(t){if(KIND[t])return HB;if(SHAPES.has(t))return HSH;
+function handlerFor(t){if(KIND[t])return HB;if(t==='fvert')return HVX;if(SHAPES.has(t))return HSH;
  return{gotero:HPICK,mrect:HMQ,mell:HMQ,lazo:HLZ,lazopol:HPL,varita:HWAND,cubeta:HFILL,borrmag:HME,degradado:HGR,texto:HTX,mover:HMV,transf:HTF,recorte:HCR,mano:HHAND,rotvista:HROT,zoom:HZ}[t]||null}
 function setCloneSrc(X,Y){S.cs=[X,Y];S.co=null;S.cArm=false;renderOpts();flash('Origen fijado');S.dirty=true}
 function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]);let h;
@@ -1363,7 +1394,7 @@ function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]);let h;
   if(S.vs&&!barrel){const ed=S.vs.ed,hit=ed?vsHit(p,e.pointerType==='touch'):null;if(hit){HVS.h=hit;h=HVS}else{vsCommit();if(ed)return}}
   if(!h){
   if(S.tool==='clon'&&(barrel||S.cArm||e.altKey)){setCloneSrc(X,Y);return}
-  if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'){if(S.vs)vsCommit();h=HBE}else{h=HPICK;h.tmp=true}}
+  if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'){if(S.vx)vxDone(false);if(S.vs)vsCommit();h=HBE}else{h=HPICK;h.tmp=true}}
   else if(S.tf)h=HTF;
   else{h=handlerFor(S.tool);if(h===HPICK)h.tmp=false}}}
  if(h&&h.down(X,Y,e,p))D={id:e.pointerId,ty:e.pointerType,h,t0:performance.now()}}
@@ -1397,7 +1428,7 @@ V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);hide
  if(e.pointerType==='mouse'&&e.button>0)return;
  beginInput(e,p,bar&&S.tool!=='gotero'&&(OPT.gp!=='none'||S.tool==='clon'))});
 V.addEventListener('pointermove',e=>{if(IGN.has(e.pointerId))return;const p=pos(e);
- if(e.pointerType!=='touch'){S.hover=toDoc(p[0],p[1]);if(S.poly)S.dirty=true;else S.hd=true}
+ if(e.pointerType!=='touch'){S.hover=toDoc(p[0],p[1]);if(S.poly||S.vx)S.dirty=true;else S.hd=true}
  else{const q=T.get(e.pointerId);if(!q)return;if(palmBig(e)){palmDrop(e.pointerId);return}holdMove(e);
   q.x=p[0];q.y=p[1];q.cx=e.clientX;q.cy=e.clientY;if(TAP&&Math.hypot(q.x-q.x0,q.y-q.y0)>14)TAP.mv=true;if(G){moveG();return}}
  if(PAN&&PAN.id===e.pointerId){S.v.x=PAN.vx+p[0]-PAN.x;S.v.y=PAN.vy+p[1]-PAN.y;S.fitted=false;S.dirty=true;return}
@@ -1449,9 +1480,9 @@ addEventListener('keydown',e=>{
  if(al)return;
  switch(e.key){
   case' ':KEY.sp=true;e.preventDefault();return;
-  case'Enter':if(S.vs){e.preventDefault();vsCommit()}else if(S.tf){e.preventDefault();tfApply()}else if(S.crop&&S.tool==='recorte'){e.preventDefault();cropApply()}else if(S.poly){e.preventDefault();polyClose()}return;
-  case'Escape':if(S.vs)vsCancel();else if(S.tf)tfCancel();else if(S.poly)polyCancel();else if(S.crop){S.crop=fullR();S.dirty=true}closeMenu();$('#fly').hidden=true;return;
-  case'Delete':case'Backspace':e.preventDefault();if(S.vs)vsCancel();else if(S.poly)polyBack();else clearSel();return;
+  case'Enter':if(S.vx){e.preventDefault();vxDone(false)}else if(S.vs){e.preventDefault();vsCommit()}else if(S.tf){e.preventDefault();tfApply()}else if(S.crop&&S.tool==='recorte'){e.preventDefault();cropApply()}else if(S.poly){e.preventDefault();polyClose()}return;
+  case'Escape':if(S.vx)vxCancel();else if(S.vs)vsCancel();else if(S.tf)tfCancel();else if(S.poly)polyCancel();else if(S.crop){S.crop=fullR();S.dirty=true}closeMenu();$('#fly').hidden=true;return;
+  case'Delete':case'Backspace':e.preventDefault();if(S.vx)vxBack();else if(S.vs){if(S.vs.ed&&S.vs.sel!=null)vsDelPt(S.vs,S.vs.sel);else vsCancel()}else if(S.poly)polyBack();else clearSel();return;
   case'ArrowLeft':case'ArrowRight':case'ArrowUp':case'ArrowDown':if(S.tool==='mover'){e.preventDefault();const n=sh?10:1;nudge(e.key==='ArrowLeft'?-n:e.key==='ArrowRight'?n:0,e.key==='ArrowUp'?-n:e.key==='ArrowDown'?n:0)}return}
  if(keyTool(k,sh))return;
  if(k==='x')swapColors();else if(k==='d')defColors();else if(k==='q')toggleQM();else if(k==='f')flipView();
@@ -1505,6 +1536,7 @@ addEventListener('resize',()=>hideMenus());
 const CURSOR={mano:'grab',rotvista:'grab',mover:'move',texto:'text'};
 function setTool(t){if(!TL[t])return;if(S.d3)d3Close(true);$('#fly').hidden=true;
  if(D)interrupt();
+ if(S.vx&&t!=='fvert')vxDone(false);
  if(S.vs)vsCommit();
  if(S.te&&t!=='texto')textCommit();
  if(S.poly&&t!=='lazopol')polyCancel();
@@ -1512,7 +1544,7 @@ function setTool(t){if(!TL[t])return;if(S.d3)d3Close(true);$('#fly').hidden=true
  if(t==='transf'&&!S.tf&&!tfStart()){renderTools();return}
  if(t==='gotero'&&S.tool!=='gotero')S.prev=S.tool;
  if(t!=='recorte')S.crop=null;else if(!S.crop&&S.doc)S.crop=fullR();
- S.cArm=false;S.tool=t;S.grp[TL[t].g]=t;LS.set('grp',S.grp);if(t!=='transf')LS.set('tool',t);
+ S.cArm=false;if(KIND[t]==='paint'&&S.lb!==t){S.lb=t;LS.set('lb',t)}S.tool=t;S.grp[TL[t].g]=t;LS.set('grp',S.grp);if(t!=='transf')LS.set('tool',t);
  renderTools();renderOpts();updSliders();
  V.style.cursor=t==='zoom'?(OPT.zOut?'zoom-out':'zoom-in'):CURSOR[t]||'crosshair';
  tipK='';S.dirty=true;brushTool()}
@@ -1624,6 +1656,7 @@ function renderOpts(){if(S.d3){d3Opts();return}const o=$('#obar'),t=S.tool,T=TL[
    oTgl('Todas las capas',()=>OPT.fAll,optSet('fAll'),'Detecta los bordes en todas las capas visibles'),oRange('Expandir',()=>OPT.fGrow,optSet('fGrow'),0,4,1,v=>v+' px'),opRange('Opacidad','fOp'));break;
   case'texto':textOpts(a);break;
   case'frect':case'fell':case'flinea':case'fpoli':shapeOpts(t,a);break;
+  case'fvert':vxOpts(a);break;
   case'mano':a.push(oBtn('Ajustar a la pantalla',()=>fit()),oBtn('100 %',()=>setZoom(1)),oNote('Arrastra para mover la vista.'));break;
   case'rotvista':a.push(oBtn('Restablecer giro',resetRot),oBtn('Voltear vista',flipView),oNote('Arrastra alrededor del centro; se ajusta cada 15°.'));break;
   case'zoom':a.push(oSeg([[false,'Acercar'],[true,'Alejar']],()=>OPT.zOut,v=>{OPT.zOut=v;saveOpt();V.style.cursor=v?'zoom-out':'zoom-in'}),oBtn('Ajustar',()=>fit()),oBtn('100 %',()=>setZoom(1)),
@@ -1635,9 +1668,11 @@ function szCfg(){const t=S.tool;
  if(S.d3)return{get:()=>OPT.d3w,set:v=>{OPT.d3w=clamp(Math.round(v),1,200);saveOpt();d3Dirty()},max:200};
  if(isBrush(t))return{get:()=>BR[t].size,set:v=>{BR[t].size=clamp(Math.round(v),1,500);saveBr()},max:500};
  if(t==='texto')return{get:()=>tGet('size'),set:v=>tSet('size',clamp(Math.round(v),1,1000)),max:1000};
- if(t in{frect:1,fell:1,flinea:1,fpoli:1})return{get:()=>OPT.shW,set:v=>{OPT.shW=clamp(Math.round(v),1,200);saveOpt()},max:200};
+ if(t==='fvert'&&OPT.vxB!=='forma'){const b=BR[vxBrush()];return{get:()=>b.size,set:v=>{b.size=clamp(Math.round(v),1,500);saveBr()},max:500}}
+ if(t in{frect:1,fell:1,flinea:1,fpoli:1,fvert:1})return{get:()=>OPT.shW,set:v=>{OPT.shW=clamp(Math.round(v),1,200);saveOpt()},max:200};
  return null}
 function opCfg(){if(S.d3)return null;const t=S.tool,k={cubeta:'fOp',degradado:'gOp',borrmag:'eOp'}[t];
+ if(t==='fvert'&&OPT.vxB!=='forma'){const b=BR[vxBrush()];return{get:()=>b.op,set:v=>{b.op=clamp(v,.01,1);saveBr()}}}
  if(isBrush(t)&&t!=='corrector')return{get:()=>BR[t].op,set:v=>{BR[t].op=clamp(v,.01,1);saveBr()}};
  if(k)return{get:()=>OPT[k],set:v=>{OPT[k]=clamp(v,.01,1);saveOpt()}};
  return null}
@@ -1795,7 +1830,7 @@ function menuDefs(){const hs=()=>!!S.doc&&hasSel(),ms=()=>!!curL().mask,top=()=>
  ['Archivo',[['Inicio','',goHome],'-',['Nuevo…','Ctrl+N',newFlow],['Abrir imagen…','Ctrl+O',()=>$('#fOpen').click()],['Mis dibujos…','',openGal],'-',
   ['Colocar imagen como capa…','',()=>$('#fImp').click()],'-',['Guardar ahora','Ctrl+S',quickSave],['Exportar como…','Mayús+Ctrl+S',exportDlg],'-',
   ['Guardar proyecto (.trazo)','',saveProject],['Abrir proyecto (.trazo)…','',()=>$('#fProj').click()],'-',['Instalar Trazo como app…','',installFlow],['Ajustes del S Pen…','Ctrl+K',settingsDlg],['Ajustes de gestos…','',gestDlg],['Menú radial…','',radEdit]]],
- ['Edición',[['Deshacer','Ctrl+Z',undo,()=>S.d3?S.d3.u.length>0:U.s.length>0||!!S.tf||!!S.poly||!!S.vs],['Rehacer','Mayús+Ctrl+Z',redo,()=>S.d3?S.d3.r.length>0:U.r.length>0],'-',
+ ['Edición',[['Deshacer','Ctrl+Z',undo,()=>S.d3?S.d3.u.length>0:U.s.length>0||!!S.tf||!!S.poly||!!S.vs||!!S.vx],['Rehacer','Mayús+Ctrl+Z',redo,()=>S.d3?S.d3.r.length>0:U.r.length>0],'-',
   ['Cortar','Ctrl+X',cutSel],['Copiar','Ctrl+C',()=>copySel(false)],['Copiar combinado','Mayús+Ctrl+C',()=>copySel(true)],['Pegar','Ctrl+V',pasteAny],['Borrar','Supr',clearSel],'-',
   ['Rellenar…','',fillDlg],['Rellenar según el contenido','',contentFill,hs],['Contornear…','',strokeSelDlg,hs],'-',
   ['Transformación libre','Ctrl+T',()=>setTool('transf')],['Voltear capa en horizontal','',()=>tfQuick('h','Voltear horizontal')],['Voltear capa en vertical','',()=>tfQuick('v','Voltear vertical')],
@@ -1865,7 +1900,7 @@ function helpDlg(){const f=mk('div');
  <li><b>La mano:</b> con el S Pen en uso, la palma y los toques junto al lápiz no pintan ni mueven la vista. Ajústalo y pruébalo en Archivo › Ajustes del S Pen.</li>
  <li><b>Herramientas:</b> las que tienen un triángulo esconden más; mantenlas presionadas o tócalas otra vez.</li>
  <li><b>Formas rápidas:</b> al terminar un trazo, deja el lápiz quieto un momento y se vuelve una línea, un arco, una polilínea, una elipse, un triángulo, un rectángulo, un cuadrilátero o un polígono. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Apoya un dedo en la pantalla (o aprieta Mayús) para la versión perfecta: círculo, cuadrado, triángulo equilátero o polígono regular; las líneas quedan en ángulos de 15°. Mientras el dedo sigue apoyado, gira de 15° en 15°. La espera se cambia en Archivo › Ajustes de gestos; se desactivan con «Formas» en la barra de arriba.</li>
- <li><b>Editar una forma:</b> al soltar aparece arriba «Elipse creada · Editar forma». Si sigues dibujando, queda así; si tocas «Editar forma», ves sus puntos y los tipos a los que puede pasar (Elipse o Círculo; Cuadrilátero, Rectángulo o Cuadrado; Línea, Arco o Polilínea…). Arrastra un punto para ajustarla, el borde para escalarla o el interior para moverla; con un dedo apoyado, los ángulos van de 15° en 15°. Toca dos veces un borde para añadir un punto, o un punto para quitarlo. «Listo», Intro o tocar fuera la dejan; Esc o deshacer la descartan y «Trazo libre» vuelve a tu trazo original. Las herramientas de forma (U) también quedan editables.</li>
+ <li><b>Editar una forma:</b> al soltar aparece arriba «Elipse creada · Editar forma». Si sigues dibujando, queda así; si tocas «Editar forma», aparecen sus puntos azules y, junto a la forma, una barra con los tipos a los que puede pasar (Elipse o Círculo; Cuadrilátero, Rectángulo o Cuadrado; Línea, Arco o Polilínea…) y sus acciones. Arrastra un punto para ajustarla, el borde para escalarla o el interior para moverla; mientras arrastras se ve el largo y el ángulo, o el tamaño. Con un dedo apoyado (o con «15°» encendido) los ángulos van de 15° en 15°. En las formas de vértices, el «+» de cada lado añade un vértice; toca un vértice para elegirlo y «Quitar punto» (o Supr) lo quita; «Curva» une los vértices con una curva suave y «Cerrar» o «Abrir» unen o separan el último con el primero. «Listo», Intro o tocar fuera la dejan; Esc, la papelera o deshacer la descartan y «Trazo libre» vuelve a tu trazo original. Las herramientas de forma (U) también quedan editables.</li><li><b>Vértices (U):</b> toca el lienzo para poner un vértice tras otro; se unen con rectas (o con una curva, si «Curva» está encendida). Toca el primero para cerrar la forma, o toca dos veces el último (o «Terminar») para dejarla abierta. Deshacer quita el último vértice y con un dedo apoyado los lados van de 15° en 15°. Pinta con el último pincel que usaste, en la capa actual, o como forma con relleno y contorno en una capa nueva; al terminar queda para editarla.</li>
  <li><b>Dibujo 3D:</b> en Capa › Nueva capa 3D dibujas en el espacio. Con el S Pen: un dedo gira la vista y dos dedos la mueven y acercan; si dibujas con el dedo, dos dedos giran y tres mueven. Elige el plano (pantalla, frente, lado o piso) y su profundidad; con «Imán», el trazo nuevo empieza sobre uno que ya existe. Listo pasa la vista a la capa; el botón 3D de la capa la vuelve a abrir. En 3D: B dibujar · E borrar · R girar · H mover · 1 a 4 vistas · F centrar.</li>
  <li><b>Selección:</b> elige Nueva, Sumar, Restar o Cruzar arriba. La máscara rápida (Q) te deja pintar la selección: blanco suma, negro quita.</li>
  <li><b>Máscaras de capa:</b> toca la miniatura negra para pintarla: negro oculta, blanco muestra.</li>
@@ -1882,7 +1917,7 @@ function aboutDlg(){const f=mk('div'),where=Store.mode==='cloud'?'en tu cuenta d
 
 /* ---------- base para ajustes y filtros ---------- */
 function busyM(){if(S.modal){toast('Primero acepta o cancela el ajuste abierto');return true}return false}
-function settle(){if(S.d3)d3Close(true);if(D)interrupt();if(S.vs)vsCommit();if(S.tf)tfApply();if(S.te)textCommit();if(S.poly)polyCancel()}
+function settle(){if(S.d3)d3Close(true);if(D)interrupt();if(S.vx)vxDone(false);if(S.vs)vsCommit();if(S.tf)tfApply();if(S.te)textCommit();if(S.poly)polyCancel()}
 function procTarget(){const tg=target();return canEdit(tg)?tg:null}
 function selR(){const b=S.selBB;return b?clipR([b.x,b.y,b.x+b.w,b.y+b.h]):null}
 function regionOf(tg){return hasSel()&&tg.k!=='sel'?selR()||fullR():fullR()}
@@ -2145,7 +2180,7 @@ function newLayer(){settle();const d=S.doc;insertLayer(mkLayer(lname(),d.w,d.h),
 function dupLayer(){settle();const d=S.doc,s=curL(),L=mkLayer((s.name+' copia').slice(0,40),d.w,d.h);L.x.drawImage(s.c,0,0);
  Object.assign(L,{op:s.op,blend:s.blend,lock:s.lock,clip:s.clip,vis:s.vis,em:s.em,text:s.text&&{...s.text},fx:s.fx&&JSON.parse(JSON.stringify(s.fx)),d3:s.d3});
  if(s.mask){L.mask=mkMask(d.w,d.h);L.mask.x.drawImage(s.mask.c,0,0);L.mask.on=s.mask.on}insertLayer(L,d.cur+1,'Duplicar capa')}
-function delLayer(){if(busyM())return;if(S.d3)d3Close(true);if(S.vs)vsCommit();const d=S.doc;if(d.layers.length<2){toast('Tiene que quedar al menos una capa');return}if(D)interrupt();if(S.tf)tfCancel();if(S.te)textCancel();
+function delLayer(){if(busyM())return;if(S.d3)d3Close(true);if(S.vx)vxDone(false);if(S.vs)vsCommit();const d=S.doc;if(d.layers.length<2){toast('Tiene que quedar al menos una capa');return}if(D)interrupt();if(S.tf)tfCancel();if(S.te)textCancel();
  const i=d.cur,L=d.layers[i];d.layers.splice(i,1);d.cur=Math.max(0,i-1);pushU({t:'del',L,i},'Borrar capa');meta();after();renderOpts();toast('Capa borrada',{t:'Deshacer',f:undo})}
 async function renameLayer(L){if(!L)return;const v=await prompt2('Nombre de la capa',L.name);if(!v||v===L.name)return;pushU({t:'lay',L,p:{name:L.name}},'Cambiar nombre');L.name=v.slice(0,40);meta();renderLayers();sched()}
 function moveLayerTo(k){if(busyM())return;const d=S.doc,i=d.cur;k=clamp(k,0,d.layers.length-1);if(k===i)return;settle();const[x]=d.layers.splice(i,1);d.layers.splice(k,0,x);d.cur=k;pushU({t:'mv',a:i,b:k},'Ordenar capas');meta();after()}
@@ -2414,7 +2449,7 @@ function libRender(){libFill($('#blib'));if(!$('#bpop').hidden)libFill($('#bpopL
  $('#bnote').textContent=BS.noDB?'En este navegador los pinceles importados duran hasta que cierres Trazo.':'Los pinceles importados se guardan en este dispositivo.'}
 function libMark(){const b=isBrush(S.tool)&&S.tool!=='corrector'?BR[S.tool]:null,id=!b?'':presetOf(b)?b.pre:b.hard>=.98?'b/r-duro':b.hard<=.02?'b/r-suave':'';
  for(const e of $$('.bp'))e.classList.toggle('on',e.dataset.p===id)}
-function applyPreset(P){if(S.vs)vsCommit();let t=S.tool;if(!isBrush(t)||t==='corrector'){setTool('pincel');t='pincel'}
+function applyPreset(P){if(S.vx)vxDone(false);if(S.vs)vsCommit();let t=S.tool;if(!isBrush(t)||t==='corrector'){setTool('pincel');t='pincel'}
  const b=BR[t];b.pre=P.kind==='img'?P.id:null;if(P.kind==='round')b.hard=P.hard;
  b.size=clamp(P.size,1,500);b.sp=P.sp;if(P.pS!=null)b.pS=P.pS;if(P.pO!=null)b.pO=P.pO;if(P.min!=null)b.min=P.min;
  saveBr();tipK='';if(P.tp)tipLoad(P.tp).catch(()=>toast('No se pudo cargar ese pincel'));
@@ -2575,7 +2610,9 @@ function abrParse(buf){
 /* ---------- formas rápidas: al sostener el lápiz, el trazo se vuelve una forma limpia ----------
    La forma sale como la dibujaste (elipse, rectángulo, triángulo…). Sin soltar el lápiz, moverlo la gira y la escala;
    un dedo apoyado en la pantalla la vuelve perfecta (círculo, cuadrado, equilátero) y gira de 15° en 15°.
-   Al soltar aparece «‹forma› creada · Editar forma» arriba del lienzo: sus puntos y los tipos de forma. */
+   Al soltar aparece «‹forma› creada · Editar forma» arriba del lienzo. Al editarla, sus puntos azules y una barra junto a la forma
+   con sus tipos y acciones (curva, cerrar o abrir, quitar un punto, ángulos de 15°, descartar, listo).
+   La herramienta Vértices dibuja tocando un vértice tras otro y termina en la misma edición. */
 const QS_HOLD=600,Q15=15*DEG;
 /* cuánto hay que dejar quieto el lápiz (Archivo › Ajustes de gestos) */
 const qsHoldMs=()=>clamp(+OPT.qsD||QS_HOLD,150,2000);
@@ -2711,7 +2748,17 @@ function qsRecognize(raw,k){if(!raw||raw.length<4)return null;k=k||1;
 /* ---------- formas editables: geometría ---------- */
 const gClone=g=>JSON.parse(JSON.stringify(g));
 const gOpen=g=>g.t==='line'||g.t==='pl'||g.t==='arc';
+/* curva suave que pasa por todos los vértices (Catmull-Rom llevada a Bézier): por tramo, inicio, dos controles y fin */
+function gCurve(P,closed){const n=P.length,C=[];if(n<2)return C;
+ for(let i=0;i<(closed?n:n-1);i++){const p1=P[i],p2=P[(i+1)%n],p0=closed?P[(i-1+n)%n]:P[i-1]||p1,p3=closed?P[(i+2)%n]:P[i+2]||p2;
+  C.push([p1,[p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6],[p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6],p2])}
+ return C}
+function gBez(s,t){const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*s[0][0]+b*s[1][0]+c*s[2][0]+d*s[3][0],a*s[0][1]+b*s[1][1]+c*s[2][1]+d*s[3][1]]}
+/* sm: los vértices de una polilínea o un polígono se unen con una curva en vez de rectas */
+const gSmooth=g=>!!g.sm&&(g.t==='pl'||g.t==='poly')&&g.p.length>2;
 function gOutline(g){
+ if(gSmooth(g)){const C=gCurve(g.p,g.t==='poly'),P=[[C[0][0][0],C[0][0][1]]];
+  for(const s of C){const L=gD(s[0],s[1])+gD(s[1],s[2])+gD(s[2],s[3]),m=clamp(Math.ceil(L/3),4,400);for(let i=1;i<=m;i++)P.push(gBez(s,i/m))}return P}
  if(g.t==='line'||g.t==='pl')return g.p.map(p=>[p[0],p[1]]);
  if(g.t==='poly')return[...g.p.map(p=>[p[0],p[1]]),[g.p[0][0],g.p[0][1]]];
  if(g.t==='ell'){const P=[],h=3*(g.rx+g.ry)-Math.sqrt((3*g.rx+g.ry)*(g.rx+3*g.ry)),m=clamp(Math.ceil(Math.PI*h/3),24,1440),co=Math.cos(g.rot),si=Math.sin(g.rot);
@@ -2719,6 +2766,7 @@ function gOutline(g){
  const a=gArc(g.p);if(!a)return[[g.p[0][0],g.p[0][1]],[g.p[2][0],g.p[2][1]]];
  const m=clamp(Math.ceil(Math.abs(a.sw)*a.r/3),8,1440),P=[];for(let i=0;i<=m;i++){const t=a.a0+a.sw*i/m;P.push([a.c[0]+a.r*Math.cos(t),a.c[1]+a.r*Math.sin(t)])}return P}
 function gPath(x,g){
+ if(gSmooth(g)){const C=gCurve(g.p,g.t==='poly');x.moveTo(C[0][0][0],C[0][0][1]);for(const s of C)x.bezierCurveTo(s[1][0],s[1][1],s[2][0],s[2][1],s[3][0],s[3][1]);if(g.t==='poly')x.closePath();return}
  if(g.t==='ell'){x.ellipse(g.c[0],g.c[1],Math.max(.5,g.rx),Math.max(.5,g.ry),g.rot,0,Math.PI*2);return}
  if(g.t==='arc'){const a=gArc(g.p);if(a){x.moveTo(a.c[0]+a.r*Math.cos(a.a0),a.c[1]+a.r*Math.sin(a.a0));x.arc(a.c[0],a.c[1],a.r,a.a0,a.a0+a.sw,a.sw<0)}else{x.moveTo(g.p[0][0],g.p[0][1]);x.lineTo(g.p[2][0],g.p[2][1])}return}
  g.p.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));if(g.t==='poly')x.closePath()}
@@ -2737,9 +2785,13 @@ function gKind(g){if(g.k&&GNAME[g.k])return g.k;
  if(g.t==='ell')return Math.abs(g.rx-g.ry)<1e-6||g.n==='Círculo'?'circ':'ell';
  if(g.t==='poly'){if(g.n==='Rectángulo')return'rect';if(g.n==='Cuadrado')return'sq';const m=g.p.length;return m===3?'tri':m===4?'quad':'poly'}
  return g.t==='arc'||g.t==='pl'?g.t:'line'}
-const gSetK=(g,k)=>{g.k=k;g.n=GNAME[k];return g};
+const gSetK=(g,k)=>{g.k=k;g.n=gSmooth(g)?(g.t==='pl'?'Curva':'Curva cerrada'):GNAME[k];return g};
 /* los tipos a los que puede pasar una forma al editarla */
 const gFamily=k=>k==='ell'||k==='circ'?['ell','circ']:k==='quad'||k==='rect'||k==='sq'?['quad','rect','sq','ell']:k==='tri'||k==='eq'?['tri','eq','ell']:k==='poly'||k==='reg'?['poly','reg','ell']:['line','arc','pl'];
+/* formas de vértices sueltos (se les añaden, quitan, cierran, abren o curvan vértices) y el tipo libre según cuántos tienen */
+const gFree=k=>k==='line'||k==='pl'||k==='tri'||k==='quad'||k==='poly';
+const gVert=g=>g.t==='line'||g.t==='pl'||g.t==='poly';
+const gKindN=(t,m)=>t==='poly'?(m===3?'tri':m===4?'quad':'poly'):m===2?'line':'pl';
 /* la caja girada más ajustada: centro, ancho, alto y giro (entre -45° y 45°) */
 function gBox(g){if(g.t==='ell')return{c:[g.c[0],g.c[1]],w:2*g.rx,h:2*g.ry,a:g.rot};
  const P=g.t==='arc'?gOutline(g):g.p,angs=[];
@@ -2805,9 +2857,11 @@ function gRectDrag(q,i,P,sq){const j=(i+2)%4,O=q[j],A=q[(i+1)%4],B=q[(i+3)%4],u=
 
 /* ---------- reconocer mientras se dibuja ---------- */
 let QT=0,QR=0,QSK=false;
-/* dedos apoyados mientras el lápiz sostiene la forma o arrastra uno de sus puntos; QSK: Mayús en la computadora */
+/* dedos apoyados mientras el lápiz sostiene la forma, arrastra uno de sus puntos o pone un vértice; QSK: Mayús en la computadora */
 const QSF=new Set();
 const qsSnapOn=()=>QSF.size>0||QSK;
+/* al editar o poner vértices también vale el botón «15°» */
+const vsSnap=()=>qsSnapOn()||!!OPT.vsA;
 function qsArm(p){const st=ST;if(!st||!st.pts||st.qs||!OPT.qs||!(st.kind==='paint'||st.kind==='erase'))return;
  const h=st.hold;if(h&&Math.hypot(p[0]-h[0],p[1]-h[1])<=5)return;st.hold=[p[0],p[1]];clearTimeout(QT);QT=setTimeout(qsFire,qsHoldMs())}
 function qsStop(){clearTimeout(QT);QT=0;if(QR){cancelAnimationFrame(QR);QR=0}}
@@ -2834,13 +2888,14 @@ function qsDeg(g){const a=g.p[0],b=g.p[g.p.length-1],d=Math.round(Math.atan2(a[1
 /* la versión perfecta de la forma que se sostiene, ya en un ángulo de 15° */
 function qsPerfect(q){let g=gPerfect(q.g0);const d=gSnapA(gBaseAng(g));if(Math.abs(d)>1e-9)g=gSim(g,gOpen(g)?q.piv:gCenter(g),1,d);q.g0=g;q.deg=null;qsXf(q)}
 function qsPerfectNow(){const q=ST&&ST.qs;if(!q)return;qsPerfect(q);qsDraw();if(q.g.t!=='line')flash(q.g.n)}
-/* un dedo se apoyó o se levantó: se vuelve a calcular lo que se está moviendo */
-function qsSnapRedo(){const d=D;if(!d)return;
+/* un dedo se apoyó o se levantó (o se apretó Mayús): se vuelve a calcular lo que se está moviendo */
+function qsSnapRedo(){S.dirty=true;const d=D;if(!d)return;
  if(d.h===HB&&ST&&ST.qs){qsXf(ST.qs);qsDraw()}
- else if(d.h===HVS){const v=S.vs,dr=v&&v.drag;if(dr&&dr.mv&&dr.last){vsDrag(v,dr,dr.last[0],dr.last[1]);v.need=true;S.dirty=true}}}
+ else if(d.h===HVS){const v=S.vs,dr=v&&v.drag;if(dr&&dr.mv&&dr.last){vsDrag(v,dr,dr.last[0],dr.last[1]);v.need=true}}
+ else if(d.h===HVX){const v=S.vx,dd=v&&v.drag;if(dd&&(dd.mv||dd.nw))vxPlace(v,dd)}}
 /* toque de un dedo con el lápiz (o el primer dedo) sosteniendo una forma: no mueve la vista, la vuelve perfecta */
 function qsFinger(e){const d=D;if(!d||d.id===e.pointerId)return false;
- const pre=d.h===HB&&!!ST&&!!ST.qs,ed=d.h===HVS&&!!S.vs&&!!S.vs.drag;if(!pre&&!ed)return false;
+ const pre=d.h===HB&&!!ST&&!!ST.qs,ed=d.h===HVS&&!!S.vs&&!!S.vs.drag,vx=d.h===HVX&&!!S.vx&&!!S.vx.drag;if(!pre&&!ed&&!vx)return false;
  if(palmWhy(e))return false;
  QSF.add(e.pointerId);try{V.setPointerCapture(e.pointerId)}catch(_){}
  if(pre)qsPerfectNow();else qsSnapRedo();return true}
@@ -2860,7 +2915,7 @@ function vsBrush(v){const st=v.st,d=S.doc,keep=ST,b=st.b,p=v.pr;ST=st;
   st.sm={x:st.last.x,y:st.last.y,p};st.raw=null;
   if(S.lv&&S.lv.c===SC){S.lv.r=clipR(st.bb);S.lv.op=b.op}}
  finally{ST=keep}S.dirty=true}
-function vsToolDraw(x,v){const g=v.g;x.beginPath();if(g.t==='poly'&&v.rr&&OPT.shRad>0)gRound(x,g.p,OPT.shRad);else gPath(x,g);
+function vsToolDraw(x,v){const g=v.g;x.beginPath();if(g.t==='poly'&&v.rr&&OPT.shRad>0&&!gSmooth(g))gRound(x,g.p,OPT.shRad);else gPath(x,g);
  x.lineJoin='round';x.lineCap='round';x.lineWidth=OPT.shW;
  if(gOpen(g)){x.strokeStyle=S.fg;x.stroke();return}
  if(OPT.shFill){x.fillStyle=S.fg;x.fill()}
@@ -2872,7 +2927,7 @@ function vsKey(v){if(v.k==='b'){const b=v.st.b;return[b.size,b.op,b.hard,b.flow,
  return[OPT.shFill,OPT.shStroke,OPT.shW,OPT.shRad,S.fg,S.bg].join('|')}
 function vsRender(v){v.need=false;v.key=vsKey(v);if(v.k==='b')vsBrush(v);else vsTool(v)}
 function vsSync(){const v=S.vs;if(v&&(v.need||vsKey(v)!==v.key))vsRender(v)}
-function vsStart(v){S.vs=Object.assign({need:false,key:'',drag:null,tap:null,ed:true},v);if(!S.vs.fam)S.vs.fam=gKind(S.vs.g);vsRender(S.vs);updUndo();renderOpts();qsBar();S.dirty=true}
+function vsStart(v){S.vs=Object.assign({need:false,key:'',drag:null,tap:null,ed:true,sel:null},v);if(!S.vs.fam)S.vs.fam=gKind(S.vs.g);vsRender(S.vs);updUndo();renderOpts();qsBar();vsPop();S.dirty=true}
 /* al soltar el lápiz: la forma queda lista y arriba aparece «Editar forma» (o sus puntos, si así se eligió) */
 function vsFromStroke(){const st=ST,q=st&&st.qs;if(!q)return;qsStop();ST=null;const g=gSetK(q.g,gKind(q.g));
  st.nm=TL[st.t].n+' · '+g.n;vsStart({k:'b',t:st.t,st,g,n:g.n,raw:st.pts,pr:q.pr,seed:q.seed,ed:!!OPT.qsE,nv:g.t==='poly'&&g.p.length>4?g.p.length:5})}
@@ -2884,7 +2939,7 @@ function vsFromTool(q){const t=q.t,a=q.a;let b=q.b,g;
  else{const n=clamp(OPT.shSides|0,3,24),R=Math.hypot(b[0]-a[0],b[1]-a[1]),a0=Math.atan2(b[1]-a[1],b[0]-a[0]);g={t:'poly',p:[...Array(n)].map((_,i)=>[a[0]+Math.cos(a0+i*2*Math.PI/n)*R,a[1]+Math.sin(a0+i*2*Math.PI/n)*R])}}
  const nv=g.t==='poly'?g.p.length:0;gSetK(g,t==='frect'?(OPT.shSq?'sq':'rect'):t==='fell'?(OPT.shSq?'circ':'ell'):t==='flinea'?'line':nv===3?'eq':nv===4?'sq':'reg');
  vsStart({k:'t',t,g,n:g.n,rr:t==='frect',L:curL(),ed:true,nv:nv>4?nv:5})}
-function vsEnd(){S.vs=null;updUndo();renderOpts();qsBar();S.dirty=true}
+function vsEnd(){S.vs=null;updUndo();renderOpts();qsBar();vsPop();S.dirty=true}
 function vsCommit(){const v=S.vs;if(!v)return;if(D&&D.h===HVS){D=null;v.drag=null}
  if(v.need||vsKey(v)!==v.key)vsRender(v);S.vs=null;
  if(v.k==='b'){v.st.nm=TL[v.t].n+' · '+v.g.n;if(S.lv&&S.lv.c===SC){ST=v.st;ST.raw=null;endStroke()}else{ST=null;S.lv=null}}
@@ -2900,17 +2955,20 @@ function vsFree(){const v=S.vs;if(!v||v.k!=='b')return;if(D&&D.h===HVS)D=null;S.
  if(S.lv&&S.lv.c===SC)endStroke();else{ST=null;S.lv=null}vsEnd()}
 function vsHandles(v){const g=v.g;if(g.t!=='ell')return g.p;const co=Math.cos(g.rot),si=Math.sin(g.rot);
  return[[g.c[0]+g.rx*co,g.c[1]+g.rx*si],[g.c[0]-g.ry*si,g.c[1]+g.ry*co],[g.c[0]-g.rx*co,g.c[1]-g.rx*si],[g.c[0]+g.ry*si,g.c[1]-g.ry*co]]}
+/* qué hay bajo el dedo o el lápiz: un punto, un «+» para añadir un vértice, el borde o el interior */
 function vsHit(p,fing){const v=S.vs,g=v.g,R=fing?26:16;let best=null,bd=R;
  vsHandles(v).forEach((h,i)=>{const q=toScr(h[0],h[1]),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best={k:g.t==='ell'?'a':'v',i}}});
+ if(best)return best;
+ bd=fing?20:13;vsMids(v).forEach((m,i)=>{if(!vsMidOk(v,i))return;const q=toScr(m[0],m[1]),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best={k:'m',i}}});
  if(best)return best;
  const w=(v.k==='b'?rad(v.st.b,v.pr):OPT.shW/2)*S.v.s,E=Math.max(R,w+6),P=gOutline(g).map(a=>toScr(a[0],a[1])),inn=!gOpen(g)&&gInside(p,P);
  let ei=-1,ed=Infinity;for(let i=0;i<P.length-1;i++){const d=gPS(p,P[i],P[i+1]);if(d<ed){ed=d;ei=i}}
  /* el borde escala la forma; por dentro solo cuenta muy cerca del borde, así una forma chica también se puede mover */
- if(ei>=0&&ed<(inn?Math.min(E,Math.max(8,R/2)):E))return{k:'e',i:g.t==='line'||g.t==='pl'||g.t==='poly'?ei:-1};
+ if(ei>=0&&ed<(inn?Math.min(E,Math.max(8,R/2)):E))return{k:'e',i:gVert(g)&&!gSmooth(g)?ei:-1};
  return inn?{k:'in'}:null}
 /* arrastrar: un punto la ajusta según su tipo, el borde la escala parejo y el interior (o el trazo, si es abierta) la mueve.
-   Con un dedo apoyado (o Mayús): ángulos de 15° en 15° y movimientos derechos */
-function vsDrag(v,dr,X,Y){const g0=dr.g0,k=gKind(g0),h=dr.h,snap=qsSnapOn();let dx=X-dr.X,dy=Y-dr.Y;dr.last=[X,Y];
+   Con un dedo apoyado (Mayús, o el botón «15°»): ángulos de 15° en 15° y movimientos derechos */
+function vsDrag(v,dr,X,Y){const g0=dr.g0,k=gKind(g0),h=dr.h,snap=vsSnap();let dx=X-dr.X,dy=Y-dr.Y;dr.last=[X,Y];
  if(h.k==='v'){const i=h.i;let P=[g0.p[i][0]+dx,g0.p[i][1]+dy];
   if(k==='rect'||k==='sq'){v.g.p=gRectDrag(g0.p,i,P,k==='sq');return}
   if(k==='eq'||k==='reg'){const c=gCenter(g0),r0=gD(g0.p[i],c);if(!(r0>1e-6))return;const s=Math.max(.02,gD(P,c)/r0);
@@ -2926,49 +2984,216 @@ function vsDrag(v,dr,X,Y){const g0=dr.g0,k=gKind(g0),h=dr.h,snap=qsSnapOn();let 
  if(h.k==='e'&&!gOpen(g0)){const c=gCenter(g0),r0=Math.hypot(dr.X-c[0],dr.Y-c[1]);if(r0>1e-6)v.g=gSim(g0,c,Math.max(.02,Math.hypot(X-c[0],Y-c[1])/r0),0);return}
  if(snap){const L=Math.hypot(dx,dy),an=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4);dx=Math.cos(an)*L;dy=Math.sin(an)*L}
  const g=v.g;if(g.t==='ell')g.c=[g0.c[0]+dx,g0.c[1]+dy];else g.p=g0.p.map(p=>[p[0]+dx,p[1]+dy])}
-function vsDouble(v,h,X,Y){const g=v.g;if(!(g.t==='line'||g.t==='pl'||g.t==='poly'))return;
- if(h.k==='v'){if(g.p.length<=(g.t==='poly'?3:2)){toast(g.t==='poly'?'Un polígono necesita al menos 3 puntos':'Una línea necesita sus 2 puntos');return}
-  g.p.splice(h.i,1);if(g.t==='pl'&&g.p.length===2)g.t='line';flash('Punto quitado')}
- else if(h.k==='e'&&h.i>=0){const a=g.p[h.i],b=g.p[(h.i+1)%g.p.length];g.p.splice(h.i+1,0,gOnSeg([X,Y],a,b));if(g.t==='line')g.t='pl';flash('Punto añadido')}
- else return;
- /* con otro número de puntos deja de ser un rectángulo o un polígono regular: queda libre */
- const m=g.p.length;gSetK(g,g.t==='poly'?(m===3?'tri':m===4?'quad':'poly'):g.t);v.n=g.n;v.fam=g.k;if(g.t==='poly'&&m>4)v.nv=m;
- v.need=true;qsBar();renderOpts();S.dirty=true}
+/* dos toques: en un vértice lo quita; en un lado (recto) añade uno ahí */
+function vsDouble(v,h,X,Y){const g=v.g;if(!gVert(g))return;
+ if(h.k==='v')vsDelPt(v,h.i);
+ else if(h.k==='e'&&h.i>=0&&!gSmooth(g)){const a=g.p[h.i],b=g.p[(h.i+1)%g.p.length];vsAddPt(v,h.i,gOnSeg([X,Y],a,b));flash('Punto añadido')}}
+/* ---------- vértices de la forma que se edita: añadir, quitar, cerrar, abrir y curvar ---------- */
+function vsChanged(v){v.need=true;S.dirty=true;renderOpts();qsBar();vsPop()}
+/* cambia los vértices; el tipo pasa al libre que corresponde (línea, polilínea, triángulo, cuadrilátero o polígono) */
+function vsSetPts(v,P,t){const g=v.g,m=P.length;g.p=P;g.t=t||g.t;
+ if(g.t==='pl'&&m===2){g.t='line';g.sm=false}else if(g.t==='line'&&m>2)g.t='pl';
+ if(m<3)g.sm=false;gSetK(g,gKindN(g.t,m));v.n=g.n;v.fam=g.k;if(g.t==='poly'&&m>4)v.nv=m;vsChanged(v)}
+function vsAddPt(v,i,q){const g=v.g,P=g.p.map(p=>[p[0],p[1]]);P.splice(i+1,0,[q[0],q[1]]);v.sel=i+1;vsSetPts(v,P,g.t==='line'?'pl':g.t);return i+1}
+function vsDelPt(v,i){const g=v.g;if(!gVert(g)||i==null||!(i>=0&&i<g.p.length))return false;
+ if(g.p.length<=(g.t==='poly'?3:2)){toast(g.t==='poly'?'Una forma cerrada necesita al menos 3 vértices':'Una línea necesita sus 2 puntos');return false}
+ const P=g.p.map(p=>[p[0],p[1]]);P.splice(i,1);v.sel=null;vsSetPts(v,P);flash('Punto quitado');return true}
+function vsClose(v){const g=v.g;if(g.t!=='pl'||g.p.length<3)return;vsSetPts(v,g.p.map(p=>[p[0],p[1]]),'poly');flash(v.g.n)}
+function vsOpen(v){const g=v.g;if(g.t!=='poly')return;v.sel=null;vsSetPts(v,g.p.map(p=>[p[0],p[1]]),'pl');flash(v.g.n)}
+function vsCurve(v){const g=v.g;if(!(g.t==='pl'||g.t==='poly')||g.p.length<3)return;g.sm=!g.sm;
+ if(g.sm&&!gFree(gKind(g)))g.k=gKindN(g.t,g.p.length);gSetK(g,gKind(g));v.n=g.n;v.fam=g.k;vsChanged(v);flash(g.n)}
+/* el «+» en medio de cada lado de una forma de vértices: tocarlo o arrastrarlo añade un vértice */
+function vsMids(v){const g=v.g;if(!gVert(g)||!gFree(gKind(g)))return[];
+ const P=g.p,n=P.length,C=gSmooth(g)?gCurve(P,g.t==='poly'):null,R=[];
+ for(let i=0;i<(g.t==='poly'?n:n-1);i++){const a=P[i],b=P[(i+1)%n];R.push(C?gBez(C[i],.5):[(a[0]+b[0])/2,(a[1]+b[1])/2])}return R}
+/* solo en los lados que en pantalla dejan espacio entre el «+» y los vértices */
+function vsMidOk(v,i){const P=v.g.p,a=toScr(P[i][0],P[i][1]),b=P[(i+1)%P.length],c=toScr(b[0],b[1]);return Math.hypot(a[0]-c[0],a[1]-c[1])>=56}
 const HVS={h:null,
- down(X,Y,e,p){const v=S.vs;if(!v||!this.h)return false;v.drag={h:this.h,X,Y,g0:gClone(v.g),p0:[p[0],p[1]],mv:false};return true},
- move(X,Y,e,p){const v=S.vs,dr=v&&v.drag;if(!dr)return;if(!dr.mv&&Math.hypot(p[0]-dr.p0[0],p[1]-dr.p0[1])<4)return;dr.mv=true;vsDrag(v,dr,X,Y);v.need=true;S.dirty=true},
- up(X,Y){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.drag=null;if(dr.mv){v.tap=null;return}
+ down(X,Y,e,p){const v=S.vs;if(!v||!this.h)return false;v.drag={h:this.h,X,Y,g0:gClone(v.g),gS:gClone(v.g),fam:v.fam,p0:[p[0],p[1]],mv:false};return true},
+ move(X,Y,e,p){const v=S.vs,dr=v&&v.drag;if(!dr)return;if(!dr.mv&&Math.hypot(p[0]-dr.p0[0],p[1]-dr.p0[1])<4)return;
+  if(!dr.mv){dr.mv=true;v.tap=null;
+   /* arrastrar un «+»: ahí nace un vértice y se sigue arrastrando ese */
+   if(dr.h.k==='m'){const j=vsAddPt(v,dr.h.i,[dr.X,dr.Y]);dr.h={k:'v',i:j};dr.g0=gClone(v.g)}
+   if(dr.h.k==='v'&&gVert(v.g))v.sel=dr.h.i;vsPop()}
+  vsDrag(v,dr,X,Y);v.need=true;S.dirty=true},
+ up(X,Y){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.drag=null;
+  if(dr.mv){v.tap=null;vsPop();S.dirty=true;return}
   const now=performance.now(),lt=v.tap,h=dr.h;v.tap={t:now,h,p:dr.p0};
-  if(lt&&now-lt.t<450&&Math.hypot(lt.p[0]-dr.p0[0],lt.p[1]-dr.p0[1])<24&&lt.h.k===h.k&&lt.h.i===h.i){v.tap=null;vsDouble(v,h,X,Y)}},
- cancel(){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.g=dr.g0;v.drag=null;v.need=true;S.dirty=true}};
-/* guía punteada en el documento y puntos para tocar en la pantalla */
-function vsGuide(k){const v=S.vs;if(!v.ed)return;const p=new Path2D();gPath(p,v.g);dash2(p,k)}
-function vsMarks(){const v=S.vs,X=VX;if(!v.ed)return;
- for(const[hx,hy]of vsHandles(v)){const[sx,sy]=toScr(hx,hy);
-  if(v.g.t==='ell'){X.fillStyle='#fff';X.strokeStyle='#17181b';X.lineWidth=1.5;X.beginPath();X.arc(sx,sy,7,0,7);X.fill();X.stroke()}else hdl(sx,sy,13)}
- if(v.g.t==='ell'){const[sx,sy]=toScr(v.g.c[0],v.g.c[1]);X.lineWidth=3;X.strokeStyle='rgba(0,0,0,.55)';for(let i=0;i<2;i++){X.beginPath();X.moveTo(sx-7,sy);X.lineTo(sx+7,sy);X.moveTo(sx,sy-7);X.lineTo(sx,sy+7);X.stroke();X.lineWidth=1.4;X.strokeStyle='#fff'}}}
+  if(lt&&now-lt.t<450&&Math.hypot(lt.p[0]-dr.p0[0],lt.p[1]-dr.p0[1])<24&&lt.h.k===h.k&&lt.h.i===h.i){v.tap=null;vsDouble(v,h,X,Y);return}
+  /* un toque: en un «+» añade el vértice; en un vértice lo elige (para quitarlo); en otro lado suelta la elección */
+  if(h.k==='m'){const m=vsMids(v)[h.i];v.tap=null;if(m){vsAddPt(v,h.i,m);flash('Punto añadido')}return}
+  v.sel=h.k==='v'&&gVert(v.g)?(v.sel===h.i?null:h.i):null;vsPop();S.dirty=true},
+ cancel(){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.g=dr.gS;v.n=v.g.n;v.fam=dr.fam;v.drag=null;v.need=true;renderOpts();vsPop();S.dirty=true}};
+/* ---------- cómo se ve al editar: guía fina, puntos azules, «+» en los lados y la medida mientras se arrastra ---------- */
+const VSB='#2f7bff';
+function vsGuide(k){const v=S.vs;if(!v.ed)return;const X=VX,g=v.g;X.save();X.lineJoin='round';X.lineCap='round';
+ if(gSmooth(g)){X.beginPath();g.p.forEach((p,i)=>i?X.lineTo(p[0],p[1]):X.moveTo(p[0],p[1]));if(g.t==='poly')X.closePath();X.setLineDash([4/k,4/k]);X.lineWidth=1/k;X.strokeStyle='rgba(47,123,255,.6)';X.stroke();X.setLineDash([])}
+ const p=new Path2D();gPath(p,g);X.lineWidth=1.25/k;X.strokeStyle='rgba(47,123,255,.85)';X.stroke(p);X.restore()}
+function vsNode(X,x,y,r,sel){X.save();X.shadowColor='rgba(0,0,0,.35)';X.shadowBlur=5;X.shadowOffsetY=1;X.fillStyle='#fff';X.beginPath();X.arc(x,y,r+2,0,7);X.fill();X.restore();
+ X.fillStyle=VSB;X.beginPath();X.arc(x,y,r,0,7);X.fill();
+ if(sel){X.strokeStyle='rgba(47,123,255,.5)';X.lineWidth=3;X.beginPath();X.arc(x,y,r+7,0,7);X.stroke()}}
+function vsPlus(X,x,y){X.save();X.shadowColor='rgba(0,0,0,.3)';X.shadowBlur=4;X.fillStyle='#fff';X.beginPath();X.arc(x,y,6.5,0,7);X.fill();X.restore();
+ X.strokeStyle=VSB;X.lineWidth=1.5;X.beginPath();X.arc(x,y,6.5,0,7);X.moveTo(x-3,y);X.lineTo(x+3,y);X.moveTo(x,y-3);X.lineTo(x,y+3);X.stroke()}
+/* etiqueta oscura junto al lápiz: largo y ángulo, tamaño o radio */
+function vsPill(X,at,t){X.save();X.font='600 12px Figtree, system-ui, sans-serif';const w=Math.ceil(X.measureText(t).width)+18,h=24,W=V.clientWidth;
+ let x=at[0]+16,y=at[1]-40;if(x+w>W-6)x=at[0]-16-w;if(x<6)x=6;if(y<6)y=at[1]+20;
+ X.fillStyle='rgba(16,16,19,.9)';X.beginPath();if(X.roundRect)X.roundRect(x,y,w,h,12);else X.rect(x,y,w,h);X.fill();
+ X.fillStyle='#fff';X.textBaseline='middle';X.fillText(t,x+9,y+h/2+.5);X.restore()}
+/* ángulo de un lado como se lee: 0° horizontal, 90° vertical */
+const vsAng=(a,b)=>{const d=Math.round(Math.atan2(a[1]-b[1],b[0]-a[0])*180/Math.PI);return((d%180)+180)%180};
+function vsMText(v,dr){const g=v.g,k=gKind(g),h=dr.h,R=Math.round;
+ if(k==='circ')return'⌀ '+R(2*g.rx)+' px';
+ if(g.t==='ell')return R(2*g.rx)+' × '+R(2*g.ry)+' px'+(h.k==='a'?' · '+((R(-g.rot*180/Math.PI)%180+180)%180)+'°':'');
+ if(h.k==='in'||h.k==='e'&&gOpen(g)){const a=gCenter(dr.g0),b=gCenter(g);return'Mover '+R(gD(a,b))+' px'}
+ if(k==='arc'){const a=gArc(g.p);return a?'Radio '+R(a.r)+' px':''}
+ if(k==='line')return R(gD(g.p[0],g.p[1]))+' px · '+qsDeg(g)+'°';
+ if(h.k==='v'&&gFree(k)){const i=h.i,P=g.p,n=P.length,j=i>0?i-1:g.t==='poly'?n-1:1,a=P[j],b=P[i];return R(gD(a,b))+' px · '+vsAng(a,b)+'°'}
+ if(k==='eq'||k==='reg')return'Lado '+R(gD(g.p[0],g.p[1]))+' px';
+ const B=gBox(g);return R(B.w)+' × '+R(B.h)+' px'}
+function vsMarks(){const v=S.vs,X=VX;if(!v.ed)return;const g=v.g,dr=v.drag,mv=!!(dr&&dr.mv),act=mv&&(dr.h.k==='v'||dr.h.k==='a')?dr.h.i:-1;
+ if(!mv)vsMids(v).forEach((m,i)=>{if(vsMidOk(v,i)){const q=toScr(m[0],m[1]);vsPlus(X,q[0],q[1])}});
+ vsHandles(v).forEach((h,i)=>{const q=toScr(h[0],h[1]);vsNode(X,q[0],q[1],i===act?8:6.5,i===v.sel&&gVert(g))});
+ if(g.t==='ell'&&!mv){const[sx,sy]=toScr(g.c[0],g.c[1]);X.lineWidth=3;X.strokeStyle='rgba(0,0,0,.55)';for(let i=0;i<2;i++){X.beginPath();X.moveTo(sx-6,sy);X.lineTo(sx+6,sy);X.moveTo(sx,sy-6);X.lineTo(sx,sy+6);X.stroke();X.lineWidth=1.4;X.strokeStyle='#fff'}}
+ if(mv){const t=vsMText(v,dr),L=dr.last||[dr.X,dr.Y];if(t)vsPill(X,toScr(L[0],L[1]),t)}
+ vsPopPos()}
 function vsOpts(a){const v=S.vs,g=v.g,k=gKind(g);
- a.push(oBtn('Aplicar',()=>vsCommit(),1,'check','Intro'));
- if(v.k==='b')a.push(oBtn('Trazo libre',()=>vsFree(),0,'pencil','Vuelve al trazo a mano alzada'));
- a.push(oBtn('Descartar',()=>vsCancel(),0,'close','Esc'),
-  oNote(!v.ed?'Toca «Editar forma» arriba para ajustarla, o sigue dibujando.':k==='ell'?'Arrastra un punto para estirarla y girarla, el borde para escalarla o el interior para moverla.':k==='circ'?'Arrastra un punto o el borde para cambiar el tamaño, o el interior para moverlo.':k==='arc'?'Arrastra el punto del medio para curvar el arco, o el trazo para moverlo.':gOpen(g)?'Arrastra los puntos o el trazo. Toca dos veces el trazo para añadir un punto, o un punto para quitarlo.':'Arrastra un punto para ajustarla, el borde para escalarla o el interior para moverla. Toca dos veces el borde para añadir un punto.'),oSep());
+ if(!v.ed){a.push(oBtn('Aplicar',()=>vsCommit(),1,'check','Intro'));
+  if(v.k==='b'&&v.raw)a.push(oBtn('Trazo libre',()=>vsFree(),0,'pencil','Vuelve al trazo a mano alzada'));
+  a.push(oBtn('Descartar',()=>vsCancel(),0,'close','Esc'),oNote('Toca «Editar forma» arriba para ajustarla, o sigue dibujando.'),oSep())}
+ else a.push(oNote(g.t==='ell'?(k==='circ'?'Arrastra un punto o el borde para cambiar el tamaño; el interior lo mueve.':'Arrastra los puntos para estirarla y girarla, el borde para escalarla y el interior para moverla.'):k==='arc'?'Arrastra el punto del medio para curvar el arco, o el trazo para moverlo.':gFree(k)?'Arrastra un vértice, o un «+» para añadir otro. Toca un vértice para elegirlo y quitarlo.':'Arrastra un punto para ajustarla, el borde para escalarla y el interior para moverla.'),oSep());
  if(v.k==='b')brushOpts(v.t,a);else shapeOpts(v.t,a)}
-/* aviso arriba del lienzo: «Elipse creada · Editar forma»; al editar, los tipos de forma y «Listo» */
-function qsBar(){const b=$('#qsb'),v=S.vs;if(!b)return;
- if(!v||S.d3){if(!b.hidden){b.hidden=true;b.replaceChildren();b.dataset.k='';document.body.classList.remove('qsb-on')}return}
- const g=v.g,k=gKind(g),ks=v.ed?[...new Set([...gFamily(v.fam||k),...gFamily(k)])]:[],key=(v.ed?'e':'p')+'|'+k+'|'+ks.join();
- if(!b.hidden&&b.dataset.k===key)return;b.dataset.k=key;b.replaceChildren();
- if(!v.ed){const n=mk('span','qn');n.textContent=g.n+(GFEM.has(k)?' creada':' creado');
-  const e=mk('button','qe',ic('fpoli')+'<span>Editar forma</span>');e.type='button';e.onclick=()=>vsEdit();b.append(n,e)}
- else{for(const kk of ks){const c=mk('button','qk');c.type='button';c.textContent=GSHORT[kk]||GNAME[kk];c.setAttribute('aria-pressed',String(kk===k));c.onclick=()=>vsAs(kk);b.append(c)}
-  const ok=mk('button','qe',ic('check')+'<span>Listo</span>');ok.type='button';ok.title='Aplicar (Intro)';ok.onclick=()=>vsCommit();b.append(ok)}
- if(b.hidden){b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in');
+/* aviso arriba del lienzo: «Elipse creada · Editar forma»; al poner vértices, cuántos van y cómo terminar */
+function qsBar(){const b=$('#qsb'),v=S.vs,x=S.vx;if(!b)return;
+ if(S.d3||!x&&(!v||v.ed)){if(!b.hidden){b.hidden=true;b.replaceChildren();b.dataset.k='';document.body.classList.remove('qsb-on')}return}
+ const bt=(cls,icon,label,title,fn)=>{const e=mk('button',cls,ic(icon)+(label?`<span>${esc(label)}</span>`:''));e.type='button';if(title){e.title=title;if(!label)e.setAttribute('aria-label',title)}e.onclick=fn;return e};
+ if(x){const n=x.P.length,key='x|'+n;if(!b.hidden&&b.dataset.k===key)return;b.dataset.k=key;b.replaceChildren();
+  const t=mk('span','qn');t.textContent=n===1?'1 vértice':n+' vértices';b.append(t,bt('','undo','Deshacer','Quita el último vértice (Ctrl+Z)',()=>vxBack()));
+  if(n>=3)b.append(bt('','vclose','Cerrar','Une el último vértice con el primero',()=>vxDone(true)));
+  if(n>=2)b.append(bt('qe','check','Terminar','Deja la forma abierta (Intro)',()=>vxDone(false)));
+  b.append(bt('qx','close','','Cancelar (Esc)',()=>vxCancel()))}
+ else{const g=v.g,k=gKind(g),key='p|'+k+'|'+g.n;if(!b.hidden&&b.dataset.k===key)return;b.dataset.k=key;b.replaceChildren();
+  const n=mk('span','qn');n.textContent=g.n+(GFEM.has(k)||gSmooth(g)?' creada':' creado');b.append(n,bt('qe','fpoli','Editar forma','',()=>vsEdit()))}
+ if(b.hidden){b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in');uiFit(b,[b]);
   /* los avisos de abajo (toast) se corren para no taparlo */
   document.body.style.setProperty('--qsbB',Math.round($('#stage').getBoundingClientRect().top+66)+'px');document.body.classList.add('qsb-on')}
+ else uiFit(b,[b]);
  $('#zl').classList.remove('on')}
-function vsEdit(){const v=S.vs;if(!v||v.ed)return;v.ed=true;qsBar();renderOpts();S.dirty=true}
+/* barras angostas (teléfono): si no cabe, primero quedan solo los íconos de los botones secundarios y después también el del principal */
+function uiFit(b,rows){b.classList.remove('c1','c2');for(const c of['c1','c2']){if(!rows.some(r=>r.scrollWidth>r.clientWidth+1))return;b.classList.add(c)}}
+addEventListener('resize',()=>{for(const id of['#qsb','#vsp']){const b=$(id);if(b&&!b.hidden)b.dataset.k=''}qsBar();vsPop()});
+function vsEdit(){const v=S.vs;if(!v||v.ed)return;v.ed=true;qsBar();renderOpts();vsPop();S.dirty=true}
 /* cambiar el tipo: Elipse ↔ Círculo, Rectángulo ↔ Cuadrado, Línea ↔ Arco ↔ Polilínea… */
-function vsAs(k){const v=S.vs;if(!v||D)return;const g=gConvert(v.g,k,v.nv);if(!g)return;v.g=g;v.n=g.n;v.need=true;qsBar();renderOpts();S.dirty=true}
+function vsAs(k){const v=S.vs;if(!v||D)return;const g=gConvert(v.g,k,v.nv);if(!g)return;v.g=g;v.n=g.n;v.sel=null;v.need=true;qsBar();renderOpts();vsPop();S.dirty=true}
+/* ---------- barra flotante junto a la forma: tipos de forma, vértices, ángulos de 15°, descartar y listo ---------- */
+Object.assign(IC,{k_line:'M5 19L19 5',k_arc:'M4 18a10 10 0 0 1 16 0',k_pl:'M3 18l5-10 5 7 7-10',k_ell:'M12 6.5c4.7 0 8.5 2.5 8.5 5.5s-3.8 5.5-8.5 5.5-8.5-2.5-8.5-5.5 3.8-5.5 8.5-5.5z',
+ k_circ:'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z',k_tri:'M3.5 19L9 5l11.5 14z',k_eq:'M12 4l8.5 15h-17z',k_quad:'M4 7l16-3-2 15-12-1z',k_rect:'M3 7h18v10H3z',k_sq:'M5 5h14v14H5z',
+ k_poly:'M11 3l9.5 6.5-4 10.5H6.5L3 9.5z',k_reg:'M12 3l8.5 6.2-3.2 10H6.7L3.5 9.2z',
+ vcurve:'M4 18C5 8 11 6 12 12s7 4 8-6',vclose:'M9 19H5L3.5 9 12 4l8.5 5L19 19h-4',vopen:'M5 19L3.5 9 12 4l8.5 5L19 19',
+ vdel:'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM8.5 12h7',vang:'M4 19h16M4 19L15.5 7.5M10.5 19a6.5 6.5 0 0 0-1.9-4.6'});
+function vsPop(){const b=$('#vsp'),v=S.vs;if(!b)return;
+ if(!v||!v.ed||S.d3){if(!b.hidden){b.hidden=true;b.replaceChildren();b.dataset.k=''}return}
+ const g=v.g,k=gKind(g),ks=[...new Set([...gFamily(v.fam||k),...gFamily(k)])],sm=gSmooth(g),vt=gVert(g),
+  sel=vt&&v.sel!=null&&v.sel<g.p.length?v.sel:null,key=[k,ks.join(),sm,g.t,vt?g.p.length:0,sel,!!OPT.vsA,v.k,!!v.raw].join('|');
+ b.classList.toggle('dim',!!(v.drag&&v.drag.mv));
+ if(!b.hidden&&b.dataset.k===key){vsPopPos();return}b.dataset.k=key;b.replaceChildren();
+ const bt=(cls,icon,label,title,fn,on)=>{const e=mk('button',cls,ic(icon)+(label?`<span>${esc(label)}</span>`:''));e.type='button';if(title){e.title=title;if(!label)e.setAttribute('aria-label',title)}if(on!=null)e.setAttribute('aria-pressed',String(!!on));e.onclick=fn;return e};
+ const r1=mk('div','vk');r1.setAttribute('role','group');r1.setAttribute('aria-label','Tipo de forma');
+ for(const kk of ks)r1.append(bt('qk','k_'+kk,GSHORT[kk]||GNAME[kk],'',()=>vsAs(kk),kk===k));
+ const r2=mk('div','va');
+ if(vt&&g.p.length>2)r2.append(bt('vb','vcurve','Curva','Une los vértices con una curva suave',()=>vsCurve(v),sm));
+ if(g.t==='pl'&&g.p.length>2)r2.append(bt('vb','vclose','Cerrar','Une el último vértice con el primero',()=>vsClose(v)));
+ else if(g.t==='poly')r2.append(bt('vb','vopen','Abrir','Quita el lado entre el último vértice y el primero',()=>vsOpen(v)));
+ if(sel!=null)r2.append(bt('vb','vdel','Quitar punto','Quita el vértice elegido (Supr)',()=>vsDelPt(v,sel)));
+ r2.append(bt('vb vt','vang','15°','Ángulos de 15° en 15° (también con un dedo apoyado o Mayús)',()=>{OPT.vsA=!OPT.vsA;saveOpt();vsPop()},!!OPT.vsA),mk('span','vsep'));
+ if(v.k==='b'&&v.raw)r2.append(bt('vb vi','pencil','','Trazo libre: vuelve a tu trazo a mano',()=>vsFree()));
+ r2.append(bt('vb vi','trash','','Descartar (Esc)',()=>vsCancel()),bt('qe','check','Listo','Aplicar (Intro)',()=>vsCommit()));
+ b.append(r1,r2);
+ if(b.hidden){b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in')}
+ uiFit(b,[r2]);vsPopPos()}
+/* debajo de la forma; si no cabe, encima; si tampoco, abajo del lienzo */
+function vsPopPos(){const b=$('#vsp'),v=S.vs;if(!b||b.hidden||!v)return;
+ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+ for(const a of gOutline(v.g)){const q=toScr(a[0],a[1]);if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1]}
+ const W=V.clientWidth,H=V.clientHeight,w=b.offsetWidth,h=b.offsetHeight,gap=24;
+ let y=y1+gap;if(y+h>H-8){y=y0-gap-h;if(y<8)y=H-h-12}
+ const x=clamp((x0+x1)/2-w/2,8,Math.max(8,W-w-8));
+ b.style.left=Math.round(x)+'px';b.style.top=Math.round(Math.max(8,y))+'px'}
+
+/* ---------- herramienta Vértices: cada toque pone un vértice y rectas (o una curva) los unen ----------
+   Toca el primero para cerrar la forma; toca el último (o dos veces seguidas) para dejarla abierta. Al terminar queda en edición.
+   Pinta con el último pincel que usaste, en la capa actual, o como forma (relleno y contorno) en una capa nueva. */
+function vxBrush(){return KIND[S.lb]==='paint'?S.lb:'pluma'}
+function vxPr(v){const a=v.prs.filter(x=>x>0).sort((x,y)=>x-y);return a.length?clamp(a[a.length>>1],.35,1):1}
+function vxGeom(v,close){const P=v.P.map(p=>[p[0],p[1]]),n=P.length,sm=!!v.sm&&n>2;
+ if(close&&n>=3)return gSetK({t:'poly',p:P,sm},gKindN('poly',n));
+ return gSetK(n===2?{t:'line',p:P}:{t:'pl',p:P,sm},n===2?'line':'pl')}
+function vxStart(X,Y,q){const m=OPT.vxB==='forma'?'t':'b';let st=null;
+ if(m==='b'){if(!startStroke(X,Y,q,vxBrush()))return null;st=ST;ST=null}
+ else{const L=curL();if(!L||!L.vis){toast('Esta capa está oculta');return null}}
+ S.vx={m,st,t:m==='b'?st.t:'fvert',P:[[X,Y]],prs:[q],sm:!!OPT.vxS,seed:(Math.random()*4294967295>>>0)||1,L:curL(),drag:null};
+ renderOpts();return S.vx}
+function vxDraw(){const v=S.vx;if(!v)return;const g=vxGeom(v,false);
+ if(v.m==='b')vsBrush({st:v.st,g,pr:vxPr(v),seed:v.seed});
+ else{const d=S.doc,x=SX;x.clearRect(0,0,d.w,d.h);x.globalCompositeOperation='source-over';x.globalAlpha=1;
+  x.beginPath();gPath(x,g);x.lineJoin='round';x.lineCap='round';x.lineWidth=OPT.shW;x.strokeStyle=S.fg;x.stroke();
+  S.lv={s:v.L,k:'n',c:SC,op:1,mode:'source-over',noSel:true}}
+ S.dirty=true}
+const vxUi=()=>{qsBar();updUndo();S.dirty=true};
+/* el vértice nuevo con ángulos de 15° respecto del anterior (con un dedo apoyado, Mayús o el botón «15°») */
+function vxSnapPt(v,q,i){const P=v.P;if(i>0&&vsSnap()){const o=P[i-1],L=gD(o,q),an=Math.round(Math.atan2(q[1]-o[1],q[0]-o[0])/Q15)*Q15;return[o[0]+Math.cos(an)*L,o[1]+Math.sin(an)*L]}return[q[0],q[1]]}
+function vxPlace(v,d){const P=v.P,n=P.length,i=d.i,c=d.cur||[d.X,d.Y];
+ let q=d.nw?[c[0],c[1]]:[d.o[0]+c[0]-d.X,d.o[1]+c[1]-d.Y];q=vxSnapPt(v,q,i);d.mag=false;
+ /* cerca del primer vértice se pega a él: al soltar, la forma se cierra */
+ if(d.nw&&n>=4&&i===n-1){const f=toScr(P[0][0],P[0][1]),s=toScr(q[0],q[1]);if(Math.hypot(f[0]-s[0],f[1]-s[1])<22){q=[P[0][0],P[0][1]];d.mag=true}}
+ P[i]=q;vxDraw()}
+const HVX={
+ down(X,Y,e,p){let v=S.vx;const q=pr(e),R=e.pointerType==='touch'?26:18,near=i=>{const s=toScr(v.P[i][0],v.P[i][1]);return Math.hypot(s[0]-p[0],s[1]-p[1])<R};
+  if(!v){if(!(v=vxStart(X,Y,q)))return false;v.drag={i:0,nw:true,p0:[p[0],p[1]],mv:false,X,Y,o:[X,Y]};vxDraw();vxUi();return true}
+  const n=v.P.length;
+  if(n>=3&&near(0)){v.drag={i:0,first:true,p0:[p[0],p[1]],mv:false,X,Y,o:v.P[0].slice()};return true}
+  if(n>=2&&near(n-1)){v.drag={i:n-1,last:true,p0:[p[0],p[1]],mv:false,X,Y,o:v.P[n-1].slice()};return true}
+  for(let i=0;i<n;i++)if(near(i)){v.drag={i,p0:[p[0],p[1]],mv:false,X,Y,o:v.P[i].slice()};return true}
+  v.prs.push(q);v.P.push(vxSnapPt(v,[X,Y],n));v.drag={i:n,nw:true,p0:[p[0],p[1]],mv:false,X,Y,o:[X,Y]};vxDraw();vxUi();return true},
+ move(X,Y,e,p){const v=S.vx,d=v&&v.drag;if(!d)return;const q=pr(e);if(d.nw&&q>v.prs[v.prs.length-1])v.prs[v.prs.length-1]=q;
+  if(!d.mv&&Math.hypot(p[0]-d.p0[0],p[1]-d.p0[1])<4)return;d.mv=true;d.cur=[X,Y];vxPlace(v,d)},
+ up(){const v=S.vx,d=v&&v.drag;if(!d)return;v.drag=null;
+  if(!d.mv){if(d.first){vxDone(true);return}if(d.last){vxDone(false);return}
+   /* un toque encima del vértice anterior no suma otro */
+   const n=v.P.length;if(d.nw&&n>1){const a=toScr(v.P[n-2][0],v.P[n-2][1]),b=toScr(v.P[n-1][0],v.P[n-1][1]);if(Math.hypot(a[0]-b[0],a[1]-b[1])<6){v.P.pop();v.prs.pop()}}}
+  if(d.mag){v.P.pop();v.prs.pop();vxDone(true);return}
+  vxDraw();vxUi()},
+ cancel(){const v=S.vx,d=v&&v.drag;if(!d)return;v.drag=null;
+  if(d.nw){v.P.pop();v.prs.pop();if(!v.P.length){vxCancel();return}}else v.P[d.i]=d.o;
+  vxDraw();vxUi()}};
+/* terminar: abierta (polilínea o línea) o cerrada (triángulo, cuadrilátero, polígono); queda en edición con sus puntos */
+function vxDone(close){const v=S.vx;if(!v)return;S.vx=null;if(D&&D.h===HVX)D=null;
+ if(v.P.length<2){S.lv=null;vxUi();renderOpts();return}
+ const g=vxGeom(v,close),n=v.P.length;
+ if(v.m==='b'){v.st.nm=TL[v.st.t].n+' · '+g.n;vsStart({k:'b',t:v.st.t,st:v.st,g,n:g.n,raw:null,pr:vxPr(v),seed:v.seed,ed:true,nv:n>4?n:5})}
+ else vsStart({k:'t',t:'fvert',g,n:g.n,rr:false,L:v.L,ed:true,nv:n>4?n:5});
+ qsBar()}
+function vxCancel(){if(!S.vx)return;S.vx=null;if(D&&D.h===HVX)D=null;S.lv=null;vxUi();renderOpts()}
+function vxBack(){const v=S.vx;if(!v)return;if(D&&D.h===HVX)D=null;v.drag=null;v.P.pop();v.prs.pop();if(!v.P.length){vxCancel();return}vxDraw();vxUi()}
+/* puntos azules; el primero con un aro cuando ya se puede cerrar; recta punteada hasta el lápiz si pasa por encima */
+function vxMarks(){const v=S.vx,X=VX;if(!v)return;const P=v.P,n=P.length,d=v.drag;
+ if(!d&&S.hover&&n){const a=toScr(P[n-1][0],P[n-1][1]),q=vxSnapPt(v,S.hover,n),b=toScr(q[0],q[1]);
+  X.save();X.setLineDash([6,5]);X.lineWidth=1.5;X.strokeStyle='rgba(47,123,255,.9)';X.beginPath();X.moveTo(a[0],a[1]);X.lineTo(b[0],b[1]);X.stroke();X.restore()}
+ P.forEach((p,i)=>{const s=toScr(p[0],p[1]);
+  if(i===0&&n>=3){X.strokeStyle=d&&d.mag?VSB:'rgba(47,123,255,.75)';X.lineWidth=d&&d.mag?3:2;X.beginPath();X.arc(s[0],s[1],d&&d.mag?15:13,0,7);X.stroke()}
+  vsNode(X,s[0],s[1],d&&d.i===i?8:6.5,false)});
+ if(d&&d.mv&&n>1){const i=d.i,j=i>0?i-1:1,a=P[j],b=P[i];vsPill(X,toScr(b[0],b[1]),Math.round(gD(a,b))+' px · '+vsAng(a,b)+'°')}}
+/* opciones de la herramienta: con qué pinta, curva, 15° y el tamaño del pincel o el grosor de la forma */
+function vxOpts(a){
+ a.push(oSeg([['pincel','Pincel'],['forma','Forma']],()=>OPT.vxB==='forma'?'forma':'pincel',x=>{if(S.vx)vxDone(false);OPT.vxB=x;saveOpt();renderOpts();updVS()},'Pincel: el último que usaste, en la capa actual. Forma: relleno y contorno en una capa nueva'),
+  oTgl('Curva',()=>!!OPT.vxS,x=>{OPT.vxS=x;saveOpt();const v=S.vx;if(v){v.sm=x;vxDraw()}},'Une los vértices con una curva suave'),
+  oTgl('15°',()=>!!OPT.vsA,x=>{OPT.vsA=x;saveOpt();S.dirty=true},'Ángulos de 15° en 15° (también con un dedo apoyado o Mayús)'),
+  oNote(S.vx?'Toca para el siguiente vértice. Toca el primero para cerrar la forma, o el último para dejarla abierta.':'Toca el lienzo para poner vértices: el primero cierra la forma; tocar dos veces el último la deja abierta.'),oSep());
+ if(OPT.vxB==='forma'){shapeOpts('fvert',a);return}
+ const t=vxBrush(),b=BR[t];
+ a.push(oNote(TL[t].n+':'),oRange('Tamaño',()=>b.size,x=>{b.size=x;saveBr();updVS();if(S.vx)vxDraw()},1,500,1,x=>x+' px',SZMAP(500)),
+  oRange('Opacidad',()=>Math.round(b.op*100),x=>{b.op=Math.max(.01,x/100);saveBr();updVS();if(S.vx)vxDraw()},1,100,1,pct))}
+/* si cambian el tamaño o la opacidad del pincel, el grosor o el color mientras se ponen vértices, se vuelve a dibujar */
+function vxSync(){const v=S.vx,b=v.st&&v.st.b,k=v.m==='b'?[b.size,b.op,b.hard,b.flow,b.sp,b.min,b.pS,b.pO,v.sm].join('|'):[OPT.shW,S.fg,v.sm].join('|');if(k!==v.key){v.key=k;vxDraw()}}
 
 /* ---------- dibujo 3D: vectores y cámara ---------- */
 const V3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul:(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
@@ -4223,7 +4448,7 @@ function start(data){
   if(resume&&!homeOn()&&typeof last==='string'&&!S.doc.touched&&Store.mode!=='none')await openDrawing(last,1);
   if(S.doc.touched)save();else setStatus(Store.mode==='none'?'Sin guardado: exporta tu imagen':S.doc.saved?savedText():'Se guarda solo al dibujar');
   if(homeOn())renderHome()})}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){optNow();if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){optNow();if(S.d3)d3Commit();if(S.vx&&!D)vxDone(false);if(S.vs&&!D)vsCommit();flush()}});
 /* botón «atrás» de Android: cierra lo que esté abierto, luego vuelve al inicio; desde el inicio, la app se va al fondo */
 window.trazoBack=()=>{try{
  if(!$('#cw').hidden){cwClose();return true}
@@ -4233,6 +4458,7 @@ window.trazoBack=()=>{try{
  if(!$('#gal').hidden){closeGal();return true}
  if(homeOn()){flush();return false}
  if(S.d3){d3Close(true);return true}
+ if(S.vx){vxDone(false);return true}
  if(S.vs){vsCommit();return true}
  if(innerWidth<900&&!$('#side').classList.contains('off')){toggleSide(false);return true}
  if(S.tf){tfCancel();return true}
@@ -4240,8 +4466,8 @@ window.trazoBack=()=>{try{
  if(S.te){textCommit();return true}
  goHome();return true}catch(e){console.warn(e)}
  flush();return false};
-window.trazoFlush=()=>{if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush();return true};
-addEventListener('pagehide',()=>{optNow();if(S.d3)d3Commit();if(S.vs&&!D)vsCommit();flush()});
+window.trazoFlush=()=>{if(S.d3)d3Commit();if(S.vx&&!D)vxDone(false);if(S.vs&&!D)vsCommit();flush();return true};
+addEventListener('pagehide',()=>{optNow();if(S.d3)d3Commit();if(S.vx&&!D)vxDone(false);if(S.vs&&!D)vsCommit();flush()});
 const HOT=window.claude&&window.claude.hot;
 if(HOT&&HOT.snapshot)HOT.snapshot(()=>({last:S.doc&&S.doc.saved?S.doc.id:null}));
 if(HOT&&HOT.ready)HOT.ready(start);else start((HOT&&HOT.data)||{});
