@@ -95,6 +95,22 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #hint{bottom:18px;padding:10px 18px;font-size:14px;width:max-content;max-width:calc(100% - 32px);transition:opacity .4s}
 #zl{top:14px;padding:6px 14px;font-size:14px;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .25s}
 #zl.on{opacity:1}
+/* formas rápidas: aviso arriba del lienzo con «Editar forma» y los tipos de forma */
+#qsb{position:absolute;top:12px;left:50%;z-index:5;display:flex;align-items:center;gap:4px;max-width:calc(100% - 20px);padding:4px;border-radius:999px;background:rgba(14,14,16,.92);box-shadow:0 6px 22px rgba(0,0,0,.38);font-size:14px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;transform:translateX(-50%)}
+#qsb::-webkit-scrollbar{display:none}
+#qsb[hidden]{display:none}
+#qsb.in{animation:qsbIn .24s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes qsbIn{from{opacity:0;transform:translate(-50%,-10px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+#qsb .qn{padding:0 6px 0 12px;color:var(--ink)}
+#qsb button{min-height:36px;min-width:0;padding:0 14px;border-radius:999px;font-size:14px;background:#2b2c31}
+#qsb button:hover{background:var(--hi)}
+#qsb button svg{width:17px;height:17px}
+#qsb .qe{background:var(--ac);color:#fff;font-weight:600}
+#qsb .qe:hover{background:#ff6f4f}
+#qsb .qk[aria-pressed=true]{background:var(--ink);color:#17181b;font-weight:600}
+#qsb:not([hidden])~#zl{top:64px}
+.qsb-on #toast{top:max(100px,var(--qsbB,160px))}
+@media (prefers-reduced-motion:reduce){#qsb.in{animation:none}}
 #side{width:310px;grid-row:3;grid-column:3;border-left:1px solid var(--ln);display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;background:var(--bg)}
 #side.off{display:none}
 #side section{padding:12px 14px;border-bottom:1px solid var(--ln)}
@@ -426,6 +442,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
  </div>
  <div id="h3" hidden></div>
  <textarea id="txEd" hidden spellcheck="false" autocomplete="off" aria-label="Texto"></textarea>
+ <div id="qsb" role="toolbar" aria-label="Forma" hidden></div>
  <div id="zl"></div>
  <div id="hint">Dibuja con el S Pen · dos dedos para mover, girar y hacer zoom · toca con dos dedos para deshacer</div>
 </main>
@@ -510,7 +527,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
 <input id="fOpen" type="file" accept="image/*" hidden>
 <input id="fProj" type="file" accept=".trazo,application/json" hidden>
 <input id="fAbr" type="file" accept=".abr,application/octet-stream" multiple hidden>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<svg width="0" height="0" style="position:absolute;left:0;top:0;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false"><defs>
  <filter id="fShp" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feConvolveMatrix order="3" kernelMatrix="0 -1 0 -1 5 -1 0 -1 0" preserveAlpha="true" edgeMode="duplicate"/></filter>
 </defs></svg>
 <script>
@@ -655,7 +672,7 @@ const BR=JSON.parse(JSON.stringify(BR0));
   else if(typeof v==='number'&&isFinite(v))BR[k][f]=f==='size'?clamp(v,1,500):f==='op'||f==='hard'||f==='min'?clamp(v,0,1):f==='sp'?clamp(v,.01,10):v}}
 let brT=0;
 const saveBr=()=>{clearTimeout(brT);brT=setTimeout(()=>LS.set('br2',Object.fromEntries(Object.entries(BR).map(([k,b])=>[k,Object.fromEntries(KEEP.filter(f=>f in b).map(f=>[f,b[f]]))]))),300)};
-const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:100,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
+const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,qsD:600,qsE:false,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:100,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
 const OPT=Object.assign({},OPT0,LS.get('opt',{}));
 for(const k in OPT0)if(typeof OPT[k]!==typeof OPT0[k])OPT[k]=OPT0[k];
 let optT=0;const saveOpt=()=>{clearTimeout(optT);optT=setTimeout(()=>{optT=0;LS.set('opt',OPT)},300)};
@@ -1343,7 +1360,7 @@ function setCloneSrc(X,Y){S.cs=[X,Y];S.co=null;S.cArm=false;renderOpts();flash('
 function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]);let h;
  if(S.modal)h=HHAND;
  else{if(S.te&&S.tool!=='texto')textCommit();
-  if(S.vs&&!barrel){const hit=vsHit(p,e.pointerType==='touch');if(hit){HVS.h=hit;h=HVS}else vsCommit()}
+  if(S.vs&&!barrel){const ed=S.vs.ed,hit=ed?vsHit(p,e.pointerType==='touch'):null;if(hit){HVS.h=hit;h=HVS}else{vsCommit();if(ed)return}}
   if(!h){
   if(S.tool==='clon'&&(barrel||S.cArm||e.altKey)){setCloneSrc(X,Y);return}
   if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'){if(S.vs)vsCommit();h=HBE}else{h=HPICK;h.tmp=true}}
@@ -1358,6 +1375,7 @@ function startG(){const g=two();G={...g,v:{...S.v},P:toDoc(g.m[0],g.m[1])}}
 function moveG(){const g=two(),v=S.v;v.s=clamp(G.v.s*g.d/Math.max(G.d,1),.02,40);let r=G.v.r+g.a-G.a;r=Math.atan2(Math.sin(r),Math.cos(r));if(Math.abs(r)<.07)r=0;v.r=r;anchor(G.P[0],G.P[1],g.m[0],g.m[1]);S.fitted=false;flash()}
 V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);hideMenus();
  if(e.pointerType==='touch'){
+  if(qsFinger(e))return;
   if(D&&D.ty!=='touch'){IGN.add(e.pointerId);return}
   if(palmWhy(e)){IGN.add(e.pointerId);if(TAP)TAP.bad=true;return}
   try{V.setPointerCapture(e.pointerId)}catch(_){}
@@ -1387,7 +1405,7 @@ V.addEventListener('pointermove',e=>{if(IGN.has(e.pointerId))return;const p=pos(
  const evs=D.h.co&&e.getCoalescedEvents?e.getCoalescedEvents():[];
  for(const c of evs.length?evs:[e]){const q=pos(c),[X,Y]=toDoc(q[0],q[1]);D.h.move(X,Y,c,q);if(!D)break}
  S.dirty=true});
-function up(e){if(IGN.delete(e.pointerId))return;
+function up(e){if(qsFingerUp(e))return;if(IGN.delete(e.pointerId))return;
  if(e.pointerType==='touch'){T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();
   if(G&&T.size<2){G=null;if(T.size===1&&!fingerDraws()){const[[id,q]]=[...T];PAN={id,x:q.x,y:q.y,vx:S.v.x,vy:S.v.y}}}
   if(!T.size){const tp=TAP;TAP=null;tapEnd(tp)}}
@@ -1544,7 +1562,7 @@ function brushOpts(t,a){const b=BR[t],k=KIND[t],P=t==='corrector'?null:presetOf(
  if(t==='esponja')a.push(oSep(),oSeg([[1,'Saturar'],[0,'Desaturar']],()=>b.sat,v=>{b.sat=v;saveBr()}));
  if(t==='corrector')a.push(oNote('Pinta sobre lo que quieras quitar: se rellena con la textura de alrededor.'));
  if(k==='paint'||k==='erase'||k==='direct')a.push(oSep(),oTgl('Simetría',()=>S.sym,v=>{S.sym=v;S.dirty=true},'Espejo en el centro del lienzo'));
- if(k==='paint'||k==='erase')a.push(oTgl('Formas',()=>OPT.qs,optSet('qs'),'Al terminar un trazo, deja el lápiz quieto un momento: se vuelve una línea, un círculo, un rectángulo u otra forma que puedes ajustar'))}
+ if(k==='paint'||k==='erase')a.push(oTgl('Formas',()=>OPT.qs,optSet('qs'),'Al terminar un trazo, deja el lápiz quieto un momento: se vuelve una línea, un arco, una elipse, un rectángulo u otra forma. Un dedo apoyado la vuelve perfecta'))}
 function selOpts(t,a){
  a.push(oSeg([['new','Nueva'],['add','Sumar'],['sub','Restar'],['int','Cruzar']],()=>OPT.selMode,optSet('selMode'),'Cómo se combina con la selección actual'),
   oRange('Calado',()=>OPT.feather,optSet('feather'),0,100,1,v=>v+' px'));
@@ -1846,8 +1864,8 @@ function helpDlg(){const f=mk('div');
  <li><b>Menú radial:</b> herramientas, pinceles, colores, paletas y comandos a mano. Toca un espacio, o desliza el dedo o el lápiz hasta él y suelta. El centro lo configura.</li>
  <li><b>La mano:</b> con el S Pen en uso, la palma y los toques junto al lápiz no pintan ni mueven la vista. Ajústalo y pruébalo en Archivo › Ajustes del S Pen.</li>
  <li><b>Herramientas:</b> las que tienen un triángulo esconden más; mantenlas presionadas o tócalas otra vez.</li>
- <li><b>Formas rápidas:</b> al terminar un trazo, deja el lápiz quieto medio segundo y se vuelve una línea, un círculo, una elipse, un rectángulo, un triángulo, un polígono o un arco. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Se desactivan con «Formas» en la barra de arriba.</li>
- <li><b>Editar una forma:</b> arrastra sus puntos o la forma entera. Toca dos veces un borde para añadir un punto, o un punto para quitarlo. Intro aplica, Esc la descarta y «Trazo libre» vuelve a tu trazo original. Las herramientas de forma (U) también quedan editables.</li>
+ <li><b>Formas rápidas:</b> al terminar un trazo, deja el lápiz quieto un momento y se vuelve una línea, un arco, una polilínea, una elipse, un triángulo, un rectángulo, un cuadrilátero o un polígono. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Apoya un dedo en la pantalla (o aprieta Mayús) para la versión perfecta: círculo, cuadrado, triángulo equilátero o polígono regular; las líneas quedan en ángulos de 15°. Mientras el dedo sigue apoyado, gira de 15° en 15°. La espera se cambia en Archivo › Ajustes de gestos; se desactivan con «Formas» en la barra de arriba.</li>
+ <li><b>Editar una forma:</b> al soltar aparece arriba «Elipse creada · Editar forma». Si sigues dibujando, queda así; si tocas «Editar forma», ves sus puntos y los tipos a los que puede pasar (Elipse o Círculo; Cuadrilátero, Rectángulo o Cuadrado; Línea, Arco o Polilínea…). Arrastra un punto para ajustarla, el borde para escalarla o el interior para moverla; con un dedo apoyado, los ángulos van de 15° en 15°. Toca dos veces un borde para añadir un punto, o un punto para quitarlo. «Listo», Intro o tocar fuera la dejan; Esc o deshacer la descartan y «Trazo libre» vuelve a tu trazo original. Las herramientas de forma (U) también quedan editables.</li>
  <li><b>Dibujo 3D:</b> en Capa › Nueva capa 3D dibujas en el espacio. Con el S Pen: un dedo gira la vista y dos dedos la mueven y acercan; si dibujas con el dedo, dos dedos giran y tres mueven. Elige el plano (pantalla, frente, lado o piso) y su profundidad; con «Imán», el trazo nuevo empieza sobre uno que ya existe. Listo pasa la vista a la capa; el botón 3D de la capa la vuelve a abrir. En 3D: B dibujar · E borrar · R girar · H mover · 1 a 4 vistas · F centrar.</li>
  <li><b>Selección:</b> elige Nueva, Sumar, Restar o Cruzar arriba. La máscara rápida (Q) te deja pintar la selección: blanco suma, negro quita.</li>
  <li><b>Máscaras de capa:</b> toca la miniatura negra para pintarla: negro oculta, blanco muestra.</li>
@@ -2554,8 +2572,13 @@ function abrParse(buf){
  if(!samples.length&&!presets.length)throw E('empty');
  return{ver,samples,presets}}
 
-/* ---------- formas rápidas: al sostener el lápiz, el trazo se vuelve una forma limpia ---------- */
-const QS_HOLD=600;
+/* ---------- formas rápidas: al sostener el lápiz, el trazo se vuelve una forma limpia ----------
+   La forma sale como la dibujaste (elipse, rectángulo, triángulo…). Sin soltar el lápiz, moverlo la gira y la escala;
+   un dedo apoyado en la pantalla la vuelve perfecta (círculo, cuadrado, equilátero) y gira de 15° en 15°.
+   Al soltar aparece «‹forma› creada · Editar forma» arriba del lienzo: sus puntos y los tipos de forma. */
+const QS_HOLD=600,Q15=15*DEG;
+/* cuánto hay que dejar quieto el lápiz (Archivo › Ajustes de gestos) */
+const qsHoldMs=()=>clamp(+OPT.qsD||QS_HOLD,150,2000);
 const gD=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
 function gPS(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;t=t<0?0:t>1?1:t;return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
 function gOnSeg(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;t=t<0?0:t>1?1:t;return[a[0]+t*dx,a[1]+t*dy]}
@@ -2628,12 +2651,16 @@ function gArc(p){const[a,b,c]=p,d=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1
  const ta=Math.atan2(a[1]-uy,a[0]-ux),tm=Math.atan2(b[1]-uy,b[0]-ux),tc=Math.atan2(c[1]-uy,c[0]-ux),nm=t=>(t%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
  let sw=nm(tc-ta);if(nm(tm-ta)>sw)sw-=2*Math.PI;return{c:[ux,uy],r,a0:ta,sw}}
 function gAngle(a,b,c){const u=[a[0]-b[0],a[1]-b[1]],w=[c[0]-b[0],c[1]-b[1]],l=Math.hypot(u[0],u[1])*Math.hypot(w[0],w[1]);return l>0?Math.acos(clamp((u[0]*w[0]+u[1]*w[1])/l,-1,1)):0}
+/* tipos de forma (k) y su nombre; GFEM: los femeninos («Elipse creada», «Arco creado») */
+const GNAME={line:'Línea',arc:'Arco',pl:'Polilínea',ell:'Elipse',circ:'Círculo',tri:'Triángulo',eq:'Triángulo equilátero',quad:'Cuadrilátero',rect:'Rectángulo',sq:'Cuadrado',poly:'Polígono',reg:'Polígono regular'};
+const GSHORT={eq:'Equilátero',reg:'Regular'},GFEM=new Set(['line','pl','ell']);
 function qsLine(A,B){const dx=B[0]-A[0],dy=B[1]-A[1],l=Math.hypot(dx,dy),t=Math.atan2(dy,dx),sn=Math.round(t/(Math.PI/2))*(Math.PI/2);
- const b=Math.abs(t-sn)<3*DEG?[A[0]+Math.cos(sn)*l,A[1]+Math.sin(sn)*l]:[B[0],B[1]];return{t:'line',p:[[A[0],A[1]],b],n:'Línea'}}
+ const b=Math.abs(t-sn)<3*DEG?[A[0]+Math.cos(sn)*l,A[1]+Math.sin(sn)*l]:[B[0],B[1]];return{t:'line',p:[[A[0],A[1]],b],k:'line',n:'Línea'}}
+/* sale una elipse aunque sea casi redonda: el círculo es su versión perfecta (un dedo, o «Círculo» al editarla) */
 function qsEll(E){let rx=E.rx,ry=E.ry,rot=E.rot;if(rx<ry){const t=rx;rx=ry;ry=t;rot+=Math.PI/2}
  rot=Math.atan2(Math.sin(rot),Math.cos(rot));if(rot>Math.PI/2)rot-=Math.PI;else if(rot<=-Math.PI/2)rot+=Math.PI;
- const circ=ry/rx>.9;if(circ){rx=ry=(rx+ry)/2;rot=0}else for(const s of[0,Math.PI/2,-Math.PI/2])if(Math.abs(rot-s)<6*DEG)rot=s;
- return{t:'ell',c:[E.c[0],E.c[1]],rx,ry,rot,n:circ?'Círculo':'Elipse'}}
+ if(ry/rx>.95)rot=0;else for(const s of[0,Math.PI/2,-Math.PI/2])if(Math.abs(rot-s)<6*DEG)rot=s;
+ return{t:'ell',c:[E.c[0],E.c[1]],rx,ry,rot,k:'ell',n:'Elipse'}}
 function qsRect(P,pts){let s=0,c=0;for(let j=0;j<4;j++){const a=pts[j],b=pts[(j+1)%4],t=Math.atan2(b[1]-a[1],b[0]-a[0]);s+=Math.sin(4*t);c+=Math.cos(4*t)}
  let th=Math.atan2(s,c)/4;if(Math.abs(th)<4*DEG)th=0;
  const co=Math.cos(th),si=Math.sin(th),rot=p=>[p[0]*co+p[1]*si,-p[0]*si+p[1]*co],back=q=>[q[0]*co-q[1]*si,q[0]*si+q[1]*co];
@@ -2643,9 +2670,8 @@ function qsRect(P,pts){let s=0,c=0;for(let j=0;j<4;j++){const a=pts[j],b=pts[(j+
   const midV=q[1]>v0+H*.15&&q[1]<v1-H*.15,midU=q[0]>u0+W*.15&&q[0]<u1-W*.15;if(j<2?midV:midU)sd[j].push(j<2?q[0]:q[1])}
  const med=(a,d)=>{if(a.length<3)return d;a.sort((x,y)=>x-y);return a[a.length>>1]};
  u0=med(sd[0],u0);u1=med(sd[1],u1);v0=med(sd[2],v0);v1=med(sd[3],v1);
- const w=u1-u0,h=v1-v0,sq=Math.abs(w-h)/Math.max(w,h)<.07;
- if(sq){const m=(w+h)/2,cu=(u0+u1)/2,cv=(v0+v1)/2;u0=cu-m/2;u1=cu+m/2;v0=cv-m/2;v1=cv+m/2}
- return{t:'poly',p:[back([u0,v0]),back([u1,v0]),back([u1,v1]),back([u0,v1])],n:sq?'Cuadrado':'Rectángulo'}}
+ /* sale un rectángulo aunque sea casi cuadrado: el cuadrado es su versión perfecta */
+ return{t:'poly',p:[back([u0,v0]),back([u1,v0]),back([u1,v1]),back([u0,v1])],k:'rect',n:'Rectángulo'}}
 function qsClosed(P,Dg){const n=P.length,E=gEll(P);let eRel=1,eMax=1;if(E){const r=(E.rx+E.ry)/2;eRel=E.err/r;eMax=E.max/r}
  let f=0,fd=0;for(let i=1;i<n;i++){const d=gD(P[0],P[i]);if(d>fd){fd=d;f=i}}
  if(!(fd>1e-6))return null;
@@ -2660,16 +2686,16 @@ function qsClosed(P,Dg){const n=P.length,E=gEll(P);let eRel=1,eMax=1;if(E){const
  return pOk&&k<=10?qsPoly(P,poly.pts):null}
 function qsPoly(P,pts){const k=pts.length;
  if(k===4&&pts.every((b,j)=>Math.abs(gAngle(pts[(j+3)%4],b,pts[(j+1)%4])-Math.PI/2)<16*DEG))return qsRect(P,pts);
- return{t:'poly',p:pts.map(q=>[q[0],q[1]]),n:k===3?'Triángulo':k===4?'Cuadrilátero':'Polígono'}}
+ const kk=k===3?'tri':k===4?'quad':'poly';return{t:'poly',p:pts.map(q=>[q[0],q[1]]),k:kk,n:GNAME[kk]}}
 function qsOpen(P,Dg){const n=P.length,C=gCirc(P);
  if(C){const sw=Math.abs(C.sweep);if(C.rel<.035&&sw>25*DEG&&sw<330*DEG&&C.r<3*Dg){
-  const pt=t=>[C.c[0]+C.r*Math.cos(t),C.c[1]+C.r*Math.sin(t)];return{t:'arc',p:[pt(C.a0),pt(C.a0+C.sweep/2),pt(C.a0+C.sweep)],n:'Arco'}}}
+  const pt=t=>[C.c[0]+C.r*Math.cos(t),C.c[1]+C.r*Math.sin(t)];return{t:'arc',p:[pt(C.a0),pt(C.a0+C.sweep/2),pt(C.a0+C.sweep)],k:'arc',n:'Arco'}}}
  const out=[];gRDP(P,0,n-1,.02*Dg,out);const VI=gSimplify(P,[0,...out,n-1],false,n,.055);
  if(VI.length>9)return null;
  const pts=gPolyFit(P,VI,n,false,Dg),[pe,pm]=gPolyErr(P,pts,false);
  if(pe/Dg>.025||pm/Dg>.09)return null;
  for(let j=1;j<pts.length-1;j++)if(Math.PI-gAngle(pts[j-1],pts[j],pts[j+1])<20*DEG)return null;
- return pts.length===2?qsLine(pts[0],pts[1]):{t:'pl',p:pts.map(q=>[q[0],q[1]]),n:'Polilínea'}}
+ return pts.length===2?qsLine(pts[0],pts[1]):{t:'pl',p:pts.map(q=>[q[0],q[1]]),k:'pl',n:'Polilínea'}}
 /* raw: puntos del documento [[x,y,...]]; k: píxeles de pantalla por píxel del documento */
 function qsRecognize(raw,k){if(!raw||raw.length<4)return null;k=k||1;
  if(gLen(raw)*k<40)return null;
@@ -2706,23 +2732,122 @@ function gSim(g0,piv,s,a){const co=Math.cos(a)*s,si=Math.sin(a)*s,f=p=>{const x=
 function gInside(p,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
 function gSeeded(seed,fn){const R=Math.random;let s=(seed>>>0)||0x9e3779b9;
  Math.random=()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296};try{fn()}finally{Math.random=R}}
+/* tipo de una forma (k): line, arc, pl, ell, circ, tri, eq, quad, rect, sq, poly o reg */
+function gKind(g){if(g.k&&GNAME[g.k])return g.k;
+ if(g.t==='ell')return Math.abs(g.rx-g.ry)<1e-6||g.n==='Círculo'?'circ':'ell';
+ if(g.t==='poly'){if(g.n==='Rectángulo')return'rect';if(g.n==='Cuadrado')return'sq';const m=g.p.length;return m===3?'tri':m===4?'quad':'poly'}
+ return g.t==='arc'||g.t==='pl'?g.t:'line'}
+const gSetK=(g,k)=>{g.k=k;g.n=GNAME[k];return g};
+/* los tipos a los que puede pasar una forma al editarla */
+const gFamily=k=>k==='ell'||k==='circ'?['ell','circ']:k==='quad'||k==='rect'||k==='sq'?['quad','rect','sq','ell']:k==='tri'||k==='eq'?['tri','eq','ell']:k==='poly'||k==='reg'?['poly','reg','ell']:['line','arc','pl'];
+/* la caja girada más ajustada: centro, ancho, alto y giro (entre -45° y 45°) */
+function gBox(g){if(g.t==='ell')return{c:[g.c[0],g.c[1]],w:2*g.rx,h:2*g.ry,a:g.rot};
+ const P=g.t==='arc'?gOutline(g):g.p,angs=[];
+ if(g.t==='poly'){for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];if(gD(a,b)>1e-6)angs.push(Math.atan2(b[1]-a[1],b[0]-a[0]))}}
+ else{const a=P[0],b=P[P.length-1];angs.push(gD(a,b)>1e-6?Math.atan2(b[1]-a[1],b[0]-a[0]):0)}
+ if(!angs.length)angs.push(0);let best=null;
+ for(const t of angs){const co=Math.cos(t),si=Math.sin(t);let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+  for(const p of P){const u=p[0]*co+p[1]*si,v=-p[0]*si+p[1]*co;if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v}
+  const A=(u1-u0)*(v1-v0);if(!best||A<best.A-1e-6)best={A,t,u0,u1,v0,v1}}
+ const{t,u0,u1,v0,v1}=best,co=Math.cos(t),si=Math.sin(t),cu=(u0+u1)/2,cv=(v0+v1)/2;let a=t,w=u1-u0,h=v1-v0;
+ while(a>Math.PI/4+1e-9){a-=Math.PI/2;const z=w;w=h;h=z}
+ while(a<=-Math.PI/4-1e-9){a+=Math.PI/2;const z=w;w=h;h=z}
+ return{c:[cu*co-cv*si,cu*si+cv*co],w,h,a}}
+/* n puntos sobre la elipse de g (o la que cabe en su caja B), empezando arriba */
+function gInscribed(g,B,n){const E=g.t==='ell'?g:{c:B.c,rx:B.w/2,ry:B.h/2,rot:B.a},co=Math.cos(E.rot),si=Math.sin(E.rot);
+ return[...Array(n)].map((_,i)=>{const t=-Math.PI/2+i*2*Math.PI/n,u=E.rx*Math.cos(t),v=E.ry*Math.sin(t);return[E.c[0]+u*co-v*si,E.c[1]+u*si+v*co]})}
+/* el polígono regular más parecido a P: mismo centro, radio medio y giro */
+function gRegFit(P){const n=P.length;let cx=0,cy=0;for(const p of P){cx+=p[0];cy+=p[1]}cx/=n;cy/=n;
+ let R=0,ar=0;for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n];R+=Math.hypot(a[0]-cx,a[1]-cy);ar+=a[0]*b[1]-b[0]*a[1]}R/=n;
+ const st=(ar<0?-1:1)*2*Math.PI/n;let sx=0,sy=0;
+ for(let i=0;i<n;i++){const t=Math.atan2(P[i][1]-cy,P[i][0]-cx)-i*st;sx+=Math.cos(t);sy+=Math.sin(t)}
+ const ph=Math.atan2(sy,sx);return[...Array(n)].map((_,i)=>[cx+R*Math.cos(ph+i*st),cy+R*Math.sin(ph+i*st)])}
+/* pasa la forma g al tipo k (nv: lados del polígono que sale de una elipse); null si ya es de ese tipo */
+function gConvert(g,k,nv){const k0=gKind(g);if(k0===k||!GNAME[k])return null;
+ const B=gBox(g),co=Math.cos(B.a),si=Math.sin(B.a),pt=(u,v)=>[B.c[0]+u*co-v*si,B.c[1]+u*si+v*co],
+  box=(w,h)=>[pt(-w/2,-h/2),pt(w/2,-h/2),pt(w/2,h/2),pt(-w/2,h/2)],cp=P=>P.map(p=>[p[0],p[1]]),isP=g.t==='poly';
+ let r;
+ if(k==='ell')r=g.t==='ell'?{t:'ell',c:[g.c[0],g.c[1]],rx:g.rx,ry:g.ry,rot:g.rot}:{t:'ell',c:B.c,rx:Math.max(.5,B.w/2),ry:Math.max(.5,B.h/2),rot:B.a};
+ else if(k==='circ'){const R=Math.max(.5,g.t==='ell'?(g.rx+g.ry)/2:(B.w+B.h)/4);r={t:'ell',c:g.t==='ell'?[g.c[0],g.c[1]]:B.c,rx:R,ry:R,rot:0}}
+ else if(k==='rect'||k==='quad')r={t:'poly',p:isP&&g.p.length===4&&(k==='quad'||k0==='sq')?cp(g.p):box(B.w,B.h)};
+ else if(k==='sq'){const m=(B.w+B.h)/2;r={t:'poly',p:box(m,m)}}
+ else if(k==='tri'||k==='poly'){const n=k==='tri'?3:Math.max(5,nv|0);r={t:'poly',p:isP&&g.p.length===n?cp(g.p):gInscribed(g,B,n)}}
+ else if(k==='eq'||k==='reg'){const n=k==='eq'?3:isP&&g.p.length>4?g.p.length:Math.max(5,nv|0);r={t:'poly',p:gRegFit(isP&&g.p.length===n?g.p:gInscribed(g,B,n))}}
+ else{const P=gOutline(g),a=[P[0][0],P[0][1]],b=[P[P.length-1][0],P[P.length-1][1]];
+  if(k==='line')r={t:'line',p:[a,b]};
+  else if(k==='arc'){let m=g.t==='pl'?gResample(g.p,3)[1]:null;
+   if(!m||!gArc([a,m,b])){const L=gD(a,b)||1,nx=-(b[1]-a[1])/L,ny=(b[0]-a[0])/L;m=[(a[0]+b[0])/2+nx*L*.25,(a[1]+b[1])/2+ny*L*.25]}
+   r={t:'arc',p:[a,[m[0],m[1]],b]}}
+  else r={t:'pl',p:g.t==='line'?[a,[(a[0]+b[0])/2,(a[1]+b[1])/2],b]:gResample(P,5)}}
+ return gSetK(r,k)}
+/* la versión perfecta: círculo, cuadrado, triángulo equilátero, polígono regular; cada tramo de una polilínea en pasos de 15° */
+function gPerfect(g){const k=gKind(g);
+ if(k==='ell')return gConvert(g,'circ');
+ if(k==='rect'||k==='quad')return gConvert(g,'sq');
+ if(k==='tri')return gConvert(g,'eq');
+ if(k==='poly')return gConvert(g,'reg');
+ const r=gClone(g);
+ if(k==='pl')for(let i=1;i<r.p.length;i++){const a=r.p[i-1],o=g.p[i-1],b=g.p[i],L=gD(o,b),an=Math.round(Math.atan2(b[1]-o[1],b[0]-o[0])/Q15)*Q15;r.p[i]=[a[0]+Math.cos(an)*L,a[1]+Math.sin(an)*L]}
+ return r}
+/* el ángulo que se lleva a pasos de 15° (null: da igual, como en un círculo) */
+function gBaseAng(g){const k=gKind(g);if(k==='circ')return null;if(k==='ell')return g.rot;
+ const P=g.p;if(k==='eq'||k==='reg'){const c=gCenter(g);return Math.atan2(P[0][1]-c[1],P[0][0]-c[0])}
+ const b=g.t==='line'||g.t==='arc'?P[P.length-1]:P[1];return Math.atan2(b[1]-P[0][1],b[0]-P[0][0])}
+const gSnapA=b=>b==null?0:Math.round(b/Q15)*Q15-b;
+/* arrastrar una esquina de un rectángulo (o cuadrado): la opuesta queda fija y los lados siguen derechos */
+function gRectDrag(q,i,P,sq){const j=(i+2)%4,O=q[j],A=q[(i+1)%4],B=q[(i+3)%4],u=[A[0]-O[0],A[1]-O[1]],w=[B[0]-O[0],B[1]-O[1]],lu=Math.hypot(u[0],u[1]),lw=Math.hypot(w[0],w[1]);
+ if(!(lu>1e-6&&lw>1e-6))return q.map(p=>[p[0],p[1]]);
+ const d=[P[0]-O[0],P[1]-O[1]];let su,sw;
+ if(sq){const g=[u[0]+w[0],u[1]+w[1]],gg=g[0]*g[0]+g[1]*g[1];su=sw=gg>0?(d[0]*g[0]+d[1]*g[1])/gg:1}
+ else{su=(d[0]*u[0]+d[1]*u[1])/(lu*lu);sw=(d[0]*w[0]+d[1]*w[1])/(lw*lw)}
+ const fix=(s,l)=>Math.abs(s)*l<1?(s<0?-1:1)/l:s;su=fix(su,lu);sw=fix(sw,lw);
+ const r=[];r[j]=[O[0],O[1]];r[(i+1)%4]=[O[0]+u[0]*su,O[1]+u[1]*su];r[(i+3)%4]=[O[0]+w[0]*sw,O[1]+w[1]*sw];r[i]=[O[0]+u[0]*su+w[0]*sw,O[1]+u[1]*su+w[1]*sw];return r}
 
 /* ---------- reconocer mientras se dibuja ---------- */
-let QT=0,QR=0;
+let QT=0,QR=0,QSK=false;
+/* dedos apoyados mientras el lápiz sostiene la forma o arrastra uno de sus puntos; QSK: Mayús en la computadora */
+const QSF=new Set();
+const qsSnapOn=()=>QSF.size>0||QSK;
 function qsArm(p){const st=ST;if(!st||!st.pts||st.qs||!OPT.qs||!(st.kind==='paint'||st.kind==='erase'))return;
- const h=st.hold;if(h&&Math.hypot(p[0]-h[0],p[1]-h[1])<=5)return;st.hold=[p[0],p[1]];clearTimeout(QT);QT=setTimeout(qsFire,QS_HOLD)}
+ const h=st.hold;if(h&&Math.hypot(p[0]-h[0],p[1]-h[1])<=5)return;st.hold=[p[0],p[1]];clearTimeout(QT);QT=setTimeout(qsFire,qsHoldMs())}
 function qsStop(){clearTimeout(QT);QT=0;if(QR){cancelAnimationFrame(QR);QR=0}}
 function qsFire(){QT=0;const st=ST;if(!st||st.qs||!st.pts||!D||D.h!==HB)return;
- let g=null;try{g=qsRecognize(st.pts,S.v.s)}catch(e){console.warn(e)}if(!g)return;
+ let g=null;try{g=qsRecognize(st.pts,S.v.s)}catch(e){console.warn(e)}if(!g)return;gSetK(g,gKind(g));
  const ps=st.pts.map(q=>q[2]).sort((a,b)=>a-b),last=st.pts[st.pts.length-1];
- st.qs={g,g0:gClone(g),pr:ps[ps.length>>1]||1,seed:(Math.random()*4294967295>>>0)||1,piv:g.t==='ell'||g.t==='poly'?gCenter(g):[g.p[0][0],g.p[0][1]],anc:[last[0],last[1]],ancS:st.hold.slice(),live:false};
- vsBrush({st,g,pr:st.qs.pr,seed:st.qs.seed});flash(g.n)}
+ const q=st.qs={g,g0:gClone(g),pr:ps[ps.length>>1]||1,seed:(Math.random()*4294967295>>>0)||1,piv:gOpen(g)?[g.p[0][0],g.p[0][1]]:gCenter(g),anc:[last[0],last[1]],ancS:st.hold.slice(),live:false,last:null};
+ if(qsSnapOn())qsPerfect(q);
+ vsBrush({st,g:q.g,pr:q.pr,seed:q.seed});flash(q.g.n)}
 /* con la forma ya hecha, mover el lápiz la gira y la escala antes de soltar */
-function qsMove(X,Y,p){const q=ST.qs;if(!q.live){if(Math.hypot(p[0]-q.ancS[0],p[1]-q.ancS[1])<10)return;q.live=true}
- const v0=[q.anc[0]-q.piv[0],q.anc[1]-q.piv[1]],v1=[X-q.piv[0],Y-q.piv[1]],l0=Math.hypot(v0[0],v0[1]);if(l0<1e-6)return;
- const g=gSim(q.g0,q.piv,clamp(Math.hypot(v1[0],v1[1])/l0,.05,20),Math.atan2(v1[1],v1[0])-Math.atan2(v0[1],v0[0]));
- if(g.t==='line'){const s=qsLine(g.p[0],g.p[1]);g.p=s.p}
- q.g=g;if(!QR)QR=requestAnimationFrame(()=>{QR=0;const st=ST;if(st&&st.qs)vsBrush({st,g:st.qs.g,pr:st.qs.pr,seed:st.qs.seed})})}
+function qsMove(X,Y,p){const q=ST.qs;q.last=[X,Y];if(!q.live){if(Math.hypot(p[0]-q.ancS[0],p[1]-q.ancS[1])<10)return;q.live=true}qsXf(q);qsDraw()}
+/* giro y escala desde donde se apoyó; con un dedo apoyado, el giro va de 15° en 15° */
+function qsXf(q){let s=1,a=0;
+ if(q.live&&q.last){const v0=[q.anc[0]-q.piv[0],q.anc[1]-q.piv[1]],v1=[q.last[0]-q.piv[0],q.last[1]-q.piv[1]],l0=Math.hypot(v0[0],v0[1]);
+  if(l0>1e-6){s=clamp(Math.hypot(v1[0],v1[1])/l0,.05,20);a=Math.atan2(v1[1],v1[0])-Math.atan2(v0[1],v0[0])}}
+ let g=gSim(q.g0,q.piv,s,a);
+ if(qsSnapOn()){const d=gSnapA(gBaseAng(g));if(Math.abs(d)>1e-9)g=gSim(q.g0,q.piv,s,a+d);
+  if(g.t==='line'){const dg=qsDeg(g);if(dg!==q.deg){q.deg=dg;flash(g.n+' · '+dg+'°')}}}
+ else{q.deg=null;if(g.t==='line')g.p=qsLine(g.p[0],g.p[1]).p}
+ q.g=g}
+function qsDraw(){if(!QR)QR=requestAnimationFrame(()=>{QR=0;const st=ST;if(st&&st.qs)vsBrush({st,g:st.qs.g,pr:st.qs.pr,seed:st.qs.seed})})}
+/* ángulo de una línea como se lee (0° horizontal, 90° vertical) */
+function qsDeg(g){const a=g.p[0],b=g.p[g.p.length-1],d=Math.round(Math.atan2(a[1]-b[1],b[0]-a[0])*180/Math.PI);return((d%180)+180)%180}
+/* la versión perfecta de la forma que se sostiene, ya en un ángulo de 15° */
+function qsPerfect(q){let g=gPerfect(q.g0);const d=gSnapA(gBaseAng(g));if(Math.abs(d)>1e-9)g=gSim(g,gOpen(g)?q.piv:gCenter(g),1,d);q.g0=g;q.deg=null;qsXf(q)}
+function qsPerfectNow(){const q=ST&&ST.qs;if(!q)return;qsPerfect(q);qsDraw();if(q.g.t!=='line')flash(q.g.n)}
+/* un dedo se apoyó o se levantó: se vuelve a calcular lo que se está moviendo */
+function qsSnapRedo(){const d=D;if(!d)return;
+ if(d.h===HB&&ST&&ST.qs){qsXf(ST.qs);qsDraw()}
+ else if(d.h===HVS){const v=S.vs,dr=v&&v.drag;if(dr&&dr.mv&&dr.last){vsDrag(v,dr,dr.last[0],dr.last[1]);v.need=true;S.dirty=true}}}
+/* toque de un dedo con el lápiz (o el primer dedo) sosteniendo una forma: no mueve la vista, la vuelve perfecta */
+function qsFinger(e){const d=D;if(!d||d.id===e.pointerId)return false;
+ const pre=d.h===HB&&!!ST&&!!ST.qs,ed=d.h===HVS&&!!S.vs&&!!S.vs.drag;if(!pre&&!ed)return false;
+ if(palmWhy(e))return false;
+ QSF.add(e.pointerId);try{V.setPointerCapture(e.pointerId)}catch(_){}
+ if(pre)qsPerfectNow();else qsSnapRedo();return true}
+function qsFingerUp(e){if(!QSF.delete(e.pointerId))return false;qsSnapRedo();return true}
+addEventListener('keydown',e=>{if(e.key!=='Shift'||QSK)return;QSK=true;if(D&&D.h===HB&&ST&&ST.qs)qsPerfectNow();else qsSnapRedo()},true);
+addEventListener('keyup',e=>{if(e.key==='Shift'&&QSK){QSK=false;qsSnapRedo()}},true);
+addEventListener('blur',()=>{if(QSK){QSK=false;qsSnapRedo()}});
 
 /* ---------- sesión de edición: mover puntos, aplicar o descartar ---------- */
 function vsBrush(v){const st=v.st,d=S.doc,keep=ST,b=st.b,p=v.pr;ST=st;
@@ -2747,20 +2872,22 @@ function vsKey(v){if(v.k==='b'){const b=v.st.b;return[b.size,b.op,b.hard,b.flow,
  return[OPT.shFill,OPT.shStroke,OPT.shW,OPT.shRad,S.fg,S.bg].join('|')}
 function vsRender(v){v.need=false;v.key=vsKey(v);if(v.k==='b')vsBrush(v);else vsTool(v)}
 function vsSync(){const v=S.vs;if(v&&(v.need||vsKey(v)!==v.key))vsRender(v)}
-function vsStart(v){S.vs=Object.assign({need:false,key:'',drag:null,tap:null},v);vsRender(S.vs);updUndo();renderOpts();S.dirty=true}
-function vsFromStroke(){const st=ST,q=st&&st.qs;if(!q)return;qsStop();ST=null;
- st.nm=TL[st.t].n+' · '+q.g.n;vsStart({k:'b',t:st.t,st,g:q.g,n:q.g.n,raw:st.pts,pr:q.pr,seed:q.seed})}
+function vsStart(v){S.vs=Object.assign({need:false,key:'',drag:null,tap:null,ed:true},v);if(!S.vs.fam)S.vs.fam=gKind(S.vs.g);vsRender(S.vs);updUndo();renderOpts();qsBar();S.dirty=true}
+/* al soltar el lápiz: la forma queda lista y arriba aparece «Editar forma» (o sus puntos, si así se eligió) */
+function vsFromStroke(){const st=ST,q=st&&st.qs;if(!q)return;qsStop();ST=null;const g=gSetK(q.g,gKind(q.g));
+ st.nm=TL[st.t].n+' · '+g.n;vsStart({k:'b',t:st.t,st,g,n:g.n,raw:st.pts,pr:q.pr,seed:q.seed,ed:!!OPT.qsE,nv:g.t==='poly'&&g.p.length>4?g.p.length:5})}
 function vsFromTool(q){const t=q.t,a=q.a;let b=q.b,g;
  if((t==='frect'||t==='fell')&&OPT.shSq){const s=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]));b=[a[0]+(b[0]<a[0]?-s:s),a[1]+(b[1]<a[1]?-s:s)]}
  if(t==='frect'){const x0=Math.min(a[0],b[0]),y0=Math.min(a[1],b[1]),x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]);g={t:'poly',p:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]}}
  else if(t==='fell')g={t:'ell',c:[(a[0]+b[0])/2,(a[1]+b[1])/2],rx:Math.abs(b[0]-a[0])/2,ry:Math.abs(b[1]-a[1])/2,rot:0};
  else if(t==='flinea')g={t:'line',p:[[a[0],a[1]],[b[0],b[1]]]};
  else{const n=clamp(OPT.shSides|0,3,24),R=Math.hypot(b[0]-a[0],b[1]-a[1]),a0=Math.atan2(b[1]-a[1],b[0]-a[0]);g={t:'poly',p:[...Array(n)].map((_,i)=>[a[0]+Math.cos(a0+i*2*Math.PI/n)*R,a[1]+Math.sin(a0+i*2*Math.PI/n)*R])}}
- g.n=TL[t].n;vsStart({k:'t',t,g,n:g.n,rr:t==='frect',L:curL()})}
-function vsEnd(){S.vs=null;updUndo();renderOpts();S.dirty=true}
+ const nv=g.t==='poly'?g.p.length:0;gSetK(g,t==='frect'?(OPT.shSq?'sq':'rect'):t==='fell'?(OPT.shSq?'circ':'ell'):t==='flinea'?'line':nv===3?'eq':nv===4?'sq':'reg');
+ vsStart({k:'t',t,g,n:g.n,rr:t==='frect',L:curL(),ed:true,nv:nv>4?nv:5})}
+function vsEnd(){S.vs=null;updUndo();renderOpts();qsBar();S.dirty=true}
 function vsCommit(){const v=S.vs;if(!v)return;if(D&&D.h===HVS){D=null;v.drag=null}
  if(v.need||vsKey(v)!==v.key)vsRender(v);S.vs=null;
- if(v.k==='b'){if(S.lv&&S.lv.c===SC){ST=v.st;ST.raw=null;endStroke()}else{ST=null;S.lv=null}}
+ if(v.k==='b'){v.st.nm=TL[v.t].n+' · '+v.g.n;if(S.lv&&S.lv.c===SC){ST=v.st;ST.raw=null;endStroke()}else{ST=null;S.lv=null}}
  else{S.lv=null;const d=S.doc,nm=TL[v.t].n;let n=0;for(const L of d.layers)if(L.name.startsWith(nm))n++;
   const L=mkLayer(nm+' '+(n+1),d.w,d.h);L.x.drawImage(SC,0,0);insertLayer(L,d.cur+1,nm);addRecent(S.fg);hideHint()}
  vsEnd()}
@@ -2776,24 +2903,37 @@ function vsHandles(v){const g=v.g;if(g.t!=='ell')return g.p;const co=Math.cos(g.
 function vsHit(p,fing){const v=S.vs,g=v.g,R=fing?26:16;let best=null,bd=R;
  vsHandles(v).forEach((h,i)=>{const q=toScr(h[0],h[1]),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best={k:g.t==='ell'?'a':'v',i}}});
  if(best)return best;
- const w=(v.k==='b'?rad(v.st.b,v.pr):OPT.shW/2)*S.v.s,E=Math.max(R,w+6),P=gOutline(g).map(a=>toScr(a[0],a[1]));
- let ei=-1,ed=E;for(let i=0;i<P.length-1;i++){const d=gPS(p,P[i],P[i+1]);if(d<ed){ed=d;ei=i}}
- if(ei>=0)return{k:'e',i:g.t==='line'||g.t==='pl'||g.t==='poly'?ei:-1};
- return!gOpen(g)&&gInside(p,P)?{k:'in'}:null}
-function vsDrag(v,dr,X,Y){const g=v.g,g0=dr.g0,dx=X-dr.X,dy=Y-dr.Y,h=dr.h;
- if(h.k==='v')g.p[h.i]=[g0.p[h.i][0]+dx,g0.p[h.i][1]+dy];
- else if(h.k==='a'){const H=vsHandles({g:g0})[h.i],w=[H[0]+dx-g0.c[0],H[1]+dy-g0.c[1]],l=Math.max(1,Math.hypot(w[0],w[1]));
+ const w=(v.k==='b'?rad(v.st.b,v.pr):OPT.shW/2)*S.v.s,E=Math.max(R,w+6),P=gOutline(g).map(a=>toScr(a[0],a[1])),inn=!gOpen(g)&&gInside(p,P);
+ let ei=-1,ed=Infinity;for(let i=0;i<P.length-1;i++){const d=gPS(p,P[i],P[i+1]);if(d<ed){ed=d;ei=i}}
+ /* el borde escala la forma; por dentro solo cuenta muy cerca del borde, así una forma chica también se puede mover */
+ if(ei>=0&&ed<(inn?Math.min(E,Math.max(8,R/2)):E))return{k:'e',i:g.t==='line'||g.t==='pl'||g.t==='poly'?ei:-1};
+ return inn?{k:'in'}:null}
+/* arrastrar: un punto la ajusta según su tipo, el borde la escala parejo y el interior (o el trazo, si es abierta) la mueve.
+   Con un dedo apoyado (o Mayús): ángulos de 15° en 15° y movimientos derechos */
+function vsDrag(v,dr,X,Y){const g0=dr.g0,k=gKind(g0),h=dr.h,snap=qsSnapOn();let dx=X-dr.X,dy=Y-dr.Y;dr.last=[X,Y];
+ if(h.k==='v'){const i=h.i;let P=[g0.p[i][0]+dx,g0.p[i][1]+dy];
+  if(k==='rect'||k==='sq'){v.g.p=gRectDrag(g0.p,i,P,k==='sq');return}
+  if(k==='eq'||k==='reg'){const c=gCenter(g0),r0=gD(g0.p[i],c);if(!(r0>1e-6))return;const s=Math.max(.02,gD(P,c)/r0);
+   let a=Math.atan2(P[1]-c[1],P[0]-c[0])-Math.atan2(g0.p[i][1]-c[1],g0.p[i][0]-c[0]);if(snap)a+=gSnapA(gBaseAng(gSim(g0,c,s,a)));
+   v.g.p=gSim(g0,c,s,a).p;return}
+  if(snap){const n=g0.p.length,j=g0.t==='poly'?(i-1+n)%n:g0.t==='arc'?(i===1?-1:2-i):i>0?i-1:1;
+   if(j>=0){const o=g0.p[j],L=gD(P,o),an=Math.round(Math.atan2(P[1]-o[1],P[0]-o[0])/Q15)*Q15;P=[o[0]+Math.cos(an)*L,o[1]+Math.sin(an)*L]}}
+  v.g.p[i]=P;return}
+ if(h.k==='a'){const g=v.g,H=vsHandles({g:g0})[h.i],w=[H[0]+dx-g0.c[0],H[1]+dy-g0.c[1]],l=Math.max(1,Math.hypot(w[0],w[1]));
   let an=Math.atan2(w[1],w[0])-(h.i%2?Math.PI/2:0)+(h.i>1?Math.PI:0);an=Math.atan2(Math.sin(an),Math.cos(an));
-  const sn=Math.round(an/(Math.PI/2))*(Math.PI/2);if(Math.abs(an-sn)<3*DEG)an=sn;
-  if(v.n==='Círculo'){g.rx=g.ry=l;g.rot=0}else{if(h.i%2)g.ry=l;else g.rx=l;g.rot=an}}
- else if(g.t==='ell')g.c=[g0.c[0]+dx,g0.c[1]+dy];
- else g.p=g0.p.map(p=>[p[0]+dx,p[1]+dy])}
+  if(snap)an=Math.round(an/Q15)*Q15;else{const sn=Math.round(an/(Math.PI/2))*(Math.PI/2);if(Math.abs(an-sn)<3*DEG)an=sn}
+  if(k==='circ'){g.rx=g.ry=l;g.rot=0}else{if(h.i%2)g.ry=l;else g.rx=l;g.rot=an}return}
+ if(h.k==='e'&&!gOpen(g0)){const c=gCenter(g0),r0=Math.hypot(dr.X-c[0],dr.Y-c[1]);if(r0>1e-6)v.g=gSim(g0,c,Math.max(.02,Math.hypot(X-c[0],Y-c[1])/r0),0);return}
+ if(snap){const L=Math.hypot(dx,dy),an=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4);dx=Math.cos(an)*L;dy=Math.sin(an)*L}
+ const g=v.g;if(g.t==='ell')g.c=[g0.c[0]+dx,g0.c[1]+dy];else g.p=g0.p.map(p=>[p[0]+dx,p[1]+dy])}
 function vsDouble(v,h,X,Y){const g=v.g;if(!(g.t==='line'||g.t==='pl'||g.t==='poly'))return;
  if(h.k==='v'){if(g.p.length<=(g.t==='poly'?3:2)){toast(g.t==='poly'?'Un polígono necesita al menos 3 puntos':'Una línea necesita sus 2 puntos');return}
   g.p.splice(h.i,1);if(g.t==='pl'&&g.p.length===2)g.t='line';flash('Punto quitado')}
  else if(h.k==='e'&&h.i>=0){const a=g.p[h.i],b=g.p[(h.i+1)%g.p.length];g.p.splice(h.i+1,0,gOnSeg([X,Y],a,b));if(g.t==='line')g.t='pl';flash('Punto añadido')}
  else return;
- v.need=true;S.dirty=true}
+ /* con otro número de puntos deja de ser un rectángulo o un polígono regular: queda libre */
+ const m=g.p.length;gSetK(g,g.t==='poly'?(m===3?'tri':m===4?'quad':'poly'):g.t);v.n=g.n;v.fam=g.k;if(g.t==='poly'&&m>4)v.nv=m;
+ v.need=true;qsBar();renderOpts();S.dirty=true}
 const HVS={h:null,
  down(X,Y,e,p){const v=S.vs;if(!v||!this.h)return false;v.drag={h:this.h,X,Y,g0:gClone(v.g),p0:[p[0],p[1]],mv:false};return true},
  move(X,Y,e,p){const v=S.vs,dr=v&&v.drag;if(!dr)return;if(!dr.mv&&Math.hypot(p[0]-dr.p0[0],p[1]-dr.p0[1])<4)return;dr.mv=true;vsDrag(v,dr,X,Y);v.need=true;S.dirty=true},
@@ -2802,17 +2942,33 @@ const HVS={h:null,
   if(lt&&now-lt.t<450&&Math.hypot(lt.p[0]-dr.p0[0],lt.p[1]-dr.p0[1])<24&&lt.h.k===h.k&&lt.h.i===h.i){v.tap=null;vsDouble(v,h,X,Y)}},
  cancel(){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.g=dr.g0;v.drag=null;v.need=true;S.dirty=true}};
 /* guía punteada en el documento y puntos para tocar en la pantalla */
-function vsGuide(k){const v=S.vs,p=new Path2D();gPath(p,v.g);dash2(p,k)}
-function vsMarks(){const v=S.vs,X=VX;
+function vsGuide(k){const v=S.vs;if(!v.ed)return;const p=new Path2D();gPath(p,v.g);dash2(p,k)}
+function vsMarks(){const v=S.vs,X=VX;if(!v.ed)return;
  for(const[hx,hy]of vsHandles(v)){const[sx,sy]=toScr(hx,hy);
   if(v.g.t==='ell'){X.fillStyle='#fff';X.strokeStyle='#17181b';X.lineWidth=1.5;X.beginPath();X.arc(sx,sy,7,0,7);X.fill();X.stroke()}else hdl(sx,sy,13)}
  if(v.g.t==='ell'){const[sx,sy]=toScr(v.g.c[0],v.g.c[1]);X.lineWidth=3;X.strokeStyle='rgba(0,0,0,.55)';for(let i=0;i<2;i++){X.beginPath();X.moveTo(sx-7,sy);X.lineTo(sx+7,sy);X.moveTo(sx,sy-7);X.lineTo(sx,sy+7);X.stroke();X.lineWidth=1.4;X.strokeStyle='#fff'}}}
-function vsOpts(a){const v=S.vs,g=v.g;
+function vsOpts(a){const v=S.vs,g=v.g,k=gKind(g);
  a.push(oBtn('Aplicar',()=>vsCommit(),1,'check','Intro'));
  if(v.k==='b')a.push(oBtn('Trazo libre',()=>vsFree(),0,'pencil','Vuelve al trazo a mano alzada'));
  a.push(oBtn('Descartar',()=>vsCancel(),0,'close','Esc'),
-  oNote(g.t==='ell'?'Arrastra los puntos para cambiar el tamaño y girar; arrastra la forma para moverla.':g.t==='arc'?'Arrastra el punto del medio para curvar; arrastra la forma para moverla.':'Arrastra los puntos o la forma. Toca dos veces un borde para añadir un punto, o un punto para quitarlo.'),oSep());
+  oNote(!v.ed?'Toca «Editar forma» arriba para ajustarla, o sigue dibujando.':k==='ell'?'Arrastra un punto para estirarla y girarla, el borde para escalarla o el interior para moverla.':k==='circ'?'Arrastra un punto o el borde para cambiar el tamaño, o el interior para moverlo.':k==='arc'?'Arrastra el punto del medio para curvar el arco, o el trazo para moverlo.':gOpen(g)?'Arrastra los puntos o el trazo. Toca dos veces el trazo para añadir un punto, o un punto para quitarlo.':'Arrastra un punto para ajustarla, el borde para escalarla o el interior para moverla. Toca dos veces el borde para añadir un punto.'),oSep());
  if(v.k==='b')brushOpts(v.t,a);else shapeOpts(v.t,a)}
+/* aviso arriba del lienzo: «Elipse creada · Editar forma»; al editar, los tipos de forma y «Listo» */
+function qsBar(){const b=$('#qsb'),v=S.vs;if(!b)return;
+ if(!v||S.d3){if(!b.hidden){b.hidden=true;b.replaceChildren();b.dataset.k='';document.body.classList.remove('qsb-on')}return}
+ const g=v.g,k=gKind(g),ks=v.ed?[...new Set([...gFamily(v.fam||k),...gFamily(k)])]:[],key=(v.ed?'e':'p')+'|'+k+'|'+ks.join();
+ if(!b.hidden&&b.dataset.k===key)return;b.dataset.k=key;b.replaceChildren();
+ if(!v.ed){const n=mk('span','qn');n.textContent=g.n+(GFEM.has(k)?' creada':' creado');
+  const e=mk('button','qe',ic('fpoli')+'<span>Editar forma</span>');e.type='button';e.onclick=()=>vsEdit();b.append(n,e)}
+ else{for(const kk of ks){const c=mk('button','qk');c.type='button';c.textContent=GSHORT[kk]||GNAME[kk];c.setAttribute('aria-pressed',String(kk===k));c.onclick=()=>vsAs(kk);b.append(c)}
+  const ok=mk('button','qe',ic('check')+'<span>Listo</span>');ok.type='button';ok.title='Aplicar (Intro)';ok.onclick=()=>vsCommit();b.append(ok)}
+ if(b.hidden){b.hidden=false;b.classList.remove('in');void b.offsetWidth;b.classList.add('in');
+  /* los avisos de abajo (toast) se corren para no taparlo */
+  document.body.style.setProperty('--qsbB',Math.round($('#stage').getBoundingClientRect().top+66)+'px');document.body.classList.add('qsb-on')}
+ $('#zl').classList.remove('on')}
+function vsEdit(){const v=S.vs;if(!v||v.ed)return;v.ed=true;qsBar();renderOpts();S.dirty=true}
+/* cambiar el tipo: Elipse ↔ Círculo, Rectángulo ↔ Cuadrado, Línea ↔ Arco ↔ Polilínea… */
+function vsAs(k){const v=S.vs;if(!v||D)return;const g=gConvert(v.g,k,v.nv);if(!g)return;v.g=g;v.n=g.n;v.need=true;qsBar();renderOpts();S.dirty=true}
 
 /* ---------- dibujo 3D: vectores y cámara ---------- */
 const V3={add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul:(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
@@ -3347,16 +3503,18 @@ function penAct(e,el){const a=OPT.gp;if(a==='pick'||a==='tmp'||a==='none'||(S.to
 function gestDlg(){const f=mk('div'),lab=(k,a)=>a==='none'?(k==='gp'?'Nada: dibuja normal':'Nada'):a==='pick'?(k==='gh'?'Cuentagotas bajo el dedo':k==='gp'?'Cuentagotas mientras lo aprietas':'Cuentagotas'):RACT[a].n;
  const opts=k=>(k==='gp'?GPEN:['none',...Object.keys(RACT).filter(a=>!RACT[a].pen)]).map(a=>`<option value="${a}">${esc(lab(k,a))}</option>`).join('');
  f.innerHTML=GEST.map(([k,l])=>`<label class="kv" style="grid-template-columns:minmax(0,12em) minmax(0,1fr)">${esc(l)}<select data-g="${k}">${opts(k)}</select></label>`).join('')+
- `<h3 class="reh">Rueda de color</h3><label class="kv">Tamaño<input id="gcS" type="range" min="60" max="150" step="5"><output id="gcSo"></output></label><label class="kv">Separación<input id="gcG" type="range" min="0" max="100" step="5"><output id="gcGo"></output></label><p class="note">Separación: el espacio entre el centro de la rueda y los colores. También puedes pellizcar la rueda con dos dedos para cambiar su tamaño.</p><div class="row wrap" style="margin:6px 0 4px"><button type="button" class="ob" id="gT">${ic('tune')}<span>Herramientas de la rueda…</span></button><button type="button" class="ob" id="gC">${ic('radial')}<span>Probar la rueda de color</span></button></div>
+ `<h3 class="reh">Rueda de color</h3><label class="kv">Tamaño<input id="gcS" type="range" min="60" max="150" step="5"><output id="gcSo"></output></label><label class="kv">Separación<input id="gcG" type="range" min="0" max="100" step="5"><output id="gcGo"></output></label><p class="note">Separación: el espacio entre el centro de la rueda y los colores. También puedes pellizcar la rueda con dos dedos para cambiar su tamaño.</p><div class="row wrap" style="margin:6px 0 4px"><button type="button" class="ob" id="gT">${ic('tune')}<span>Herramientas de la rueda…</span></button><button type="button" class="ob" id="gC">${ic('radial')}<span>Probar la rueda de color</span></button></div><h3 class="reh">Formas rápidas</h3><label class="row" style="min-height:40px;font-size:14px"><input id="gqO" type="checkbox"><span>Sostener el lápiz al final del trazo lo vuelve una forma</span></label><label class="kv">Espera<input id="gqD" type="range" min="200" max="1500" step="50"><output id="gqDo"></output></label><label class="row" style="min-height:40px;font-size:14px"><input id="gqE" type="checkbox"><span>Al soltar, mostrar sus puntos sin tocar «Editar forma»</span></label><p class="note">Con la forma hecha y el lápiz todavía apoyado, apoya un dedo: círculo, cuadrado, triángulo equilátero o polígono regular, y giros de 15° en 15°.</p>
  <ul class="help"><li>Pellizcar con dos dedos siempre mueve, gira y hace zoom.</li><li>«Mantener un dedo quieto» funciona cuando el dedo no dibuja: con el S Pen en uso o con «Con el dedo: mover y hacer zoom».</li><li>En 3D, el botón del S Pen gira la vista; con «Borrar mientras lo aprietas» borra trazos.</li></ul>
  <div class="row wrap" style="margin-top:12px"><button type="button" class="ob" id="gR">${ic('radial')}<span>Configurar el menú radial…</span></button><button type="button" class="ob" id="gD"><span>Restablecer</span></button></div>`;
  const ss=[...f.querySelectorAll('select')],sync=()=>{for(const s of ss)s.value=OPT[s.dataset.g]};
  for(const s of ss)s.onchange=()=>{if(gOk(s.dataset.g,s.value)){OPT[s.dataset.g]=s.value;saveOpt()}};
  f.querySelector('#gR').onclick=()=>radEdit();
- f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;OPT.cwS=100;OPT.cwG=0;OPT.cwT=CW_T0.slice();saveOpt();sync();cSync();toast('Gestos restablecidos')};
+ f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;OPT.cwS=100;OPT.cwG=0;OPT.cwT=CW_T0.slice();OPT.qsD=QS_HOLD;OPT.qsE=false;saveOpt();sync();cSync();qSync();toast('Gestos restablecidos')};
  const cS=f.querySelector('#gcS'),cG=f.querySelector('#gcG'),cSync=()=>{cS.value=cwUS();cG.value=cwUG();f.querySelector('#gcSo').textContent=cwUS()+' %';f.querySelector('#gcGo').textContent=cwUG()+' %'};
  cS.oninput=()=>{OPT.cwS=+cS.value;saveOpt();cSync()};cG.oninput=()=>{OPT.cwG=+cG.value;saveOpt();cSync()};cSync();
- f.querySelector('#gC').onclick=()=>{if(dlgFin)dlgFin(true);cwOpen()};f.querySelector('#gT').onclick=()=>cwToolsDlg();
+ f.querySelector('#gC').onclick=()=>{if(dlgFin)dlgFin(true);cwOpen()};
+ const qO=f.querySelector('#gqO'),qD=f.querySelector('#gqD'),qE=f.querySelector('#gqE'),qSync=()=>{qO.checked=!!OPT.qs;qE.checked=!!OPT.qsE;qD.value=qsHoldMs();f.querySelector('#gqDo').textContent=fmtN(qsHoldMs()/1000,2)+' s'};
+ qO.onchange=()=>{OPT.qs=qO.checked;saveOpt();renderOpts()};qE.onchange=()=>{OPT.qsE=qE.checked;saveOpt()};qD.oninput=()=>{OPT.qsD=+qD.value;saveOpt();qSync()};qSync();f.querySelector('#gT').onclick=()=>cwToolsDlg();
  sync();const bx=$('#dlg .box'),r=dialog('Ajustes de gestos',f,[{t:'Listo',c:'pri',v:true}],{onClose:()=>bx.classList.remove('mid')});bx.classList.add('mid');return r}
 
 /* ---------- rechazo de la palma ---------- */
