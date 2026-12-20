@@ -135,8 +135,18 @@ func (s *Server) Start(discoveryPort int) error {
 	}
 	s.ln = ln
 	if !s.opts.DisableUDP {
+		// La ruta rápida usa el mismo número que el TCP. Si ese puerto UDP está
+		// ocupado o reservado (Windows reserva rangos enteros), se usa otro libre:
+		// la tableta toma el puerto UDP del WELCOME.
 		port := s.Port()
-		if u, err := net.ListenUDP("udp", &net.UDPAddr{Port: port}); err == nil {
+		u, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
+		if err != nil {
+			if u, err = net.ListenUDP("udp", &net.UDPAddr{}); err == nil {
+				s.opts.Logf("Aviso: el puerto UDP %d no está disponible; la ruta rápida usará el %d",
+					port, u.LocalAddr().(*net.UDPAddr).Port)
+			}
+		}
+		if err == nil {
 			_ = u.SetReadBuffer(1 << 20)
 			s.udp = u
 		} else {

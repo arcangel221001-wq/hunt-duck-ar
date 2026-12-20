@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strconv"
@@ -26,6 +27,12 @@ type harness struct {
 	logs []string
 }
 
+func (h *harness) logText() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return strings.Join(h.logs, "\n")
+}
+
 func newHarness(t *testing.T, remote bool) *harness {
 	t.Helper()
 	h := &harness{sim: inject.NewSim(nil)}
@@ -42,7 +49,7 @@ func newHarness(t *testing.T, remote bool) *harness {
 		Port: -1, Name: "PC de prueba", AppVersion: "test", Config: cfg, Engine: h.eng,
 		Logf: func(f string, a ...any) {
 			h.mu.Lock()
-			h.logs = append(h.logs, f)
+			h.logs = append(h.logs, fmt.Sprintf(f, a...))
 			h.mu.Unlock()
 		},
 		OnPIN: func(pin, dev string) {
@@ -252,7 +259,7 @@ func TestPairingThenHMACAndUDP(t *testing.T) {
 	copy(token[:], p)
 	w := c.expectWelcome()
 	if w.UDPPort == 0 || w.Flags&protocol.WelcomeLocal != 0 {
-		t.Fatalf("una conexión de red debe ofrecer UDP: %+v", w)
+		t.Fatalf("una conexión de red debe ofrecer UDP: %+v\nregistro del servidor:\n%s", w, h.logText())
 	}
 	if devs := h.cfg.List(); len(devs) != 1 || devs[0].Name != "Tab de prueba" {
 		t.Fatalf("tabletas guardadas: %+v", devs)
@@ -380,4 +387,40 @@ func TestParseADBDevices(t *testing.T) {
 	if len(ds) != 2 || ds[0].Serial != "R52T30ABCDE" || ds[0].State != "device" || ds[0].Model != "SM X710" || ds[1].State != "unauthorized" {
 		t.Fatalf("adb devices: %+v", ds)
 	}
+}
+
+// Si el puerto UDP con el número del TCP está ocupado (o Windows lo tiene
+// reservado), la ruta rápida usa otro puerto y el WELCOME lo anuncia.
+func TestUDPFallsBackWhenPortTaken(t *testing.T) {
+	for attempt := 0; attempt < 5; attempt++ {
+		busy, err := net.ListenUDP("udp", &net.UDPAddr{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := busy.LocalAddr().(*net.UDPAddr).Port
+		var mu sync.Mutex
+		var logs []string
+		srv := New(Options{Port: port, Name: "PC", AppVersion: "test", Logf: func(f string, a ...any) {
+			mu.Lock()
+			logs = append(logs, fmt.Sprintf(f, a...))
+			mu.Unlock()
+		}})
+		if err := srv.Start(-1); err != nil {
+			busy.Close() // el TCP con ese número también estaba ocupado: se prueba otro
+			continue
+		}
+		got := srv.UDPPort()
+		srv.Close()
+		busy.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		if got == 0 || got == port {
+			t.Fatalf("con el UDP %d ocupado la ruta rápida quedó en %d\n%s", port, got, strings.Join(logs, "\n"))
+		}
+		if len(logs) != 1 || !strings.Contains(logs[0], fmt.Sprintf("usará el %d", got)) {
+			t.Fatalf("aviso esperado sobre el puerto %d: %q", got, logs)
+		}
+		return
+	}
+	t.Skip("no se encontró un puerto TCP libre para la prueba")
 }

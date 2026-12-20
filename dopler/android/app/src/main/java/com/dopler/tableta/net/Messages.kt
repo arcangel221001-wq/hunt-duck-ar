@@ -390,7 +390,7 @@ class Announce(
         .bytes()
 
     companion object {
-        val QUERY: ByteArray = byteArrayOf('T'.code.toByte(), 'R'.code.toByte(), 'Z'.code.toByte(), 'D'.code.toByte(), 1, 1)
+        val QUERY: ByteArray = Wire.DISCOVERY_MAGIC.toByteArray(Charsets.ISO_8859_1) + byteArrayOf(1, 1)
 
         fun decode(p: ByteArray, len: Int = p.size): Announce {
             val d = Dec(p, 0, len)

@@ -16,6 +16,9 @@ necesita conocer la resolución de la PC para dibujar y no se pierde precisión
 | UDP 47800   | Ruta rápida de lápiz y táctil (solo red; por USB/adb va todo por TCP) |
 | UDP 47801   | Descubrimiento automático de PCs en la red                          |
 
+El puerto UDP de la ruta rápida que vale es el que anuncia WELCOME: normalmente el
+mismo número que el TCP, pero si ese está ocupado la PC usa otro libre.
+
 ## Mensajes TCP
 
 Cada mensaje: `u32 longitud` (de tipo + carga) · `u8 tipo` · carga.
