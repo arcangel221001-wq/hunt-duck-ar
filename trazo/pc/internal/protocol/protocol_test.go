@@ -188,6 +188,8 @@ func TestVectors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("no se pudo leer %s (ejecuta go test -run TestVectors -update): %v", vectorsPath, err)
 	}
+	// Git en Windows puede convertir los finales de línea a CRLF al descargar.
+	disk = bytes.ReplaceAll(disk, []byte("\r\n"), []byte("\n"))
 	if !bytes.Equal(disk, data) {
 		t.Fatalf("protocolo/vectores.json no coincide con la codificación actual; regenera con -update")
 	}

@@ -12,6 +12,7 @@ import (
 
 	"trazo/internal/config"
 	"trazo/internal/inject"
+	"trazo/internal/keys"
 	"trazo/internal/protocol"
 )
 
@@ -195,7 +196,11 @@ func TestLocalUSBSessionNeedsNoPIN(t *testing.T) {
 	}
 	h.eng.Sync()
 	got := strings.Join(h.sim.Take(), "\n")
-	for _, want := range []string{"lápiz entra 960,540", "lápiz baja 960,540 p=0.50", "lápiz sube 960,540", "↓Ctrl ↓Z ↑Z ↑Ctrl"} {
+	mod := "Ctrl"
+	if inject.KeyTarget() == keys.TargetMac {
+		mod = "Cmd"
+	}
+	for _, want := range []string{"lápiz entra 960,540", "lápiz baja 960,540 p=0.50", "lápiz sube 960,540", "↓" + mod + " ↓Z ↑Z ↑" + mod} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("falta %q en:\n%s", want, got)
 		}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"trazo/internal/keys"
 	"trazo/internal/protocol"
 )
 
@@ -194,10 +195,11 @@ func TestKeysTapHoldAndRelease(t *testing.T) {
 	e.Keys(1, protocol.Keys{Action: protocol.KeysDown, Chord: "space"})
 	e.Keys(1, protocol.Keys{Action: protocol.KeysTap, Chord: "tecla-inventada"})
 	e.Sync()
-	expect(t, sim, "teclas ↓Ctrl ↓Shift ↓Z ↑Z ↑Shift ↑Ctrl", "teclas ↓Alt", "teclas ↓Espacio")
+	alt := keys.Format([]keys.Key{keys.Alt}, KeyTarget()) // «Option» en Mac
+	expect(t, sim, "teclas ↓Ctrl ↓Shift ↓Z ↑Z ↑Shift ↑Ctrl", "teclas ↓"+alt, "teclas ↓Espacio")
 	// Al terminar la sesión se suelta todo: primero las normales, luego modificadores.
 	e.End(1)
-	expect(t, sim, "teclas ↑Espacio ↑Alt")
+	expect(t, sim, "teclas ↑Espacio ↑"+alt)
 	if e.Stats.Errors.Load() != 1 {
 		t.Fatalf("errores = %d", e.Stats.Errors.Load())
 	}
