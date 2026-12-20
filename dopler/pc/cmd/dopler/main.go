@@ -157,7 +157,8 @@ func run() int {
 		Port: *port, Name: serverName, AppVersion: appVersion, DisableUDP: *noUDP,
 		Config: cfg, Engine: eng, Logf: con.Logf,
 		OnPIN: func(pin, dev string) {
-			con.Printf("\n  >>> «%s» quiere conectarse. Escribe este PIN en la tableta:  %s %s\n\n", dev, pin[:3], pin[3:])
+			con.Printf("\a\n  >>> «%s» quiere conectarse. Escribe este PIN en la tableta:  %s %s\n\n", dev, pin[:3], pin[3:])
+			callAttention()
 		},
 		OnConnected: func(si server.SessionInfo) {
 			via := "Wi-Fi/red"
