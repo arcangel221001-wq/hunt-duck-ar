@@ -1,0 +1,157 @@
+# Trazo: compila y prueba el programa de la PC (Windows, Linux, macOS) y la
+# app de Android. Solo se ejecuta cuando cambia algo dentro de trazo/.
+# Al subir una etiqueta trazo-vX.Y.Z publica una versión con los ejecutables y el APK.
+name: Trazo
+
+on:
+  push:
+    branches: ['**']
+    tags: ['trazo-v*']
+    paths:
+      - 'trazo/**'
+      - '.github/workflows/trazo.yml'
+  pull_request:
+    paths:
+      - 'trazo/**'
+      - '.github/workflows/trazo.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: trazo-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pc:
+    name: PC · pruebas y ejecutables (Windows, Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: trazo/pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: trazo/pc/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Compilar para Windows y Linux
+        run: |
+          mkdir -p dist
+          for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64; do
+            os=${t%/*}; arch=${t#*/}; ext=""
+            if [ "$os" = windows ]; then ext=".exe"; fi
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/trazo-$os-$arch$ext" ./cmd/trazo
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trazo-pc
+          path: trazo/pc/dist/*
+
+  pc-windows:
+    name: PC · pruebas en Windows (inyección real)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: trazo/pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: trazo/pc/go.mod
+          cache: false
+      - run: go vet ./...
+      - name: Lápiz y táctil virtuales de Windows
+        run: go test -v -count=1 -run TestWindowsNativeInjection ./internal/inject
+      - run: go test -count=1 ./...
+
+  pc-macos:
+    name: PC · macOS (experimental)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: trazo/pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: trazo/pc/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Compilar (Apple Silicon e Intel en un solo ejecutable)
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/trazo-arm64 ./cmd/trazo
+          CGO_ENABLED=1 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/trazo-amd64 ./cmd/trazo
+          lipo -create -output dist/trazo-macos dist/trazo-arm64 dist/trazo-amd64
+          rm dist/trazo-arm64 dist/trazo-amd64
+          file dist/trazo-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trazo-macos
+          path: trazo/pc/dist/trazo-macos
+
+  android:
+    name: Android · pruebas, lint y APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: trazo/pc/go.mod
+          cache: false
+      - name: Programa de la PC para las pruebas de punta a punta
+        working-directory: trazo/pc
+        run: go build -o "$RUNNER_TEMP/trazo" ./cmd/trazo
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pruebas, lint y APK
+        working-directory: trazo/android
+        env:
+          TRAZO_SERVER: ${{ runner.temp }}/trazo
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+      - name: Informes de pruebas y lint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-android
+          path: |
+            trazo/android/app/build/reports
+            trazo/android/app/build/test-results
+          retention-days: 7
+      - name: Preparar el APK
+        run: cp trazo/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/trazo.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trazo-android
+          path: ${{ runner.temp }}/trazo.apk
+
+  release:
+    name: Publicar versión
+    if: startsWith(github.ref, 'refs/tags/trazo-v')
+    needs: [pc, pc-windows, pc-macos, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trazo-*
+          path: dist
+          merge-multiple: true
+      - name: Crear la versión en GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Trazo ${GITHUB_REF_NAME#trazo-v}" \
+            --notes "Programa para la PC (Windows, Linux y macOS) y app para la tableta (trazo.apk). Instrucciones en trazo/README.md."
