@@ -1,0 +1,18 @@
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/captures/
+*.iml
+
+# Programa de la PC
+pc/dopler
+pc/dopler.exe
+pc/dist/
+
+# Sistema
+.DS_Store
+Thumbs.db

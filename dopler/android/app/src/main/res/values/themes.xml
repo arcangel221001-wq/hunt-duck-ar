@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Dopler" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dopler_bg</item>
+        <item name="android:statusBarColor">@color/dopler_bg</item>
+        <item name="android:navigationBarColor">@color/dopler_bg</item>
+    </style>
+
+    <style name="Theme.Dopler.Fullscreen">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">false</item>
+    </style>
+</resources>
