@@ -1,0 +1,197 @@
+package com.trazo.tableta.settings
+
+import android.content.SharedPreferences
+import com.trazo.tableta.input.PenConfig
+import com.trazo.tableta.input.PressureCurve
+import com.trazo.tableta.input.TouchConfig
+
+/** Ajustes guardados en la tableta. */
+class Settings(private val p: SharedPreferences) {
+
+    private inline fun <reified T : Enum<T>> enumPref(key: String, def: T): T =
+        p.getString(key, null)?.let { s -> enumValues<T>().firstOrNull { it.name == s } } ?: def
+
+    private fun put(block: SharedPreferences.Editor.() -> Unit) = p.edit().apply(block).apply()
+
+    // --- Programa y atajos -------------------------------------------------
+
+    var presetId: String
+        get() = p.getString("preset", Presets.PHOTOSHOP.id)!!
+        set(v) = put { putString("preset", v) }
+
+    val preset: Preset get() = Presets.byId(presetId)
+
+    var undoChord: String
+        get() = p.getString("undo", null) ?: preset.undo
+        set(v) = put { putString("undo", v) }
+
+    var redoChord: String
+        get() = p.getString("redo", null) ?: preset.redo
+        set(v) = put { putString("redo", v) }
+
+    var menuItems: List<MenuItem>
+        get() = MenuJson.decode(p.getString("menu", null)) ?: preset.items
+        set(v) = put { putString("menu", MenuJson.encode(v)) }
+
+    /** Cambia de programa: atajos y menú vuelven a los del perfil. */
+    fun applyPreset(pr: Preset) = put {
+        putString("preset", pr.id)
+        putString("undo", pr.undo)
+        putString("redo", pr.redo)
+        putString("menu", MenuJson.encode(pr.items))
+    }
+
+    // --- Gestos y tacto ---------------------------------------------------
+
+    fun gesture(fingers: Int): Action = Action.decode(
+        p.getString(
+            "gesture$fingers",
+            when (fingers) {
+                2 -> "undo"
+                3 -> "redo"
+                4 -> "menu"
+                else -> "none"
+            },
+        ),
+    )
+
+    fun setGesture(fingers: Int, a: Action) = put { putString("gesture$fingers", a.encode()) }
+
+    var touchMode: TouchMode
+        get() = enumPref("touch_mode", TouchMode.NAVIGATION)
+        set(v) = put { putString("touch_mode", v.name) }
+
+    var touchForward: Boolean
+        get() = p.getBoolean("touch_forward", true)
+        set(v) = put { putBoolean("touch_forward", v) }
+
+    var penBlocksTouch: Boolean
+        get() = p.getBoolean("pen_blocks", true)
+        set(v) = put { putBoolean("pen_blocks", v) }
+
+    var penCooldownMs: Int
+        get() = p.getInt("pen_cooldown", 400)
+        set(v) = put { putInt("pen_cooldown", v) }
+
+    var maxFingerMm: Float
+        get() = p.getFloat("max_finger_mm", 20f)
+        set(v) = put { putFloat("max_finger_mm", v) }
+
+    var edgeMarginMm: Float
+        get() = p.getFloat("edge_mm", 0f)
+        set(v) = put { putFloat("edge_mm", v) }
+
+    var tapMaxMs: Int
+        get() = p.getInt("tap_max", 300)
+        set(v) = put { putInt("tap_max", v) }
+
+    var touchpadSpeed: Float
+        get() = p.getFloat("touchpad_speed", 1.5f)
+        set(v) = put { putFloat("touchpad_speed", v) }
+
+    // --- Lápiz -------------------------------------------------------------
+
+    /** -1 firme .. 0 lineal .. 1 suave. */
+    var pressureSensitivity: Float
+        get() = p.getFloat("pressure_sens", 0f)
+        set(v) = put { putFloat("pressure_sens", v) }
+
+    var pressureMin: Float
+        get() = p.getFloat("pressure_min", 0f)
+        set(v) = put { putFloat("pressure_min", v) }
+
+    var pressureMax: Float
+        get() = p.getFloat("pressure_max", 1f)
+        set(v) = put { putFloat("pressure_max", v) }
+
+    var activation: Float
+        get() = p.getFloat("activation", 0f)
+        set(v) = put { putFloat("activation", v) }
+
+    var sideButton: SideButton
+        get() = enumPref("side_button", SideButton.BARREL)
+        set(v) = put { putString("side_button", v.name) }
+
+    var sideChord: String
+        get() = p.getString("side_chord", "alt")!!
+        set(v) = put { putString("side_chord", v) }
+
+    var tiltEnabled: Boolean
+        get() = p.getBoolean("tilt", true)
+        set(v) = put { putBoolean("tilt", v) }
+
+    // --- Pantalla ------------------------------------------------------------
+
+    var areaMode: AreaMode
+        get() = enumPref("area", AreaMode.FULL)
+        set(v) = put { putString("area", v.name) }
+
+    var orientation: Orientation
+        get() = enumPref("orientation", Orientation.AUTO)
+        set(v) = put { putString("orientation", v.name) }
+
+    var menuCorner: Corner
+        get() = enumPref("menu_corner", Corner.TOP_LEFT)
+        set(v) = put { putString("menu_corner", v.name) }
+
+    var showInk: Boolean
+        get() = p.getBoolean("show_ink", true)
+        set(v) = put { putBoolean("show_ink", v) }
+
+    var showCursor: Boolean
+        get() = p.getBoolean("show_cursor", true)
+        set(v) = put { putBoolean("show_cursor", v) }
+
+    var showTouches: Boolean
+        get() = p.getBoolean("show_touches", false)
+        set(v) = put { putBoolean("show_touches", v) }
+
+    var dimScreen: Boolean
+        get() = p.getBoolean("dim", false)
+        set(v) = put { putBoolean("dim", v) }
+
+    /** Botones de volumen: subir = rehacer, bajar = deshacer. */
+    var volumeKeys: Boolean
+        get() = p.getBoolean("volume_keys", false)
+        set(v) = put { putBoolean("volume_keys", v) }
+
+    var haptics: Boolean
+        get() = p.getBoolean("haptics", true)
+        set(v) = put { putBoolean("haptics", v) }
+
+    // --- Red -----------------------------------------------------------------
+
+    var useUdp: Boolean
+        get() = p.getBoolean("udp", true)
+        set(v) = put { putBoolean("udp", v) }
+
+    var lastHost: String
+        get() = p.getString("last_host", "")!!
+        set(v) = put { putString("last_host", v) }
+
+    /** Monitor elegido para cada PC (índice, 255 = todos, -1 = el principal). */
+    fun monitorFor(serverKey: String): Int = p.getInt("monitor_$serverKey", -1)
+    fun setMonitorFor(serverKey: String, m: Int) = put { putInt("monitor_$serverKey", m) }
+
+    // --- Configuración para la lógica de entrada ---------------------------
+
+    fun penConfig(into: PenConfig = PenConfig()): PenConfig = into.apply {
+        curve = PressureCurve(pressureMin, pressureMax.coerceAtLeast(pressureMin + 0.05f), PressureCurve.gammaFor(pressureSensitivity))
+        activation = this@Settings.activation
+        sideButton = this@Settings.sideButton
+        sideChord = this@Settings.sideChord
+    }
+
+    fun touchConfig(into: TouchConfig = TouchConfig()): TouchConfig = into.apply {
+        mode = touchMode
+        forward = touchForward
+        penBlocks = penBlocksTouch
+        penCooldownMs = this@Settings.penCooldownMs.toLong()
+        maxFingerMm = this@Settings.maxFingerMm
+        edgeMarginMm = this@Settings.edgeMarginMm
+        tapMaxMs = this@Settings.tapMaxMs.toLong()
+        gestures = (2..4).any { gesture(it) != Action.None }
+    }
+
+    fun resetAll() = put { clear() }
+}

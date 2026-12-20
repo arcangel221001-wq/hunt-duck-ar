@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Trazo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/trazo_bg</item>
+        <item name="android:statusBarColor">@color/trazo_bg</item>
+        <item name="android:navigationBarColor">@color/trazo_bg</item>
+    </style>
+
+    <style name="Theme.Trazo.Fullscreen">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">false</item>
+    </style>
+</resources>

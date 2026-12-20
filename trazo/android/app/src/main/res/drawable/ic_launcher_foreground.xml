@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Trazo que deja la punta -->
+    <path
+        android:pathData="M36,73 C44,82 52,64 61,72 S75,82 81,69"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFF7A59"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Lápiz inclinado 45° -->
+    <group
+        android:pivotX="54"
+        android:pivotY="52"
+        android:rotation="45">
+        <path
+            android:fillColor="#FFF5F3FF"
+            android:pathData="M48,30 L60,30 L60,64 L48,64 Z" />
+        <path
+            android:fillColor="#FFA5B4FC"
+            android:pathData="M48,24 Q48,21 51,21 L57,21 Q60,21 60,24 L60,30 L48,30 Z" />
+        <path
+            android:fillColor="#FFF5F3FF"
+            android:pathData="M48,64 L60,64 L54,76 Z" />
+        <path
+            android:fillColor="#FF1E1B4B"
+            android:pathData="M52,72 L56,72 L54,76 Z" />
+    </group>
+</vector>
