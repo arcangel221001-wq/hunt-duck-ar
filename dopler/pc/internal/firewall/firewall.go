@@ -10,6 +10,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"html"
+	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf16"
 )
@@ -56,12 +59,33 @@ type Rule struct {
 	Profiles string // «Any» o una lista como «Private, Public»
 }
 
+// Product es otro programa de seguridad con firewall propio (McAfee, Norton,
+// Avast...). Esos firewalls tienen sus propias reglas: el permiso de Windows no
+// les sirve.
+type Product struct {
+	Name    string
+	Enabled bool
+}
+
 // Result es el diagnóstico completo.
 type Result struct {
 	Supported bool // false fuera de Windows
 	Networks  []Network
 	Profiles  []Profile
 	Rules     []Rule
+	Others    []Product // firewalls de otros programas (no se pueden revisar por dentro)
+}
+
+// OtherFirewalls da los nombres de los firewalls de otros programas que están
+// encendidos.
+func (r Result) OtherFirewalls() []string {
+	var out []string
+	for _, p := range r.Others {
+		if p.Enabled && p.Name != "" && !strings.Contains(strings.ToLower(p.Name), "windows") {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
 
 // Blocked devuelve las redes desde las que la tableta no podría conectarse.
@@ -111,6 +135,12 @@ func Parse(report string) (Result, error) {
 				res.Rules = append(res.Rules, Rule{
 					Name: unb64(f[1]), Inbound: f[2] == "Inbound", Allow: f[3] == "Allow", Enabled: f[4] == "True", Profiles: f[5],
 				})
+			}
+		case "AVFW":
+			if len(f) >= 3 {
+				// productState: el segundo byte vale 0x10 u 0x11 si está encendido.
+				state, _ := strconv.ParseUint(f[2], 10, 32)
+				res.Others = append(res.Others, Product{Name: unb64(f[1]), Enabled: state&0x1000 != 0})
 			}
 		case "END":
 			complete = true
@@ -272,14 +302,17 @@ foreach ($p in @(Get-NetConnectionProfile)) { "NET$T$(E $p.InterfaceAlias)$T$(E 
 foreach ($f in @(Get-NetFirewallProfile)) { "FW$T$($f.Name)$T$($f.Enabled)$T$($f.DefaultInboundAction)$T$($f.AllowInboundRules)" }
 ` + rulesForExe + `
 foreach ($r in $rules) { "RULE$T$(E $r.DisplayName)$T$($r.Direction)$T$($r.Action)$T$($r.Enabled)$T$($r.Profile)" }
+try { foreach ($a in @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct -ErrorAction Stop)) { "AVFW$T$(E $a.displayName)$T$($a.productState)" } } catch {}
 'END'
 `
 }
 
 // allowScript (con permisos de administrador) quita las reglas que bloquean al
 // programa y agrega una que lo permite en cualquier red, pero solo desde la
-// misma subred: la de la tableta.
-func allowScript(exe string) string {
+// misma subred: la de la tableta. Si algo falla, escribe el mensaje de Windows
+// en la salida y en errFile (si no está vacío): con el aviso de administrador
+// no hay otra forma de leerlo.
+func allowScript(exe, errFile string) string {
 	return `$ErrorActionPreference = 'Stop'
 try {
 	$exe = ` + psQuote(exe) + `
@@ -290,6 +323,10 @@ try {
 	New-NetFirewallRule -DisplayName $name -Description 'Deja que la tableta se conecte a Dopler desde la misma red.' -Direction Inbound -Action Allow -Program $exe -Profile Any -RemoteAddress LocalSubnet | Out-Null
 	exit 0
 } catch {
+	$msg = "$($_.Exception.Message)"
+	$msg
+	$errFile = ` + psQuote(errFile) + `
+	if ($errFile) { try { [IO.File]::WriteAllText($errFile, $msg) } catch {} }
 	exit 3
 }
 `
@@ -305,4 +342,39 @@ $old = @($rules | ForEach-Object { $_.Name })
 if ($old.Count -gt 0) { Remove-NetFirewallRule -Name $old }
 exit 0
 `
+}
+
+var (
+	clixmlError = regexp.MustCompile(`<S S="Error">([^<]*)</S>`)
+	clixmlChar  = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
+	spaces      = regexp.MustCompile(`\s+`)
+)
+
+// readableErrors convierte en una línea lo que PowerShell escribió como error.
+// Con -EncodedCommand y la salida redirigida lo manda en CLIXML («#< CLIXML» y
+// luego <S S="Error">…</S>, con los saltos de línea como _x000D__x000A_); del
+// CLIXML se quedan solo los errores, no el progreso.
+func readableErrors(s string) string {
+	s = strings.TrimSpace(s)
+	if rest, ok := strings.CutPrefix(s, "#< CLIXML"); ok {
+		var b strings.Builder
+		for _, m := range clixmlError.FindAllStringSubmatch(rest, -1) {
+			text := html.UnescapeString(m[1])
+			b.WriteString(clixmlChar.ReplaceAllStringFunc(text, func(c string) string {
+				n, _ := strconv.ParseUint(c[2:6], 16, 16)
+				return string(rune(n))
+			}))
+		}
+		s = b.String()
+	}
+	return oneLine(s)
+}
+
+// oneLine junta un texto en una sola línea y lo recorta si es muy largo.
+func oneLine(s string) string {
+	s = strings.TrimSpace(spaces.ReplaceAllString(s, " "))
+	if r := []rune(s); len(r) > 500 {
+		s = string(r[:500]) + "…"
+	}
+	return s
 }

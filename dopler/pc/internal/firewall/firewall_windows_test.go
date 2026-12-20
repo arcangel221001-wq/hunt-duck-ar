@@ -33,7 +33,8 @@ func isAdmin(t *testing.T) bool {
 // programa de prueba, le agrega la regla de Dopler (directo y por el aviso de
 // administrador) y la quita al terminar.
 func TestRealFirewall(t *testing.T) {
-	exe := filepath.Join(t.TempDir(), "dopler prueba ñ's.exe") // espacio, ñ y comilla a propósito
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "dopler prueba ñ's.exe") // espacio, ñ y comilla a propósito
 	res, err := Check(exe)
 	if err != nil {
 		t.Fatal(err)
@@ -43,10 +44,32 @@ func TestRealFirewall(t *testing.T) {
 	if !res.Supported || len(res.Profiles) != 3 || len(res.Rules) != 0 {
 		t.Fatalf("diagnóstico inesperado para un programa nuevo: %+v", res)
 	}
+	if len(res.OtherFirewalls()) != 0 {
+		t.Logf("otros firewalls: %v", res.OtherFirewalls())
+	}
 	if !isAdmin(t) {
 		t.Skip("sin permisos de administrador: no se prueba agregar la regla")
 	}
-	t.Cleanup(func() { _, _, _ = runPS(removeScript(exe), time.Minute) })
+	plain := filepath.Join(dir, "dopler-simple.exe")
+	t.Cleanup(func() {
+		for _, p := range []string{exe, plain} {
+			_, _, _ = runPS(removeScript(p), time.Minute)
+		}
+	})
+	info, _, _ := runPS(`$s = Get-Service MpsSvc; "servicio del firewall: $($s.Status) ($($s.StartType)); $([Environment]::OSVersion.VersionString)"`, time.Minute)
+	t.Logf("equipo: %s", strings.TrimSpace(info))
+
+	// 0) Reglas de bloqueo (como las que deja «Cancelar») con una ruta simple y
+	//    con la difícil, para saber cuál falla si algo falla.
+	for _, p := range []string{plain, exe} {
+		block := `New-NetFirewallRule -DisplayName 'bloqueo de prueba' -Direction Inbound -Action Block -Program ` + psQuote(p) + ` -Profile Any | Out-Null`
+		if _, _, err := runPS(block, time.Minute); err != nil {
+			t.Errorf("no se pudo crear la regla de bloqueo de prueba para %s: %v", p, err)
+		}
+	}
+	if t.Failed() {
+		t.FailNow()
+	}
 
 	verify := func(how string) {
 		t.Helper()
@@ -64,19 +87,17 @@ func TestRealFirewall(t *testing.T) {
 		}
 	}
 
-	// 1) El script tal cual (ya somos administradores), con una regla de
-	//    bloqueo previa como la que deja «Cancelar».
-	block := `New-NetFirewallRule -DisplayName 'bloqueo de prueba' -Direction Inbound -Action Block -Program ` + psQuote(exe) + ` -Profile Any | Out-Null`
-	if _, code, err := runPS(block, time.Minute); err != nil || code != 0 {
-		t.Fatalf("no se pudo crear la regla de bloqueo de prueba: %v (código %d)", err, code)
-	}
+	// 1) El script tal cual (ya somos administradores) quita el bloqueo.
 	if res, _ := Check(exe); len(res.Rules) != 1 || res.Rules[0].Allow {
 		t.Fatalf("la regla de bloqueo de prueba no aparece: %+v", res.Rules)
 	}
-	if out, code, err := runPS(allowScript(exe), time.Minute); err != nil || code != 0 {
-		t.Fatalf("allowScript falló: %v (código %d) %s", err, code, out)
+	if out, _, err := runPS(allowScript(exe, ""), time.Minute); err != nil {
+		t.Fatalf("allowScript falló: %v %s", err, out)
 	}
 	verify("allowScript")
+	if res, _ := Check(plain); len(res.Rules) != 1 || res.Rules[0].Allow {
+		t.Fatalf("allowScript tocó las reglas de otro programa: %+v", res.Rules)
+	}
 
 	// 2) Por el camino real: ShellExecuteEx con «runas» (sin aviso, porque ya
 	//    somos administradores). Repetirlo no debe duplicar la regla.

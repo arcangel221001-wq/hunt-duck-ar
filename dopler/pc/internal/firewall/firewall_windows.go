@@ -3,6 +3,7 @@
 package firewall
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -33,21 +34,41 @@ func psArgs(script string) []string {
 	return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-EncodedCommand", encodeCommand(script)}
 }
 
-// runPS ejecuta un script sin abrir ventanas y devuelve su salida y su código.
+// psError es un script de PowerShell que terminó con un código distinto de 0.
+type psError struct {
+	Code int
+	Text string // el mensaje de Windows, si se pudo leer
+}
+
+func (e *psError) Error() string {
+	if e.Text == "" {
+		return fmt.Sprintf("PowerShell terminó con el código %d", e.Code)
+	}
+	return fmt.Sprintf("Windows respondió: «%s» (código %d)", e.Text, e.Code)
+}
+
+// runPS ejecuta un script sin abrir ventanas y devuelve su salida y su código;
+// si el código no es 0, el error lleva lo que el script escribió como error.
 func runPS(script string, timeout time.Duration) (string, int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, powershellPath(), psArgs(script)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
-	out, err := cmd.Output()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
-		return string(out), 0, nil
+		return stdout.String(), 0, nil
 	case errors.As(err, &ee):
-		return string(out), ee.ExitCode(), nil
+		text := readableErrors(stderr.String())
+		if text == "" {
+			text = oneLine(stdout.String())
+		}
+		return stdout.String(), ee.ExitCode(), &psError{Code: ee.ExitCode(), Text: text}
 	default:
-		return string(out), -1, err
+		return stdout.String(), -1, err
 	}
 }
 
@@ -89,9 +110,18 @@ const (
 // Allow agrega la regla de Dopler. Windows muestra el aviso de «Control de
 // cuentas de usuario»; si se toca «No», devuelve ErrCanceled. El aviso se pide
 // desde la ventana de la consola para que aparezca al frente y no escondido en
-// la barra de tareas.
+// la barra de tareas. Si Windows rechaza la regla, el error trae su mensaje.
 func Allow(exe string) error {
-	return runElevated(allowScript(exe), 5*time.Minute)
+	errFile := filepath.Join(os.TempDir(), fmt.Sprintf("dopler-firewall-%d-%d.txt", os.Getpid(), time.Now().UnixNano()))
+	defer os.Remove(errFile)
+	err := runElevated(allowScript(exe, errFile), 5*time.Minute)
+	var pe *psError
+	if errors.As(err, &pe) {
+		if b, rerr := os.ReadFile(errFile); rerr == nil {
+			pe.Text = oneLine(string(b))
+		}
+	}
+	return err
 }
 
 func runElevated(script string, timeout time.Duration) error {
@@ -138,7 +168,7 @@ func runElevated(script string, timeout time.Duration) error {
 		return err
 	}
 	if code != 0 {
-		return fmt.Errorf("PowerShell no pudo cambiar el firewall (código %d)", code)
+		return &psError{Code: int(code)}
 	}
 	return nil
 }

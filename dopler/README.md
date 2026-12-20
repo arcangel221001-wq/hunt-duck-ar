@@ -206,12 +206,17 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
      *públicas*). Si la ventana de Dopler dice «ATENCIÓN: el firewall…», escribe `F`, pulsa
      Enter y toca *Sí* en el aviso de Windows. Dopler agrega un permiso que solo acepta
      equipos de la misma red. También puedes escribir `F` aunque no salga el aviso.
-  3. **Misma red:** la app muestra la IP de la tableta y la PC muestra la suya; deben ser de
+     Si la ventana dice «Windows respondió: …», ese es el motivo exacto del rechazo.
+  3. **Antivirus con firewall propio** (McAfee, Norton, Avast, ESET, Kaspersky…; muchas
+     laptops traen McAfee de fábrica). Ese firewall no usa el permiso de Windows: si la
+     ventana de Dopler dice «Aviso: … también tiene firewall», permite a Dopler en ese
+     programa o páusalo unos minutos para probar.
+  4. **Misma red:** la app muestra la IP de la tableta y la PC muestra la suya; deben ser de
      la misma red (por ejemplo, `192.168.1.…` en las dos). Si no aparece sola, escribe la IP
      de la PC en *Conectar por dirección IP*.
-  4. Las redes de **escuela, oficina o invitados** suelen impedir que los equipos se vean
+  5. Las redes de **escuela, oficina o invitados** suelen impedir que los equipos se vean
      entre sí: ahí usa el cable USB.
-  5. Usa **Dopler en las dos**: el programa viejo «Trazo» no es compatible (la app lo avisa).
+  6. Usa **Dopler en las dos**: el programa viejo «Trazo» no es compatible (la app lo avisa).
 - **Por cable USB no conecta.** La PC descarga sola las herramientas de Google (adb) la
   primera vez; necesita internet solo para eso. Luego:
   1. Usa un cable **de datos** (algunos solo cargan).

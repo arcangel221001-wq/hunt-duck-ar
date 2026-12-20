@@ -234,7 +234,7 @@ class MainActivity : ComponentActivity() {
                 Text("¿No aparece tu PC?", fontWeight = FontWeight.SemiBold, color = Coral)
                 Hint("• En la PC abre Dopler y deja su ventana abierta: debe decir «Esperando a la tableta…».")
                 Hint("• Las dos en la misma red Wi-Fi: la IP que muestra la PC debe ser de la misma red que esta tableta$sameStart. Puedes escribirla abajo.")
-                Hint("• En Windows: si la ventana de Dopler dice «ATENCIÓN: el firewall…», escribe F en ella, pulsa Enter y acepta el aviso.")
+                Hint("• En Windows: si la ventana de Dopler dice «ATENCIÓN: el firewall…», escribe F en ella, pulsa Enter y acepta el aviso. Si avisa que un antivirus (McAfee, Norton…) tiene firewall, permite a Dopler en ese antivirus.")
                 Hint("• Las redes de escuela, de oficina o de invitados no dejan que los equipos se vean: usa el cable USB.")
                 Hint("• Usa Dopler en las dos: el programa viejo «Trazo» no es compatible.")
             }

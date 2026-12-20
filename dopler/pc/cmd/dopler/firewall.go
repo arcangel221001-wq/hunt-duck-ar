@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -53,6 +54,11 @@ func (f *firewallFix) check(after bool) {
 			f.con.Logf("ATENCIÓN: el firewall de Windows no deja que la tableta se conecte por la red %s: %s.", n.Describe(), n.Why)
 		}
 		f.con.Logf("  → Escribe F y pulsa Enter para permitir a Dopler en el firewall (Windows pedirá confirmación).")
+	}
+	// El permiso de Windows no sirve con el firewall de un antivirus (McAfee,
+	// Norton...): ese hay que ajustarlo en el propio antivirus.
+	if others := res.OtherFirewalls(); len(others) > 0 {
+		f.con.Logf("Aviso: %s también tiene firewall. Si la tableta no encuentra esta PC por Wi-Fi, permite a Dopler (%s) en ese programa, o páusalo unos minutos para probar.", strings.Join(others, " y "), filepath.Base(exe))
 	}
 }
 

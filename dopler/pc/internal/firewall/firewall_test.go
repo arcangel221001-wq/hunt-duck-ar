@@ -3,6 +3,7 @@ package firewall
 import (
 	"encoding/base64"
 	"encoding/binary"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -159,12 +160,61 @@ func TestQuoteAndEncode(t *testing.T) {
 	if string(utf16.Decode(u)) != script {
 		t.Fatal("encodeCommand no conserva el script")
 	}
-	for _, s := range []string{allowScript(`C:\x.exe`), removeScript(`C:\x.exe`)} {
+	for _, s := range []string{allowScript(`C:\x.exe`, ""), removeScript(`C:\x.exe`)} {
 		if !strings.Contains(s, `$exe = 'C:\x.exe'`) {
 			t.Fatalf("script sin la ruta:\n%s", s)
 		}
 	}
-	if !strings.Contains(allowScript(`C:\x.exe`), "-RemoteAddress LocalSubnet") {
+	allow := allowScript(`C:\x.exe`, `C:\Users\O'Neil\AppData\Local\Temp\dopler-1.txt`)
+	if !strings.Contains(allow, "-RemoteAddress LocalSubnet") {
 		t.Fatal("la regla debe limitarse a la subred local")
+	}
+	if !strings.Contains(allow, `$errFile = 'C:\Users\O''Neil\AppData\Local\Temp\dopler-1.txt'`) {
+		t.Fatal("el script debe dejar el error en el archivo indicado")
+	}
+}
+
+func TestOtherFirewalls(t *testing.T) {
+	avfw := func(name string, state int) string {
+		return strings.Join([]string{"AVFW", b64(name), strconv.Itoa(state)}, "\t")
+	}
+	r := parse(t,
+		netLine("Wi-Fi", "Casa", "Private", "Internet"),
+		fwLine("Domain", "False", "NotConfigured", "NotConfigured"),
+		fwLine("Private", "False", "NotConfigured", "NotConfigured"),
+		fwLine("Public", "False", "NotConfigured", "NotConfigured"),
+		avfw("McAfee Firewall", 0x041000),     // encendido
+		avfw("Norton Firewall", 0x061100),     // encendido (con otro byte de estado)
+		avfw("Avast Firewall", 0x040000),      // apagado
+		avfw("ESET Firewall", 0x040100),       // apagado (en pausa)
+		avfw("Firewall de Windows", 0x041000), // nunca se cuenta como otro programa
+	)
+	if len(r.Blocked()) != 0 {
+		t.Fatalf("con el firewall de Windows apagado no debía bloquear: %+v", r.Blocked())
+	}
+	got := strings.Join(r.OtherFirewalls(), ", ")
+	if got != "McAfee Firewall, Norton Firewall" {
+		t.Fatalf("OtherFirewalls = %q", got)
+	}
+	if n := len(parse(t, netLine("Wi-Fi", "Casa", "Private", "Internet")).OtherFirewalls()); n != 0 {
+		t.Fatalf("sin AVFW no debía haber otros firewalls (%d)", n)
+	}
+}
+
+func TestReadableErrors(t *testing.T) {
+	clixml := "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\">" +
+		"<Obj S=\"progress\" RefId=\"0\"><TN RefId=\"0\"><T>System.Management.Automation.PSCustomObject</T></TN>" +
+		"<MS><I64 N=\"SourceId\">1</I64><PR N=\"Record\"><AV>Preparando módulos para el primer uso.</AV></PR></MS></Obj>" +
+		"<S S=\"Error\">New-NetFirewallRule : Acceso denegado. _x000D__x000A_</S>" +
+		"<S S=\"Error\">En línea: 1 Carácter: 1 &lt;regla&gt; _x005F_x0041_ _x000D__x000A_</S></Objs>"
+	want := "New-NetFirewallRule : Acceso denegado. En línea: 1 Carácter: 1 <regla> _x0041_"
+	if got := readableErrors(clixml); got != want {
+		t.Fatalf("readableErrors(CLIXML)\n got %q\nwant %q", got, want)
+	}
+	if got := readableErrors("  Error normal\r\n  en dos líneas \n"); got != "Error normal en dos líneas" {
+		t.Fatalf("readableErrors(texto) = %q", got)
+	}
+	if got := readableErrors(strings.Repeat("ñ", 600)); len([]rune(got)) != 501 {
+		t.Fatalf("no recortó un error muy largo (%d)", len([]rune(got)))
 	}
 }
