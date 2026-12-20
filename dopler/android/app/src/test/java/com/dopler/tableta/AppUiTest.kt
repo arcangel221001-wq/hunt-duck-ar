@@ -14,6 +14,7 @@ import com.dopler.tableta.ui.SettingsActivity
 import com.dopler.tableta.ui.TabletActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -152,7 +153,14 @@ class AppUiTest {
 
     @Test
     fun screensOpenWithoutErrors() {
-        launch(MainActivity::class.java) { idle(100) }
+        launch(MainActivity::class.java) {
+            idle(100)
+            val main = it.get()
+            assertFalse("los consejos no deben salir enseguida", main.showTips)
+            // Sin ninguna PC, a los pocos segundos aparecen los consejos de «¿No aparece tu PC?».
+            idle(MainActivity.TIPS_AFTER_MS + 2500)
+            assertTrue("faltan los consejos tras buscar sin éxito", main.showTips || main.foundCount > 0)
+        }
         launch(SettingsActivity::class.java) { idle(100) }
         launch(MenuEditorActivity::class.java) { idle(100) }
     }

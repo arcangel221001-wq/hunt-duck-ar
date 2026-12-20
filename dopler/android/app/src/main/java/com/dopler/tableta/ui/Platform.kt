@@ -18,6 +18,7 @@ import com.dopler.tableta.DoplerApp
 import com.dopler.tableta.net.Connection
 import com.dopler.tableta.net.DeviceInfo
 import com.dopler.tableta.net.SocketBinder
+import com.dopler.tableta.net.sameSubnet
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -130,19 +131,6 @@ class NetworkBinder(context: Context) : SocketBinder {
             }
         }
         return null
-    }
-
-    private fun sameSubnet(a: InetAddress, b: InetAddress, prefix: Int): Boolean {
-        val x = a.address
-        val y = b.address
-        var bits = prefix
-        for (i in x.indices) {
-            if (bits <= 0) return true
-            val mask = if (bits >= 8) 0xFF else (0xFF shl (8 - bits)) and 0xFF
-            if ((x[i].toInt() and mask) != (y[i].toInt() and mask)) return false
-            bits -= 8
-        }
-        return true
     }
 
     override fun bind(socket: Socket, target: InetAddress) {

@@ -167,9 +167,17 @@ class Connection(
         }
     }
 
+    /**
+     * El usuario pidió cerrar. Se marca antes de mandar BYE: la PC cierra en
+     * cuanto lo recibe, y si el hilo lector ve ese cierre antes que el de envío,
+     * no debe informarlo como «la PC cerró la conexión» (ni reintentar).
+     */
+    @Volatile private var userClosing = false
+
     /** Cierra la sesión avisando a la PC (suelta lápiz, dedos y teclas allá). */
     fun close() {
         if (closed.get()) return
+        userClosing = true
         if (acceptInput && queue.offer(Out.Bye)) {
             // Por si el envío está trabado: cerrar de todos modos.
             thread(name = "dopler-cierre", isDaemon = true) {
@@ -208,9 +216,17 @@ class Connection(
             out = s.getOutputStream()
             val reader = MessageReader(BufferedInputStream(s.getInputStream(), 64 * 1024))
 
-            val first = reader.read()
-            if (first.type != Wire.MSG_SERVER_HELLO) throw ProtocolException("saludo inesperado (${first.type})")
-            val sh = ServerHello.decode(first.payload)
+            val sh = try {
+                val first = reader.read()
+                if (first.type != Wire.MSG_SERVER_HELLO) throw ProtocolException("saludo inesperado (${first.type})")
+                ServerHello.decode(first.payload)
+            } catch (e: ProtocolException) {
+                throw Fatal(
+                    "En $host respondió un programa que no es Dopler (o una versión vieja, como «Trazo»). " +
+                        "Ciérralo y abre Dopler en la PC.",
+                    retry = false,
+                )
+            }
             gotHello = true
             serverName = sh.name.ifBlank { host }
             if (sh.version != Wire.VERSION) {
@@ -387,7 +403,9 @@ class Connection(
         runCatching { socket?.close() }
         runCatching { udp?.close() }
         queue.clear()
-        listener.onStatus(this, Status.Closed(reason, retry, user))
+        val status = if (userClosing) Status.Closed("Desconectado.", retry = false, userInitiated = true)
+        else Status.Closed(reason, retry, user)
+        listener.onStatus(this, status)
     }
 
     // ------------------------------------------------------------------

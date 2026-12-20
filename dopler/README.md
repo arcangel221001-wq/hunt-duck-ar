@@ -84,8 +84,8 @@ con el dedo también funciona, pero sin presión.
 1. En la tableta activa las **opciones de desarrollador**: *Ajustes → Acerca de la
    tableta → Información de software* → toca 7 veces *Número de compilación*.
 2. En *Ajustes → Opciones de desarrollador*, activa **Depuración USB**.
-3. Abre Dopler en la PC y conecta el cable. Si la PC dice que falta `adb`, ejecuta una
-   vez `dopler --instalar-adb` (descarga las herramientas oficiales de Google, unos 7 MB).
+3. Abre Dopler en la PC y conecta el cable. La primera vez, la PC descarga sola las
+   herramientas USB oficiales de Google (`adb`, unos 7 MB).
 4. En la tableta acepta «¿Permitir depuración USB?» (marca *Permitir siempre*).
 5. En la app, la PC aparece marcada **USB**: tócala (o usa *Conectar por USB*).
 
@@ -200,11 +200,33 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
 
 ## 6. Solución de problemas
 
-- **La tableta no encuentra la PC por Wi-Fi:** revisa que estén en la misma red, que
-  el firewall permita Dopler (la red debe ser *privada* en Windows) y escribe la IP a mano.
+- **La tableta no encuentra la PC por Wi-Fi.** Revisa en este orden:
+  1. El programa debe estar abierto en la PC (su ventana dice «Esperando a la tableta…»).
+  2. **Firewall de Windows** (la causa más común: Windows 11 marca las redes nuevas como
+     *públicas*). Si la ventana de Dopler dice «ATENCIÓN: el firewall…», escribe `F`, pulsa
+     Enter y toca *Sí* en el aviso de Windows. Dopler agrega un permiso que solo acepta
+     equipos de la misma red. También puedes escribir `F` aunque no salga el aviso.
+  3. **Misma red:** la app muestra la IP de la tableta y la PC muestra la suya; deben ser de
+     la misma red (por ejemplo, `192.168.1.…` en las dos). Si no aparece sola, escribe la IP
+     de la PC en *Conectar por dirección IP*.
+  4. Las redes de **escuela, oficina o invitados** suelen impedir que los equipos se vean
+     entre sí: ahí usa el cable USB.
+  5. Usa **Dopler en las dos**: el programa viejo «Trazo» no es compatible (la app lo avisa).
+- **Por cable USB no conecta.** La PC descarga sola las herramientas de Google (adb) la
+  primera vez; necesita internet solo para eso. Luego:
+  1. Usa un cable **de datos** (algunos solo cargan).
+  2. Activa *Opciones de desarrollador → Depuración USB* en la tableta y toca **Permitir**
+     en «¿Permitir depuración USB?» (marca *Permitir siempre*).
+  3. En Samsung, apaga *Ajustes → Seguridad y privacidad → Bloqueador automático*: bloquea
+     los comandos por USB.
+  4. Si la PC con Windows no muestra «USB: … listo» al conectar la tableta, instala el
+     [driver USB de Samsung](https://developer.samsung.com/android-usb-driver) y vuelve a
+     conectar.
 - **«El cable USB está listo, pero el programa Dopler no está abierto en la PC»:** abre
   el programa en la PC (o espera a que diga «USB: … listo»).
 - **La PC dice que la tableta «pide permiso»:** acepta el aviso de depuración USB en la tableta.
+- **El programa de la PC se queda «congelado»:** ya no pasa al hacer clic en su ventana;
+  si usas una versión anterior, pulsa Esc o Enter en la ventana para que siga.
 - **No hay presión:** en la tableta, *Probar lápiz y gestos* debe mostrar que la presión
   cambia; en la PC, el programa de dibujo debe usar Windows Ink (sección 4).
 - **El lápiz no llega a las esquinas o los círculos salen ovalados:** en *Ajustes →
@@ -264,7 +286,10 @@ dopler/
 ## 8. Privacidad y seguridad
 
 - Todo funciona en tu red local o por el cable: no hay cuentas, ni servidores, ni
-  conexión a internet (salvo `--instalar-adb`, que descarga `adb` de Google).
+  conexión a internet (salvo la primera vez, para descargar `adb` de Google si no está;
+  `--sin-adb` lo evita).
+- En Windows, la tecla `F` agrega en el firewall un permiso solo para Dopler y solo para
+  equipos de la misma red (subred local); Windows pide confirmación antes.
 - Una tableta nueva solo puede conectarse por Wi-Fi si escribe el PIN que muestra la
   PC. Después se identifica con una clave propia (HMAC-SHA256), sin volver a pedirlo.
   `dopler --olvidar` borra los emparejamientos.

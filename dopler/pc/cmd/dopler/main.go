@@ -90,6 +90,7 @@ func run() int {
 	}
 	flag.Parse()
 
+	prepareConsole()
 	con := &console{tty: isTerminal(os.Stdout)}
 	fail := func(format string, args ...any) int {
 		con.Printf("\nERROR: "+format+"\n", args...)
@@ -113,7 +114,7 @@ func run() int {
 		return 0
 	}
 	if *installADB {
-		p, err := server.InstallADB(server.LocalADBDir(cfg.Path()), con.Logf)
+		p, err := server.InstallADB(context.Background(), server.LocalADBDir(cfg.Path()), con.Logf)
 		if err != nil {
 			return fail("no se pudo instalar adb: %v", err)
 		}
@@ -188,18 +189,46 @@ func run() int {
 	defer cancel()
 	var adbWG sync.WaitGroup
 	if !*noADB {
-		if p := server.FindADB(server.LocalADBDir(cfg.Path())); p != "" {
-			con.Printf("  • Cable USB: listo (adb encontrado). Conecta la tableta con «Depuración USB» activada.\n")
+		dir := server.LocalADBDir(cfg.Path())
+		runADB := func(p string) {
 			a := &server.ADB{Path: p, Port: srv.Port(), Logf: con.Logf}
-			adbWG.Add(1)
-			go func() { defer adbWG.Done(); a.Run(ctx) }()
-		} else {
-			con.Printf("  • Cable USB: falta adb. Ejecuta «dopler --instalar-adb» una vez (descarga 7 MB de Google),\n" +
-				"               o usa «Anclaje USB» en la tableta (ver README).\n")
+			a.Run(ctx)
 		}
+		adbWG.Add(1)
+		if p := server.FindADB(dir); p != "" {
+			con.Printf("  • Cable USB: listo. Conecta la tableta con «Depuración USB» activada.\n")
+			go func() { defer adbWG.Done(); runADB(p) }()
+		} else {
+			// Sin adb no funciona el cable: se descarga solo, una vez, de Google.
+			con.Printf("  • Cable USB: descargando las herramientas USB de Google (adb, 7 MB, solo esta vez)...\n")
+			go func() {
+				defer adbWG.Done()
+				p, err := server.InstallADB(ctx, dir, func(string, ...any) {})
+				if err != nil {
+					if ctx.Err() == nil {
+						con.Logf("USB: no se pudo descargar adb (%v). Revisa el internet de esta PC y vuelve a abrir Dopler; mientras, usa Wi-Fi.", err)
+					}
+					return
+				}
+				con.Logf("USB: herramientas listas. Conecta la tableta con «Depuración USB» activada.")
+				runADB(p)
+			}()
+		}
+		con.Printf("           Si por cable no aparece «USB: … listo»: usa un cable de datos, activa la depuración USB\n" +
+			"           y toca «Permitir» en la tableta (en Samsung, apaga también «Bloqueador automático»).\n")
+	}
+	if runtime.GOOS == "windows" {
+		con.Printf("  • Si la tableta no encuentra esta PC por Wi-Fi, escribe F y pulsa Enter (permiso en el firewall).\n")
 	}
 	con.Printf("\nEsperando a la tableta... (Ctrl+C para salir)\n\n")
 
+	if runtime.GOOS == "windows" {
+		fw := &firewallFix{con: con}
+		go fw.check(false)
+		if isTerminal(os.Stdin) {
+			go readCommands(con, fw)
+		}
+	}
 	go statusLoop(ctx, con, srv, eng)
 
 	sig := make(chan os.Signal, 1)

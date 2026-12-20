@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -51,6 +52,8 @@ import com.dopler.tableta.BuildConfig
 import com.dopler.tableta.DoplerApp
 import com.dopler.tableta.net.Discovery
 import com.dopler.tableta.net.FoundPc
+import com.dopler.tableta.net.LocalAddress
+import com.dopler.tableta.net.LocalNetwork
 import com.dopler.tableta.net.Wire
 
 class MainActivity : ComponentActivity() {
@@ -58,6 +61,20 @@ class MainActivity : ComponentActivity() {
     private var found by mutableStateOf(emptyList<FoundPc>())
     private var discovery: Discovery? = null
     private var stylus by mutableStateOf(false)
+    private var locals by mutableStateOf(emptyList<LocalAddress>())
+    internal var showTips by mutableStateOf(false)
+        private set
+    internal val foundCount: Int get() = found.size
+    private var searchStartMs = 0L
+
+    /** Cada 2 s: las redes de la tableta y, si no aparece ninguna PC, los consejos. */
+    private val tick = object : Runnable {
+        override fun run() {
+            locals = LocalNetwork.addresses()
+            showTips = found.isEmpty() && SystemClock.elapsedRealtime() - searchStartMs > TIPS_AFTER_MS
+            main.postDelayed(this, 2000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,12 +91,15 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         stylus = hasStylus()
         discovery = Discovery({ list -> main.post { found = list } }).also { it.start() }
+        searchStartMs = SystemClock.elapsedRealtime()
+        main.post(tick)
     }
 
     override fun onPause() {
         super.onPause()
         discovery?.stop()
         discovery = null
+        main.removeCallbacks(tick)
     }
 
     private fun open(host: String, port: Int, name: String) {
@@ -125,11 +145,17 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.width(14.dp))
                             Hint("Buscando… Abre el programa Dopler en tu PC. Por Wi-Fi, las dos deben estar en la misma red; por cable, conéctalo con la depuración USB activada.")
                         }
+                        if (showTips) {
+                            Spacer(Modifier.height(14.dp))
+                            NotFoundTips()
+                        }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             for (pc in found) PcRow(pc) { open(pc.host, pc.port, pc.name) }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Hint(tabletNetworkText())
                 }
 
                 Section("Cable USB") {
@@ -172,6 +198,11 @@ class MainActivity : ComponentActivity() {
                         Button(onClick = go) { Text("Conectar") }
                     }
                     addressError?.let { Text(it, color = Bad, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+                    if (addressError == null) {
+                        LocalNetwork.otherNetworkHint(parseAddress(address)?.first ?: "", locals)?.let {
+                            Text(it, color = Coral, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -184,6 +215,28 @@ class MainActivity : ComponentActivity() {
                     (if (stylus) "✓ Lápiz detectado (S Pen u otro con presión). " else "No se detectó un lápiz activo: también funciona con el dedo, pero sin presión. ") +
                         "Versión ${BuildConfig.VERSION_NAME}.",
                 )
+            }
+        }
+    }
+
+    private fun tabletNetworkText(): String {
+        val lan = locals.filter { it.isLan }
+        return if (lan.isEmpty()) "Esta tableta no está conectada a ninguna red Wi-Fi (por cable USB no hace falta)."
+        else "Esta tableta: ${lan.joinToString(", ")}. La IP de la PC debe ser de la misma red."
+    }
+
+    @Composable
+    private fun NotFoundTips() {
+        val start = locals.firstOrNull { it.isLan && it.prefix == 24 }?.networkText()?.removeSuffix("x")
+        val sameStart = if (start != null) " (que empiece con $start)" else ""
+        Surface(shape = RoundedCornerShape(16.dp), color = PanelHi, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("¿No aparece tu PC?", fontWeight = FontWeight.SemiBold, color = Coral)
+                Hint("• En la PC abre Dopler y deja su ventana abierta: debe decir «Esperando a la tableta…».")
+                Hint("• Las dos en la misma red Wi-Fi: la IP que muestra la PC debe ser de la misma red que esta tableta$sameStart. Puedes escribirla abajo.")
+                Hint("• En Windows: si la ventana de Dopler dice «ATENCIÓN: el firewall…», escribe F en ella, pulsa Enter y acepta el aviso.")
+                Hint("• Las redes de escuela, de oficina o de invitados no dejan que los equipos se vean: usa el cable USB.")
+                Hint("• Usa Dopler en las dos: el programa viejo «Trazo» no es compatible.")
             }
         }
     }
@@ -207,5 +260,10 @@ class MainActivity : ComponentActivity() {
                 Text("Conectar", color = Coral, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+
+    companion object {
+        /** Tras este tiempo sin encontrar PCs se muestran los consejos. */
+        const val TIPS_AFTER_MS = 8000L
     }
 }

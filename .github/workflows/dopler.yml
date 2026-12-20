@@ -67,6 +67,8 @@ jobs:
       - run: go vet ./...
       - name: Lápiz y táctil virtuales de Windows
         run: go test -v -count=1 -run TestWindowsNativeInjection ./internal/inject
+      - name: Firewall de Windows (diagnóstico y permiso real)
+        run: go test -v -count=1 -run 'TestRealFirewall|TestShellExecuteInfoSize' ./internal/firewall
       - run: go test -count=1 ./...
 
   pc-macos:

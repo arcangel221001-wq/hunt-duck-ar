@@ -154,6 +154,16 @@ func (a *ADB) poll(ctx context.Context) {
 				a.Logf("USB: %s pide permiso. En la tableta toca «Permitir» en «¿Permitir depuración USB?»", name)
 			}
 			continue
+		case "offline":
+			if prev != "offline" {
+				a.Logf("USB: %s no responde. Desconecta y vuelve a conectar el cable (si sigue igual, apaga y prende la depuración USB).", name)
+			}
+			continue
+		case "no": // «no permissions»
+			if prev != "no" {
+				a.Logf("USB: no hay permiso para usar %s (en Linux falta la regla udev de Android; ver README).", name)
+			}
+			continue
 		case "device":
 		default:
 			continue
@@ -187,7 +197,7 @@ func (a *ADB) poll(ctx context.Context) {
 }
 
 // InstallADB descarga las Platform Tools oficiales de Google y extrae adb.
-func InstallADB(dest string, logf func(string, ...any)) (string, error) {
+func InstallADB(ctx context.Context, dest string, logf func(string, ...any)) (string, error) {
 	var url string
 	switch runtime.GOOS {
 	case "windows":
@@ -198,8 +208,13 @@ func InstallADB(dest string, logf func(string, ...any)) (string, error) {
 		url = "https://dl.google.com/android/repository/platform-tools-latest-linux.zip"
 	}
 	logf("Descargando %s ...", url)
-	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Get(url)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", err
 	}

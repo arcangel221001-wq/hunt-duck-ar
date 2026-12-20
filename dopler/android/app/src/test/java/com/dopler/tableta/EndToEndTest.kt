@@ -197,6 +197,21 @@ class EndToEndTest {
     }
 
     @Test
+    fun closeIsAlwaysUserInitiated() {
+        // La PC cierra en cuanto recibe BYE; aunque el hilo lector vea ese cierre
+        // primero, debe contar como «Desconectado» por el usuario y sin reintento.
+        repeat(20) { i ->
+            val rec = Recorder()
+            val conn = Connection("127.0.0.1", port, device, tokens, rec)
+            conn.start()
+            rec.next<Connection.Status.Connected>()
+            conn.close()
+            val closed = rec.next<Connection.Status.Closed>()
+            assertTrue("intento $i: ${closed.reason}", closed.userInitiated && !closed.retry)
+        }
+    }
+
+    @Test
     fun wifiPairingUdpAndToken() {
         val ip = lanAddress()
         assumeTrue("sin dirección de red local", ip != null)
