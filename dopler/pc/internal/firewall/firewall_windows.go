@@ -30,8 +30,21 @@ func powershellPath() string {
 	return filepath.Join(root, `System32\WindowsPowerShell\v1.0\powershell.exe`)
 }
 
+// psArgs no lleva «-WindowStyle Hidden» (la ventana ya se oculta al crear el
+// proceso): esa opción junto a -EncodedCommand es típica de programas
+// maliciosos y algunos antivirus bloquean por eso.
 func psArgs(script string) []string {
-	return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-EncodedCommand", encodeCommand(script)}
+	return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodeCommand(script)}
+}
+
+// longPath da la ruta completa y larga del programa: Windows rechaza («The
+// parameter is incorrect») reglas con nombres cortos como C:\Users\JOSPE~1\…,
+// que aparecen cuando el usuario tiene espacios o acentos en su nombre.
+func longPath(exe string) string {
+	if p, err := filepath.EvalSymlinks(exe); err == nil {
+		return p
+	}
+	return exe
 }
 
 // psError es un script de PowerShell que terminó con un código distinto de 0.
@@ -74,7 +87,7 @@ func runPS(script string, timeout time.Duration) (string, int, error) {
 
 // Check revisa el firewall para el programa exe (ruta completa).
 func Check(exe string) (Result, error) {
-	out, _, err := runPS(checkScript(exe), time.Minute)
+	out, _, err := runPS(checkScript(longPath(exe)), time.Minute)
 	if err != nil {
 		return Result{}, err
 	}
@@ -114,7 +127,7 @@ const (
 func Allow(exe string) error {
 	errFile := filepath.Join(os.TempDir(), fmt.Sprintf("dopler-firewall-%d-%d.txt", os.Getpid(), time.Now().UnixNano()))
 	defer os.Remove(errFile)
-	err := runElevated(allowScript(exe, errFile), 5*time.Minute)
+	err := runElevated(allowScript(longPath(exe), errFile), 5*time.Minute)
 	var pe *psError
 	if errors.As(err, &pe) {
 		if b, rerr := os.ReadFile(errFile); rerr == nil {

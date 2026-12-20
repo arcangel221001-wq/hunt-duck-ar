@@ -4,6 +4,7 @@ package firewall
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,8 +34,19 @@ func isAdmin(t *testing.T) bool {
 // programa de prueba, le agrega la regla de Dopler (directo y por el aviso de
 // administrador) y la quita al terminar.
 func TestRealFirewall(t *testing.T) {
-	dir := t.TempDir()
+	// Como en el uso real: el programa existe y su ruta es la larga (la carpeta
+	// temporal del CI es C:\Users\RUNNER~1\…).
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	exe := filepath.Join(dir, "dopler prueba ñ's.exe") // espacio, ñ y comilla a propósito
+	plain := filepath.Join(dir, "dopler-simple.exe")
+	for _, p := range []string{exe, plain} {
+		if err := os.WriteFile(p, []byte("MZ"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	res, err := Check(exe)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +62,6 @@ func TestRealFirewall(t *testing.T) {
 	if !isAdmin(t) {
 		t.Skip("sin permisos de administrador: no se prueba agregar la regla")
 	}
-	plain := filepath.Join(dir, "dopler-simple.exe")
 	t.Cleanup(func() {
 		for _, p := range []string{exe, plain} {
 			_, _, _ = runPS(removeScript(p), time.Minute)
@@ -58,6 +69,31 @@ func TestRealFirewall(t *testing.T) {
 	})
 	info, _, _ := runPS(`$s = Get-Service MpsSvc; "servicio del firewall: $($s.Status) ($($s.StartType)); $([Environment]::OSVersion.VersionString)"`, time.Minute)
 	t.Logf("equipo: %s", strings.TrimSpace(info))
+
+	// Solo informativo: qué rutas acepta este Windows en una regla.
+	short := t.TempDir() // con nombre corto en el CI
+	for _, p := range []string{filepath.Join(short, "no-existe.exe"), filepath.Join(dir, "no-existe.exe"), filepath.Join(short, "dopler-simple.exe")} {
+		if filepath.Base(p) == "dopler-simple.exe" {
+			_ = os.WriteFile(p, []byte("MZ"), 0o755)
+		}
+		_, _, err := runPS(`New-NetFirewallRule -DisplayName 'prueba de ruta' -Direction Inbound -Action Block -Program `+psQuote(p)+` -Profile Any | Out-Null`, time.Minute)
+		if err != nil {
+			t.Logf("Windows rechaza la regla para %s: %v", p, err)
+		} else {
+			t.Logf("Windows acepta la regla para %s", p)
+		}
+		_, _, _ = runPS(removeScript(p), time.Minute)
+	}
+	// El camino de Dopler con una ruta corta: Allow debe pasarla a la larga.
+	if short != dir && strings.Contains(short, "~") {
+		shortExe := filepath.Join(short, "dopler-simple.exe")
+		if err := Allow(shortExe); err != nil {
+			t.Errorf("Allow con ruta corta %s: %v", shortExe, err)
+		} else if res, _ := Check(shortExe); !res.HasDoplerRule() {
+			t.Errorf("Allow con ruta corta no dejó la regla de Dopler: %+v", res.Rules)
+		}
+		_, _, _ = runPS(removeScript(longPath(shortExe)), time.Minute)
+	}
 
 	// 0) Reglas de bloqueo (como las que deja «Cancelar») con una ruta simple y
 	//    con la difícil, para saber cuál falla si algo falla.
