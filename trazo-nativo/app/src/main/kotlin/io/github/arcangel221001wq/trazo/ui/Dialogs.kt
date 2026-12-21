@@ -1,0 +1,238 @@
+package io.github.arcangel221001wq.trazo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.Tools
+import io.github.arcangel221001wq.trazo.engine.Engine
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+@Composable
+fun Dialogs(m: AppModel, act: Actions) {
+    val close = { m.dialog = null }
+    when (m.dialog) {
+        "new" -> NewDialog(m, close)
+        "pen" -> PenDialog(m, close)
+        "gest" -> GestDialog(m, close)
+        "help" -> HelpDialog(close)
+        "about" -> AboutDialog(close)
+        "paper" -> PaperDialog(m, close)
+        "export" -> ExportDialog(m, act, close)
+        "renameLayer" -> {
+            val l = m.doc?.layers?.firstOrNull { it.id == m.renameLayerId }
+            if (l == null) SideEffect(close) else TextDialog("Nombre de la capa", l.name, close) { n -> m.act { it.setProps(l.id) { x -> x.name = n } } }
+        }
+        "renameDrawing" -> {
+            val d = m.galleryTarget
+            if (d == null) SideEffect(close) else TextDialog("Nombre del dibujo", d.name, close) { n -> m.store.io.execute { m.store.rename(d.id, n); m.refreshGallery() } }
+        }
+        "deleteDrawing" -> {
+            val d = m.galleryTarget
+            if (d == null) SideEffect(close) else Dlg("¿Borrar «${d.name}»?", close, actions = {
+                Btn("Cancelar", onClick = close)
+                Btn("Borrar", icon = "trash", pri = true) { close(); m.store.io.execute { m.store.delete(d.id); m.refreshGallery() } }
+            }) { Txt("El dibujo se borra de este dispositivo y no se puede recuperar.", color = Th.mu, lines = 3) }
+        }
+    }
+}
+
+@Composable
+fun TextDialog(title: String, value: String, close: () -> Unit, onOk: (String) -> Unit) {
+    var v by remember { mutableStateOf(value) }
+    val ok = { val n = v.trim(); if (n.isNotEmpty()) onOk(n.take(60)); close() }
+    Dlg(title, close, width = 380.dp, actions = { Btn("Cancelar", onClick = close); Btn("Listo", pri = true, onClick = ok) }) {
+        Field(v, { v = it.take(60) }, Modifier.fillMaxWidth(), onDone = ok)
+    }
+}
+
+@Composable
+fun NewDialog(m: AppModel, close: () -> Unit) {
+    var pi by remember { mutableIntStateOf(0) }
+    var dpi by remember { mutableStateOf("300") }
+    val p = PRESETS[pi]
+    var w by remember { mutableStateOf(if (p.mm) "%.1f".format(p.w) else p.w.toInt().toString()) }
+    var h by remember { mutableStateOf(if (p.mm) "%.1f".format(p.h) else p.h.toInt().toString()) }
+    var mm by remember { mutableStateOf(false) }
+    var paper by remember { mutableIntStateOf(0xFFFFFF) }
+    var name by remember { mutableStateOf("Sin título") }
+    fun pick(i: Int) {
+        pi = i; val q = PRESETS[i]; mm = q.mm
+        w = if (q.mm) "%.1f".format(q.w) else q.w.toInt().toString(); h = if (q.mm) "%.1f".format(q.h) else q.h.toInt().toString()
+    }
+    val d = dpi.replace(',', '.').toFloatOrNull()?.coerceIn(30f, 1200f) ?: 300f
+    fun px(s: String): Int { val v = s.replace(',', '.').toDoubleOrNull() ?: 0.0; return if (mm) (v / 25.4 * d).roundToInt() else v.roundToInt() }
+    val pw = px(w); val ph = px(h)
+    val k = if (maxOf(pw, ph) > Engine.MAX_DOC) Engine.MAX_DOC.toDouble() / maxOf(pw, ph) else 1.0
+    val fw = (pw * k).roundToInt().coerceIn(16, 4096); val fh = (ph * k).roundToInt().coerceIn(16, 4096)
+    val create = { close(); m.newDrawing(fw, fh, d, paper, name.trim().ifEmpty { "Sin título" }) }
+    Dlg("Nuevo dibujo", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Crear", icon = "plus", pri = true, onClick = create) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (row in PRESETS.indices.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (i in row) {
+                    val q = PRESETS[i]; val on = i == pi
+                    Row(Modifier.weight(1f).height(44.dp).clip(Th.r10).background(if (on) Th.hi else Th.pn).border(1.5.dp, if (on) Th.ac else Th.ln, Th.r10)
+                        .tap { pick(i) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt(q.name, Modifier.weight(1f), size = 13.5.sp, weight = FontWeight.SemiBold); Txt(q.label, size = 12.sp, color = Th.mu)
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = it.take(7) }, Modifier.width(86.dp), number = true)
+            Txt("Alto", color = Th.mu, size = 13.5.sp); Field(h, { h = it.take(7) }, Modifier.width(86.dp), number = true)
+            Seg(listOf("px" to "px", "mm" to "mm"), if (mm) "mm" else "px") { u ->
+                val nm = u == "mm"
+                if (nm != mm) {
+                    fun conv(s: String): String { val v = s.replace(',', '.').toDoubleOrNull() ?: return s; return if (nm) "%.1f".format(v / d * 25.4) else (v / 25.4 * d).roundToInt().toString() }
+                    w = conv(w); h = conv(h); mm = nm
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt("Resolución", color = Th.mu, size = 13.5.sp); Field(dpi, { dpi = it.take(5) }, Modifier.width(70.dp), number = true); Txt("ppp", color = Th.mu, size = 13.5.sp)
+            for (q in listOf("72", "150", "300", "600")) Btn(q, on = dpi == q, height = 32.dp) { dpi = q }
+        }
+        Txt("Lienzo: $fw × $fh px" + (if (k < 1.0) " (reducido: el máximo es 4096 px por lado)" else ""), size = 13.sp, color = if (k < 1.0) Th.ac else Th.mu)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt("Papel", color = Th.mu, size = 13.5.sp)
+            for (c in listOf(0xFFFFFF, 0xF7F1E3, 0xE8E8EA, 0x8A8A92, 0x232428, 0x000000)) {
+                Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(rgbColor(c))
+                    .border(if (c == paper) 2.5.dp else 1.dp, if (c == paper) Th.ac else Th.ln, RoundedCornerShape(7.dp)).tap { paper = c })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt("Nombre", color = Th.mu, size = 13.5.sp); Field(name, { name = it.take(60) }, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+fun PenDialog(m: AppModel, close: () -> Unit) {
+    Dlg("Ajustes del S Pen", close, width = 520.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        Txt("Con el dedo", weight = FontWeight.SemiBold)
+        Seg(listOf("auto" to "Automático", "draw" to "Dibujar", "nav" to "Solo mover"), m.finger) { m.finger = it; m.setPref("finger", it) }
+        Txt("Automático: con el dedo se dibuja hasta que uses el S Pen; desde entonces el dedo mueve, gira y hace zoom.", size = 13.sp, color = Th.mu, lines = 3)
+        Txt("Presión", weight = FontWeight.SemiBold)
+        // gamma .4 … 2.5, como la versión web
+        val v = (ln(m.gamma / .4f) / ln(2.5f / .4f)).coerceIn(0f, 1f)
+        LabeledSlider("Suave", v, if (m.gamma < .85f) "Suave" else if (m.gamma > 1.18f) "Firme" else "Normal", width = 220.dp) { x, _ ->
+            m.changeGamma(.4f * (2.5f / .4f).pow(x))
+        }
+        Txt("Botón del lápiz", weight = FontWeight.SemiBold)
+        Seg(listOf("pick" to "Cuentagotas", "none" to "Nada"), m.penButton) { m.penButton = it; m.setPref("penBtn", it) }
+        Toggle("Ignorar la palma (toques grandes)", m.palmReject) { m.palmReject = it; m.setPref("palm", it) }
+        Toggle("Formas rápidas: dejar el lápiz quieto al final del trazo", m.quickShapes) { m.quickShapes = it; m.setPref("qs", it) }
+    }
+}
+
+@Composable
+fun GestDialog(m: AppModel, close: () -> Unit) {
+    Dlg("Ajustes de gestos", close, width = 560.dp, actions = {
+        Btn("Probar la rueda") { close(); m.openWheel(StageBox.w / 2, StageBox.h / 2) }
+        Btn("Listo", pri = true, onClick = close)
+    }) {
+        Txt("Toque con dos dedos: deshacer · tres dedos: rehacer · cuatro dedos: rueda de color", size = 13.5.sp, color = Th.mu, lines = 2)
+        Txt("Tamaño de la rueda", weight = FontWeight.SemiBold)
+        LabeledSlider("", (m.wheelSize - 60) / 90f, "${m.wheelSize} %", width = 260.dp) { x, _ ->
+            m.wheelSize = ((60 + 90 * x) / 5).roundToInt() * 5; m.setPref("cwS", m.wheelSize)
+        }
+        Txt("Herramientas de la rueda (hasta 12)", weight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (row in Tools.all.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (t in row) {
+                    val on = t.id in m.wheelTools
+                    Row(Modifier.weight(1f).height(38.dp).clip(Th.r8).background(if (on) Th.hi else Th.pn).border(1.dp, if (on) Th.ac else Th.ln, Th.r8)
+                        .tap {
+                            if (on) m.wheelTools.remove(t.id)
+                            else if (m.wheelTools.size >= 12) m.say("Caben hasta 12 herramientas") else m.wheelTools.add(t.id)
+                            m.saveWheelTools()
+                        }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(t.icon, size = 17.dp, color = if (on) Th.ink else Th.mu); Txt(t.name, size = 12.5.sp, color = if (on) Th.ink else Th.mu)
+                    }
+                }
+                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun HelpDialog(close: () -> Unit) {
+    Dlg("Gestos y atajos", close, width = 600.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        for ((t, d) in listOf(
+            "S Pen" to "Dibuja con presión. Con el botón del lápiz apretado tomas un color (se cambia en Ajustes del S Pen). La goma del lápiz borra.",
+            "Dedos" to "Dos dedos mueven, giran y hacen zoom. Toque con dos dedos: deshacer; con tres: rehacer; con cuatro: rueda de color.",
+            "Rueda de color" to "Toca un color para elegirlo; mantenlo presionado para dejarlo como color secundario. El anillo de herramientas cambia de herramienta con un toque. Gírala con el dedo y pellízcala con dos dedos para cambiar su tamaño.",
+            "Formas rápidas" to "Al terminar un trazo, deja el lápiz quieto un momento y se vuelve una línea, un arco, una polilínea, una elipse, un triángulo, un rectángulo o un polígono. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Apoya un dedo en la pantalla para la versión perfecta. Al soltar, arrastra sus nodos o toca «+» para agregar uno.",
+            "Vértices" to "Toca para poner puntos unidos por rectas; toca el primero para cerrar la figura. «Curva» los une con una curva suave. Se pinta con el último pincel que elegiste.",
+            "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
+        )) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Txt(t, weight = FontWeight.Bold); Txt(d, color = Th.mu, size = 13.5.sp, lines = 6) }
+        }
+    }
+}
+
+@Composable
+fun AboutDialog(close: () -> Unit) {
+    Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        Wordmark(34.dp, fontSize = 28.sp)
+        Txt("Trazo 2.0 (nativo)", weight = FontWeight.SemiBold)
+        Txt("Versión nativa de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
+        Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web.", color = Th.mu, size = 13.5.sp, lines = 3)
+    }
+}
+
+@Composable
+fun PaperDialog(m: AppModel, close: () -> Unit) {
+    val d = m.doc ?: run { SideEffect(close); return }
+    Dlg("Papel", close, width = 420.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        Toggle("Mostrar el papel (sin papel, el fondo es transparente)", d.paperOn) { on -> m.act { it.setPaper(it.doc.paper, on) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (c in listOf(0xFFFFFF, 0xF7F1E3, 0xE8E8EA, 0x8A8A92, 0x232428, 0x000000)) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(rgbColor(c))
+                    .border(if (c == d.paper) 2.5.dp else 1.dp, if (c == d.paper) Th.ac else Th.ln, RoundedCornerShape(8.dp)).tap { m.act { it.setPaper(c, true) } })
+            }
+        }
+        Btn("Usar el color actual", icon = "bucket") { val c = m.color; m.act { it.setPaper(c, true) } }
+    }
+}
+
+@Composable
+fun ExportDialog(m: AppModel, act: Actions, close: () -> Unit) {
+    Dlg("Exportar imagen", close, width = 420.dp, actions = { Btn("Cancelar", onClick = close) }) {
+        Txt("Se guarda en Imágenes › Trazo, con el papel.", color = Th.mu, size = 13.5.sp)
+        Btn("PNG (sin pérdida)", icon = "down", modifier = Modifier.fillMaxWidth()) { close(); m.shapes.commit(); act.exportImage(false) }
+        Btn("JPG (más liviano)", icon = "down", modifier = Modifier.fillMaxWidth()) { close(); m.shapes.commit(); act.exportImage(true) }
+        Btn("Compartir…", icon = "share", modifier = Modifier.fillMaxWidth()) { close(); m.shapes.commit(); act.shareImage() }
+    }
+}
+
+@Suppress("unused")
+private val keep = listOf(Color.Unspecified, mutableFloatStateOf(0f)).size + Modifier.padding(0.dp).hashCode() + RoundedCornerShape(1.dp).hashCode()

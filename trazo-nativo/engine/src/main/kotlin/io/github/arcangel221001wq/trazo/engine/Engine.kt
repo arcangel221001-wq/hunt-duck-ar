@@ -1,0 +1,704 @@
+package io.github.arcangel221001wq.trazo.engine
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** Lo que la interfaz muestra de una capa. */
+data class LayerInfo(
+    val id: Int, val name: String, val opacity: Float, val visible: Boolean, val blend: Blend,
+    val lockAlpha: Boolean, val clip: Boolean, val hasMask: Boolean, val maskOn: Boolean, val version: Long,
+)
+
+/** Estado del documento para la interfaz (inmutable: se puede pasar a otro hilo). */
+data class DocInfo(
+    val id: String, val name: String, val w: Int, val h: Int, val dpi: Float, val paper: Int, val paperOn: Boolean,
+    val layers: List<LayerInfo>, val cur: Int,
+    val canUndo: Boolean, val canRedo: Boolean, val undoLabel: String?, val redoLabel: String?,
+    val zoom: Float, val rotation: Float, val flipped: Boolean, val serial: Long,
+)
+
+/** Miniatura de una capa (id) o de todo el documento (id = −1): RGBA premultiplicado, fila 0 arriba. */
+class Thumb(val id: Int, val version: Long, val w: Int, val h: Int, val px: ByteBuffer)
+
+/** Avisos del motor a la interfaz. Se llaman en el hilo de dibujo. */
+interface EngineListener {
+    fun onState(s: DocInfo) {}
+    fun onThumb(t: Thumb) {}
+    fun onToast(msg: String) {}
+}
+
+/** Una capa leída de un archivo: píxeles RGBA premultiplicados del tamaño del documento. */
+class LoadedLayer(
+    val name: String, val opacity: Float, val visible: Boolean, val blend: Blend, val lockAlpha: Boolean, val clip: Boolean,
+    val px: ByteBuffer?, val maskPx: ByteBuffer? = null, val maskOn: Boolean = true, val extra: String? = null,
+)
+
+/**
+ * El motor de dibujo: documento, capas, trazos, historial y vista. Todo se llama desde el hilo que tiene el
+ * contexto de OpenGL (en Android, el hilo de dibujo; en las pruebas, el de JUnit).
+ */
+class Engine(val gl: GL, var listener: EngineListener? = null) {
+    val g = Gfx(gl)
+    val comp = Compositor(g)
+    val stroke = StrokeRenderer(g)
+    val hist = History()
+    val view = View()
+    var doc = Doc(gl, 1, 1)
+        private set
+    private val ctx get() = EditCtx(doc, g)
+
+    /** Herramienta activa y ajustes de cada pincel (los cambia la interfaz). */
+    var tool = "pluma"
+    val brushes = HashMap<String, BrushSettings>().apply { Brushes.all.forEach { put(it.id, it.defaults.copy()) } }
+    var color = 0x24242A
+    var symmetry = false
+    var gamma = 1f
+    /** Color de fondo de la zona de trabajo (alrededor del lienzo). */
+    var workspace = 0x1B1C1F
+
+    private var dirty: IRect? = null
+    private var mipDirty: IRect? = null
+    /** Hace falta dibujar otro cuadro. */
+    var needsFrame = true
+        private set
+    private var stateDirty = true
+    private val thumbQ = LinkedHashMap<Int, Long>()
+    private var hoverX = Float.NaN
+    private var hoverY = Float.NaN
+    private var pendingProps: Pair<Layer, LayerProps>? = null
+    /** Dibujo extra sobre el lienzo (formas, vértices…), en px de pantalla. */
+    var overlay: ((Overlay) -> Unit)? = null
+    /** Documento → pantalla en el último cuadro (para el hilo principal: tocar nodos de una forma, etc.). */
+    @Volatile var screenM: Affine = Affine.I
+        private set
+    private val ov = Overlay(this)
+
+    val maxSide get() = minOf(g.maxTex, MAX_DOC)
+
+    // ---------- documento ----------
+
+    fun newDoc(w: Int, h: Int, dpi: Float = 72f, paper: Int = 0xFFFFFF, name: String = "Sin título", id: String = "") {
+        val dw = w.coerceIn(1, maxSide); val dh = h.coerceIn(1, maxSide)
+        resetDoc(dw, dh)
+        doc.dpi = dpi; doc.paper = paper; doc.name = name; doc.id = id
+        val l = doc.newLayer("Capa 1")
+        doc.layers.add(l); doc.cur = 0
+        ready()
+    }
+
+    /** Abre un documento ya leído (de la galería, un .trazo o una imagen). */
+    fun loadDoc(w: Int, h: Int, layers: List<LoadedLayer>, cur: Int, dpi: Float = 72f, paper: Int = 0xFFFFFF,
+                paperOn: Boolean = true, name: String = "Sin título", id: String = "", created: Long = System.currentTimeMillis()) {
+        beginDoc(w, h, dpi, paper, paperOn, name, id, created)
+        layers.forEach { appendLayer(it) }
+        finishDoc(cur)
+    }
+
+    /**
+     * Abrir por partes (una capa a la vez, para no tener todas las capas en memoria al mismo tiempo):
+     * [beginDoc], luego [appendLayer] por cada capa (de abajo hacia arriba) y al final [finishDoc].
+     */
+    fun beginDoc(w: Int, h: Int, dpi: Float = 72f, paper: Int = 0xFFFFFF, paperOn: Boolean = true, name: String = "Sin título",
+                 id: String = "", created: Long = System.currentTimeMillis()) {
+        resetDoc(w.coerceIn(1, maxSide), h.coerceIn(1, maxSide))
+        doc.dpi = dpi; doc.paper = paper; doc.paperOn = paperOn; doc.name = name; doc.id = id; doc.created = created
+    }
+
+    fun appendLayer(ll: LoadedLayer, saved: Boolean = true) {
+        val full = IRect(0, 0, doc.w, doc.h)
+        val l = doc.newLayer(ll.name)
+        l.opacity = ll.opacity.coerceIn(0f, 1f); l.visible = ll.visible; l.blend = ll.blend
+        l.lockAlpha = ll.lockAlpha; l.clip = ll.clip; l.extra = ll.extra; l.maskOn = ll.maskOn
+        if (ll.px != null && ll.px.capacity() >= doc.w * doc.h * 4) l.tex.write(full, ll.px)
+        if (ll.maskPx != null && ll.maskPx.capacity() >= doc.w * doc.h * 4) {
+            l.mask = Tex(gl, doc.w, doc.h).also { it.write(full, ll.maskPx) }
+        }
+        if (saved) { l.savedVersion = l.version; l.maskSaved = true }
+        doc.layers.add(l)
+    }
+
+    fun finishDoc(cur: Int) {
+        if (doc.layers.isEmpty()) doc.layers.add(doc.newLayer("Capa 1"))
+        doc.cur = cur.coerceIn(0, doc.layers.size - 1)
+        ready()
+    }
+
+    private fun resetDoc(w: Int, h: Int) {
+        if (stroke.active) stroke.cancel()
+        hist.clear()
+        doc.release()
+        doc = Doc(gl, w, h)
+        pendingProps = null
+    }
+
+    private fun ready() {
+        comp.ensure(doc.w, doc.h)
+        stroke.ensure(doc.w, doc.h)
+        view.fit(doc.w, doc.h)
+        thumbQ.clear()
+        doc.layers.forEach { queueThumb(it.id, 0L) }
+        queueThumb(-1, 0L)
+        invalidate()
+        publish()
+    }
+
+    /** Redibujar todo (cambió algo que afecta a todo el lienzo). */
+    fun invalidate() { dirty = IRect(0, 0, doc.w, doc.h); needsFrame = true }
+    fun dirtyRect(r: IRect) { dirty = r.union(dirty); needsFrame = true }
+    fun redraw() { needsFrame = true }
+    fun publish() { stateDirty = true; needsFrame = true }
+
+    fun info(): DocInfo = DocInfo(
+        doc.id, doc.name, doc.w, doc.h, doc.dpi, doc.paper, doc.paperOn,
+        doc.layers.map { LayerInfo(it.id, it.name, it.opacity, it.visible, it.blend, it.lockAlpha, it.clip, it.mask != null, it.maskOn, it.version) },
+        doc.cur, hist.canUndo && !stroke.active, hist.canRedo && !stroke.active, hist.undoLabel, hist.redoLabel,
+        view.s, view.r, view.f < 0, hist.serial,
+    )
+
+    // ---------- trazos ----------
+
+    fun docPoint(sx: Float, sy: Float, p: Float, t: Long) = PenPoint(view.toDocX(sx, sy), view.toDocY(sx, sy), p, t)
+
+    /** Empieza un trazo con la herramienta activa en (sx, sy) de la pantalla. false si no se puede pintar. */
+    fun strokeBegin(sx: Float, sy: Float, p: Float, t: Long, toolId: String = tool): Boolean {
+        if (stroke.active) strokeEnd()
+        if (!Brushes.isBrush(toolId)) return false
+        commitProps()
+        val l = doc.curLayer
+        if (!l.visible) { toast("Esta capa está oculta: actívala para trabajar en ella"); return false }
+        val def = Brushes.def(toolId)
+        stroke.begin(l, def.kind, brushes[toolId] ?: def.defaults, color, symmetry, gamma, docPoint(sx, sy, p, t))
+        strokeTool = toolId; strokeLabel = null
+        needsFrame = true; stateDirty = true
+        return true
+    }
+    private var strokeTool = ""
+    private var strokeLabel: String? = null
+
+    fun strokeMove(sx: Float, sy: Float, p: Float, t: Long) {
+        if (!stroke.active) return
+        stroke.move(docPoint(sx, sy, p, t)); needsFrame = true
+    }
+
+    fun strokePredict(pts: List<PenPoint>?) {
+        if (!stroke.active) return
+        stroke.predict(pts?.map { docPoint(it.x, it.y, it.p, it.t) }); needsFrame = true
+    }
+
+    fun strokeEnd() {
+        if (!stroke.active) return
+        val res = stroke.end() ?: return
+        res.area?.let { dirtyRect(it) }
+        if (res.rect != null && res.before != null) {
+            hist.push(PixelEdit(strokeLabel ?: Brushes.def(strokeTool).name, res.layer, res.rect, res.before))
+            queueThumb(res.layer.id)
+        }
+        publish()
+    }
+
+    fun strokeCancel() {
+        val r = stroke.cancel() ?: return
+        dirtyRect(r); publish()
+    }
+
+    val stroking get() = stroke.active
+
+    // ---------- formas ----------
+
+    /**
+     * Pinta una forma como trazo pendiente: se ve, pero no entra a la capa ni al historial hasta [strokeEnd] (o se
+     * descarta con [strokeCancel]). Si ya había un trazo pendiente lo reemplaza, en la misma capa.
+     * [pts]: el contorno (px del documento), pintado con el pincel [toolId] (o con [settings]) a presión fija.
+     */
+    fun shapeStroke(pts: List<P2>, pressure: Float, toolId: String, settings: BrushSettings? = null, label: String = "Forma",
+                    seed: Long = 1L): Boolean {
+        val l = stroke.layer ?: doc.curLayer
+        stroke.cancel()?.let { dirtyRect(it) }
+        if (pts.isEmpty() || !l.visible) { publish(); return false }
+        commitProps()
+        val def = Brushes.def(toolId)
+        val s = (settings ?: brushes[toolId] ?: def.defaults).copy(smoothing = 0f)
+        val k = if (def.kind == BrushKind.SMUDGE) BrushKind.PAINT else def.kind
+        val p = pressure.coerceIn(.01f, 1f)
+        stroke.begin(l, k, s, color, symmetry, gamma, PenPoint(pts[0].x.toFloat(), pts[0].y.toFloat(), p, 0L), seed)
+        for (i in 1 until pts.size) stroke.move(PenPoint(pts[i].x.toFloat(), pts[i].y.toFloat(), p, i.toLong()))
+        strokeTool = toolId; strokeLabel = label
+        needsFrame = true; stateDirty = true
+        return true
+    }
+
+    /** Igual que [shapeStroke], pero rellena el polígono [poly] (regla par-impar) con el color. */
+    fun shapeFill(poly: List<P2>, opacity: Float = 1f, label: String = "Forma"): Boolean {
+        val l = stroke.layer ?: doc.curLayer
+        stroke.cancel()?.let { dirtyRect(it) }
+        if (!l.visible) { publish(); return false }
+        val cov = Shapes.coverage(poly, doc.w, doc.h)
+        if (cov == null) { publish(); return false }
+        commitProps()
+        stroke.beginCoverage(l, color, opacity, cov.first, cov.second)
+        strokeTool = ""; strokeLabel = label
+        needsFrame = true; stateDirty = true
+        return true
+    }
+
+    // ---------- vista ----------
+
+    fun hover(sx: Float, sy: Float) { hoverX = sx; hoverY = sy; needsFrame = true }
+    fun hoverEnd() { if (!hoverX.isNaN()) { hoverX = Float.NaN; needsFrame = true } }
+    fun viewChanged() { needsFrame = true; stateDirty = true }
+
+    // ---------- cuadro ----------
+
+    /** Dibuja un cuadro en la pantalla (framebuffer [fbo], normalmente 0), de sw × sh px. */
+    fun frame(sw: Int, sh: Int, fbo: Int = 0) {
+        needsFrame = false
+        view.setScreen(sw, sh)
+        screenM = view.m()
+        flushComposite()
+        val c = comp.comp ?: return
+        if (view.s < .999f) {
+            mipDirty?.let { r ->
+                if (r.w * r.h >= doc.w * doc.h / 2) { c.mipsDirty = true; c.updateMips() } else g.updateMips(c, r)
+            }
+            mipDirty = null
+        }
+        drawScreen(sw, sh, fbo)
+        if (stateDirty) { stateDirty = false; listener?.onState(info()) }
+        thumbs()
+    }
+
+    /** Pone al día la composición (trazo en curso y zonas sucias). */
+    fun flushComposite() {
+        val sr = stroke.render()
+        if (sr != null) { comp.recomposite(doc, sr, stroke.layer, stroke.live); mipDirty = sr.union(mipDirty) }
+        val d = dirty
+        if (d != null) {
+            dirty = null
+            comp.recomposite(doc, d, stroke.layer, stroke.live)
+            mipDirty = d.clip(doc.w, doc.h).union(mipDirty)
+        }
+    }
+
+    private var magNearest = false
+
+    private fun drawScreen(sw: Int, sh: Int, fbo: Int) {
+        val c = comp.comp ?: return
+        gl.bindFramebuffer(GL.FRAMEBUFFER, fbo)
+        gl.viewport(0, 0, sw, sh)
+        gl.clearColor(((workspace shr 16) and 255) / 255f, ((workspace shr 8) and 255) / 255f, (workspace and 255) / 255f, 1f)
+        gl.clear(GL.COLOR_BUFFER_BIT)
+        val toClip = Affine.screenToClip(sw, sh)
+        val m = toClip * view.m() * Affine.unitTo(0f, 0f, doc.w.toFloat(), doc.h.toFloat())
+        g.noBlend()
+        if (!doc.paperOn) {
+            val p = g.check.use()
+            p.f("u_cs", 12f); p.f4("u_a", 1f, 1f, 1f, 1f); p.f4("u_b", .85f, .85f, .87f, 1f)
+            p.m("u_m", m); p.m("u_t", Affine.I)
+            g.quad.draw()
+        }
+        val near = view.s >= 2f
+        if (near != magNearest) { c.setMag(if (near) GL.NEAREST else GL.LINEAR); magNearest = near }
+        g.blendNormal()
+        c.bind(0)
+        val p = g.copy.use()
+        p.i("u_tex", 0); p.f("u_op", 1f); p.m("u_m", m); p.m("u_t", Affine.I)
+        g.quad.draw()
+        // contorno del pincel bajo el lápiz que flota
+        if (!hoverX.isNaN() && Brushes.isBrush(tool) && !stroke.active) {
+            val b = brushes[tool]!!
+            val r = maxOf(b.size / 2f * view.s, 1.5f)
+            ov.begin(sw, sh)
+            ov.ring(hoverX, hoverY, r, 3f, 0f, 0f, 0f, .5f)
+            ov.ring(hoverX, hoverY, r, 1.2f, 1f, 1f, 1f, .92f)
+            ov.end()
+        }
+        overlay?.let { ov.begin(sw, sh); it(ov); ov.end() }
+        g.noBlend()
+    }
+
+    // ---------- miniaturas ----------
+
+    private fun queueThumb(id: Int, delay: Long = 350L) {
+        thumbQ[id] = System.currentTimeMillis() + delay
+        if (id != -1) thumbQ[-1] = System.currentTimeMillis() + delay + 400L
+        needsFrame = true
+    }
+
+    /** Hay miniaturas pendientes (la app pide otro cuadro más tarde). */
+    val thumbsPending get() = thumbQ.isNotEmpty()
+
+    private fun thumbs() {
+        if (thumbQ.isEmpty() || stroke.active || listener == null) return
+        val now = System.currentTimeMillis()
+        var done = 0
+        val it = thumbQ.entries.iterator()
+        while (it.hasNext() && done < 2) {
+            val (id, at) = it.next()
+            if (at > now) continue
+            it.remove()
+            val t = if (id == -1) docThumb(256) else doc.layer(id)?.let { layerThumb(it, 96) }
+            if (t != null) listener?.onThumb(t)
+            done++
+        }
+    }
+
+    /** Miniatura de una capa: el lado mayor mide [side] px. */
+    fun layerThumb(l: Layer, side: Int): Thumb {
+        val t = downscale(l.tex, side)
+        val px = t.read()
+        val out = Thumb(l.id, l.version, t.w, t.h, px)
+        t.release()
+        return out
+    }
+
+    /** Miniatura del documento con papel (para la galería). */
+    fun docThumb(side: Int): Thumb {
+        flushComposite()
+        val t = downscale(comp.comp!!, side)
+        val out = Thumb(-1, hist.serial, t.w, t.h, t.read())
+        t.release()
+        return out
+    }
+
+    /** Reduce una textura a la mitad varias veces (promediando) hasta que su lado mayor sea [side]. */
+    fun downscale(src: Tex, side: Int): Tex {
+        var cur = src
+        var cw = src.w; var ch = src.h
+        val k = side.toFloat() / maxOf(cw, ch)
+        val tw = maxOf(1, (cw * k).toInt()); val th = maxOf(1, (ch * k).toInt())
+        while (cw > tw * 2 || ch > th * 2) {
+            val nw = maxOf(tw, (cw + 1) / 2); val nh = maxOf(th, (ch + 1) / 2)
+            val n = Tex(gl, nw, nh)
+            g.drawScaled(cur, n)
+            if (cur !== src) cur.release()
+            cur = n; cw = nw; ch = nh
+        }
+        val out = Tex(gl, tw, th)
+        g.drawScaled(cur, out)
+        if (cur !== src) cur.release()
+        return out
+    }
+
+    // ---------- color ----------
+
+    /** Color del lienzo (con papel) bajo el punto de la pantalla, o null si está fuera o es transparente. */
+    fun pickAt(sx: Float, sy: Float): Int? {
+        val x = view.toDocX(sx, sy).toInt(); val y = view.toDocY(sx, sy).toInt()
+        if (x < 0 || y < 0 || x >= doc.w || y >= doc.h) return null
+        flushComposite()
+        val px = comp.comp!!.read(IRect(x, y, x + 1, y + 1))
+        val r = px.get(0).toInt() and 255; val gg = px.get(1).toInt() and 255; val b = px.get(2).toInt() and 255
+        val a = px.get(3).toInt() and 255
+        if (a == 0) return null
+        fun un(v: Int) = minOf(255, (v * 255 + a / 2) / a)
+        return (un(r) shl 16) or (un(gg) shl 8) or un(b)
+    }
+
+    // ---------- capas ----------
+
+    private fun commitProps() {
+        val pp = pendingProps ?: return
+        pendingProps = null
+        val now = LayerProps.of(pp.first)
+        if (now != pp.second) hist.push(PropsEdit(propsLabel(pp.second, now), pp.first, pp.second, now))
+        publish()
+    }
+
+    private fun propsLabel(a: LayerProps, b: LayerProps) = when {
+        a.opacity != b.opacity -> "Opacidad de capa"
+        a.visible != b.visible -> if (b.visible) "Mostrar capa" else "Ocultar capa"
+        a.blend != b.blend -> "Modo de fusión"
+        a.lockAlpha != b.lockAlpha -> "Bloquear transparencia"
+        a.clip != b.clip -> "Máscara de recorte"
+        a.name != b.name -> "Cambiar nombre"
+        else -> "Propiedades de capa"
+    }
+
+    /**
+     * Cambia propiedades de una capa. Con [final] = false (mientras se arrastra un control) no se guarda en el
+     * historial hasta el final, y así un deslizador cuenta como un solo paso.
+     */
+    fun setProps(id: Int, final: Boolean = true, f: (Layer) -> Unit) {
+        val l = doc.layer(id) ?: return
+        val pp = pendingProps
+        if (pp != null && pp.first !== l) commitProps()
+        if (pendingProps == null) pendingProps = l to LayerProps.of(l)
+        f(l)
+        invalidate()
+        if (final) commitProps() else publish()
+    }
+
+    fun selectLayer(i: Int) {
+        commitProps()
+        if (i in doc.layers.indices && i != doc.cur) { doc.cur = i; publish() }
+    }
+
+    fun addLayer(): Layer {
+        commitProps()
+        val l = doc.newLayer(doc.nextLayerName())
+        val i = doc.cur + 1
+        val prev = doc.cur
+        doc.layers.add(i, l); doc.cur = i
+        hist.push(AddLayerEdit("Nueva capa", l, i, prev))
+        queueThumb(l.id, 0L)
+        invalidate(); publish()
+        return l
+    }
+
+    /** Una capa nueva con estos píxeles (RGBA premultiplicado del tamaño del documento), encima de la activa. */
+    fun addImageLayer(name: String, px: ByteBuffer) {
+        commitProps()
+        val l = doc.newLayer(name)
+        l.tex.write(IRect(0, 0, doc.w, doc.h), px)
+        val i = doc.cur + 1
+        val prev = doc.cur
+        doc.layers.add(i, l); doc.cur = i
+        hist.push(AddLayerEdit("Colocar imagen", l, i, prev))
+        queueThumb(l.id, 0L)
+        invalidate(); publish()
+    }
+
+    fun duplicateLayer() {
+        commitProps()
+        val s = doc.curLayer
+        val l = doc.newLayer(s.name + " copia")
+        g.copyRect(s.tex, l.tex, IRect(0, 0, doc.w, doc.h))
+        l.opacity = s.opacity; l.visible = s.visible; l.blend = s.blend; l.lockAlpha = s.lockAlpha; l.clip = s.clip
+        l.maskOn = s.maskOn; l.extra = s.extra
+        s.mask?.let { m -> l.mask = Tex(gl, doc.w, doc.h).also { g.copyRect(m, it, IRect(0, 0, doc.w, doc.h)) } }
+        val i = doc.cur + 1
+        val prev = doc.cur
+        doc.layers.add(i, l); doc.cur = i
+        hist.push(AddLayerEdit("Duplicar capa", l, i, prev))
+        queueThumb(l.id, 0L)
+        invalidate(); publish()
+    }
+
+    fun deleteLayer() {
+        commitProps()
+        if (doc.layers.size <= 1) { toast("Debe quedar al menos una capa"); return }
+        val i = doc.cur
+        val l = doc.layers.removeAt(i)
+        doc.cur = (i - 1).coerceAtLeast(0)
+        hist.push(DeleteLayerEdit("Borrar capa", l, i, i))
+        invalidate(); publish(); queueThumb(-1)
+    }
+
+    fun moveLayer(from: Int, to: Int) {
+        commitProps()
+        if (from !in doc.layers.indices || to !in doc.layers.indices || from == to) return
+        val l = doc.layers.removeAt(from)
+        doc.layers.add(to, l); doc.cur = to
+        hist.push(MoveLayerEdit("Mover capa", l, from, to))
+        invalidate(); publish(); queueThumb(-1)
+    }
+
+    /** Combina la capa activa con la de abajo (con su modo, opacidad, máscara y recorte). */
+    fun mergeDown() {
+        commitProps()
+        val i = doc.cur
+        if (i <= 0) { toast("No hay una capa debajo"); return }
+        val up = doc.layers[i]; val lo = doc.layers[i - 1]
+        val full = IRect(0, 0, doc.w, doc.h)
+        val out = Tex(gl, doc.w, doc.h)
+        out.clear()
+        if (lo.visible) comp.drawLayer(out, lo.tex, if (lo.maskOn) lo.mask else null, null, null, Blend.NORMAL, 1f, full)
+        if (up.visible) comp.drawLayer(out, up.tex, if (up.maskOn) up.mask else null,
+            if (up.clip) lo.tex else null, if (up.clip && lo.maskOn) lo.mask else null, up.blend, up.opacity, full)
+        val before = Tex(gl, doc.w, doc.h)
+        g.copyRect(lo.tex, before, full)
+        g.copyRect(out, lo.tex, full)
+        out.release()
+        lo.touch()
+        val parts = ArrayList<Edit>()
+        parts.add(PixelEdit("", lo, full, before))
+        if (lo.mask != null) { parts.add(MaskEdit("", lo, lo.mask, null)); lo.mask = null }
+        doc.layers.removeAt(i)
+        doc.cur = i - 1
+        parts.add(DeleteLayerEdit("", up, i, i))
+        hist.push(CompoundEdit("Combinar hacia abajo", parts))
+        queueThumb(lo.id); invalidate(); publish()
+    }
+
+    /** Borra el contenido de la capa activa. */
+    fun clearLayer() {
+        commitProps()
+        val l = doc.curLayer
+        val full = IRect(0, 0, doc.w, doc.h)
+        val before = Tex(gl, doc.w, doc.h)
+        g.copyRect(l.tex, before, full)
+        l.tex.clear()
+        l.touch()
+        hist.push(PixelEdit("Borrar contenido", l, full, before))
+        queueThumb(l.id); invalidate(); publish()
+    }
+
+    /** Rellena la capa activa con el color (respetando el bloqueo de transparencia). */
+    fun fillLayer(rgb: Int = color) {
+        commitProps()
+        val l = doc.curLayer
+        val full = IRect(0, 0, doc.w, doc.h)
+        val before = Tex(gl, doc.w, doc.h)
+        g.copyRect(l.tex, before, full)
+        if (l.lockAlpha) g.blendAtop() else g.blendNormal()
+        g.fillRect(l.tex, full, ((rgb shr 16) and 255) / 255f, ((rgb shr 8) and 255) / 255f, (rgb and 255) / 255f, 1f)
+        g.noBlend()
+        l.touch()
+        hist.push(PixelEdit("Rellenar capa", l, full, before))
+        queueThumb(l.id); invalidate(); publish()
+    }
+
+    /**
+     * Pinta en la capa activa una máscara de cobertura (0..255 por píxel, del tamaño de [r]) con el color dado:
+     * lo usan el bote de pintura y las formas rellenas.
+     */
+    fun paintCoverage(r0: IRect, cov: ByteBuffer, rgb: Int, opacity: Float, label: String) {
+        commitProps()
+        val r = r0.clip(doc.w, doc.h)
+        if (r.empty) return
+        val l = doc.curLayer
+        // la cobertura como color premultiplicado
+        val px = ByteBuffer.allocateDirect(r0.w * r0.h * 4).order(ByteOrder.nativeOrder())
+        val cr = (rgb shr 16) and 255; val cg = (rgb shr 8) and 255; val cb = rgb and 255
+        for (i in 0 until r0.w * r0.h) {
+            val a = cov.get(i).toInt() and 255
+            px.put(((cr * a + 127) / 255).toByte()); px.put(((cg * a + 127) / 255).toByte()); px.put(((cb * a + 127) / 255).toByte()); px.put(a.toByte())
+        }
+        px.flip()
+        val src = Tex(gl, r0.w, r0.h)
+        src.write(IRect(0, 0, r0.w, r0.h), px)
+        val before = Tex(gl, r.w, r.h)
+        g.blit(l.tex, r, before, 0, 0)
+        l.tex.target()
+        if (l.lockAlpha) g.blendAtop() else g.blendNormal()
+        src.bind(0)
+        val p = g.copy.use()
+        p.i("u_tex", 0); p.f("u_op", opacity.coerceIn(0f, 1f))
+        p.m("u_m", Affine.pxToClip(doc.w, doc.h) * Affine.unitTo(r0.x0.toFloat(), r0.y0.toFloat(), r0.w.toFloat(), r0.h.toFloat()))
+        p.m("u_t", Affine.I)
+        g.quad.draw()
+        g.noBlend()
+        src.release()
+        l.touch()
+        hist.push(PixelEdit(label, l, r, before))
+        queueThumb(l.id); dirtyRect(r); publish()
+    }
+
+    // ---------- historial ----------
+
+    fun undo() {
+        if (stroke.active) return
+        commitProps()
+        val e = hist.undo(ctx) ?: return
+        afterHistory(e)
+    }
+
+    fun redo() {
+        if (stroke.active) return
+        commitProps()
+        val e = hist.redo(ctx) ?: return
+        afterHistory(e)
+    }
+
+    private fun afterHistory(e: Edit) {
+        val a = e.area
+        if (a == null || e.meta) invalidate() else dirtyRect(a)
+        fun thumbsOf(x: Edit) {
+            when (x) {
+                is PixelEdit -> queueThumb(x.layer.id, 150L)
+                is CompoundEdit -> x.parts.forEach { thumbsOf(it) }
+                is AddLayerEdit -> queueThumb(x.layer.id, 150L)
+                is DeleteLayerEdit -> queueThumb(x.layer.id, 150L)
+                else -> queueThumb(-1, 300L)
+            }
+        }
+        thumbsOf(e)
+        publish()
+    }
+
+    // ---------- papel y documento ----------
+
+    fun setPaper(rgb: Int, on: Boolean) {
+        commitProps()
+        val b = doc.paper to doc.paperOn
+        if (b == (rgb to on)) return
+        doc.paper = rgb; doc.paperOn = on
+        hist.push(PaperEdit(b, rgb to on))
+        invalidate(); publish(); queueThumb(-1)
+    }
+
+    fun setDpi(dpi: Float) { doc.dpi = dpi; doc.dirtyMeta(); publish() }
+    fun rename(name: String) { doc.name = name; doc.dirtyMeta(); publish() }
+
+    /** Píxeles de una capa (RGBA premultiplicado, fila 0 arriba). */
+    fun readLayer(l: Layer): ByteBuffer = l.tex.read()
+
+    /** La imagen final (con papel si [paper]). */
+    fun readComposite(paper: Boolean): ByteBuffer {
+        flushComposite()
+        val t = Tex(gl, doc.w, doc.h)
+        comp.recomposite(doc, IRect(0, 0, doc.w, doc.h), target = t, paper = paper && doc.paperOn)
+        val px = t.read()
+        t.release()
+        return px
+    }
+
+    fun toast(msg: String) { listener?.onToast(msg) }
+
+    fun release() {
+        stroke.release(); comp.release(); hist.clear(); doc.release()
+    }
+
+    companion object {
+        /** Igual que la versión web: lienzos de hasta 4096 px por lado. */
+        const val MAX_DOC = 4096
+    }
+}
+
+/** Dibujo de ayudas en pantalla (px de pantalla, y hacia abajo): círculos, aros y segmentos suavizados. */
+class Overlay(private val e: Engine) {
+    private val g = e.g
+    private var sw = 1
+    private var sh = 1
+
+    fun begin(w: Int, h: Int) { sw = w; sh = h; g.blendNormal(); g.dots.reset(); g.lines.reset() }
+
+    /** Círculo relleno. Color sin premultiplicar. Todo se dibuja en el orden de las llamadas. */
+    fun dot(x: Float, y: Float, r: Float, cr: Float, cg: Float, cb: Float, ca: Float) {
+        if (g.lines.count > 0) flushLines()
+        if (g.dots.full()) flushDots()
+        g.dots.put(x, y, r, 0f, cr * ca, cg * ca, cb * ca, ca)
+    }
+
+    fun ring(x: Float, y: Float, r: Float, width: Float, cr: Float, cg: Float, cb: Float, ca: Float) {
+        if (g.lines.count > 0) flushLines()
+        if (g.dots.full()) flushDots()
+        g.dots.put(x, y, r, width, cr * ca, cg * ca, cb * ca, ca)
+    }
+
+    fun line(x0: Float, y0: Float, x1: Float, y1: Float, width: Float, cr: Float, cg: Float, cb: Float, ca: Float, dash: Float = 0f, phase: Float = 0f) {
+        if (g.dots.count > 0) flushDots()
+        if (g.lines.full()) flushLines()
+        g.lines.put(x0, y0, x1, y1, width, dash, phase, 0f, cr * ca, cg * ca, cb * ca, ca)
+    }
+
+    /** Pasa de documento a pantalla. */
+    fun sx(x: Float, y: Float) = e.view.m().mapX(x, y)
+    fun sy(x: Float, y: Float) = e.view.m().mapY(x, y)
+    val scale get() = e.view.s
+
+    private fun flushDots() {
+        if (g.dots.count == 0) return
+        val p = g.dot.use(); p.m("u_m", Affine.screenToClip(sw, sh)); g.dots.draw()
+    }
+
+    private fun flushLines() {
+        if (g.lines.count == 0) return
+        val p = g.line.use(); p.m("u_m", Affine.screenToClip(sw, sh)); g.lines.draw()
+    }
+
+    fun end() {
+        flushLines(); flushDots()
+        g.noBlend()
+    }
+}

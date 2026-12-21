@@ -1,0 +1,320 @@
+package io.github.arcangel221001wq.trazo.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+
+/** Los colores de la versión web. */
+object Th {
+    val bg = Color(0xFF232428)
+    val pn = Color(0xFF2D2E33)
+    val ln = Color(0xFF3D3E45)
+    val hi = Color(0xFF393A41)
+    val ink = Color(0xFFEEEEF1)
+    val mu = Color(0xFFA6A7AE)
+    val ac = Color(0xFFFF5A36)
+    val st = Color(0xFF17181B)
+    val blue = Color(0xFF3B85FF)
+    val r10 = RoundedCornerShape(10.dp)
+    val r8 = RoundedCornerShape(8.dp)
+}
+
+fun rgbColor(c: Int) = Color(0xFF000000 or (c.toLong() and 0xFFFFFF))
+
+@Composable
+fun Txt(
+    text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, color: Color = Th.ink, weight: FontWeight = FontWeight.Normal,
+    lines: Int = 1,
+) {
+    BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, lineHeight = size * 1.3f),
+        maxLines = lines, overflow = TextOverflow.Ellipsis)
+}
+
+/** Tocar sin el efecto de onda (no hay Material). */
+fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    this.clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
+
+/** Botón con texto y/o ícono, como .ob de la web. */
+@Composable
+fun Btn(
+    text: String? = null, icon: String? = null, modifier: Modifier = Modifier, on: Boolean = false, pri: Boolean = false,
+    enabled: Boolean = true, height: Dp = 38.dp, onClick: () -> Unit,
+) {
+    val bg = when { pri -> Th.ac; on -> Th.ink; else -> Th.hi }
+    val fg = when { pri -> Color.White; on -> Th.st; else -> Th.ink }
+    Row(
+        modifier.alpha(if (enabled) 1f else .38f).heightIn(min = height).clip(Th.r10).background(bg).tap(enabled, onClick)
+            .padding(horizontal = if (text == null) 8.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+    ) {
+        if (icon != null) Icon(icon, size = 19.dp, color = fg)
+        if (text != null) Txt(text, color = fg, weight = FontWeight.SemiBold)
+    }
+}
+
+/** Botón de solo ícono (barras y paneles). */
+@Composable
+fun IconBtn(
+    icon: String, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, size: Dp = 40.dp, iconSize: Dp = 22.dp,
+    tint: Color = Th.ink, onClick: () -> Unit,
+) {
+    Box(
+        modifier.size(size).alpha(if (enabled) 1f else .32f).clip(Th.r10).background(if (on) Th.hi else Color.Transparent)
+            .then(if (on) Modifier.border(1.5.dp, Th.ac, Th.r10) else Modifier).tap(enabled, onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, size = iconSize, color = tint) }
+}
+
+@Composable
+fun Sep(vertical: Boolean = true) {
+    if (vertical) Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(26.dp).background(Th.ln))
+    else Box(Modifier.fillMaxWidth().height(1.dp).background(Th.ln))
+}
+
+/**
+ * Deslizador horizontal (0..1). [onChange] recibe el valor y si es el final del gesto. Tocar salta al punto;
+ * arrastrar mueve sin saltos.
+ */
+@Composable
+fun HSlider(value: Float, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: (Float, Boolean) -> Unit) {
+    val cb by rememberUpdatedState(onChange)
+    var w by remember { mutableFloatStateOf(1f) }
+    Canvas(
+        modifier.height(30.dp).alpha(if (enabled) 1f else .35f).pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val d = awaitFirstDown()
+                w = size.width.toFloat()
+                val pad = 11.dp.toPx()
+                fun v(x: Float) = ((x - pad) / (w - 2 * pad)).coerceIn(0f, 1f)
+                cb(v(d.position.x), false)
+                while (true) {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == d.id } ?: break
+                    if (!c.pressed) { cb(v(c.position.x), true); break }
+                    if (c.positionChange() != Offset.Zero) { c.consume(); cb(v(c.position.x), false) }
+                }
+            }
+        },
+    ) {
+        val pad = 11.dp.toPx(); val cy = size.height / 2; val tw = size.width - 2 * pad
+        val th = 4.dp.toPx()
+        drawRoundRect(Th.ln, Offset(pad, cy - th / 2), Size(tw, th), CornerRadius(th / 2))
+        drawRoundRect(Th.ac, Offset(pad, cy - th / 2), Size(tw * value.coerceIn(0f, 1f), th), CornerRadius(th / 2))
+        val x = pad + tw * value.coerceIn(0f, 1f)
+        drawCircle(Color.Black.copy(alpha = .3f), 9.5.dp.toPx(), Offset(x, cy + 1))
+        drawCircle(Th.ink, 8.5.dp.toPx(), Offset(x, cy))
+    }
+}
+
+/** Deslizador vertical de la barra de herramientas (tamaño y opacidad), lleno desde abajo. */
+@Composable
+fun VSlider(value: Float, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: (Float, Boolean) -> Unit) {
+    val cb by rememberUpdatedState(onChange)
+    val v0 = rememberUpdatedState(value)
+    Canvas(
+        modifier.width(30.dp).alpha(if (enabled) 1f else .3f).pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val d = awaitFirstDown()
+                val h = size.height.toFloat()
+                var v = v0.value
+                var last = d.position.y
+                while (true) {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == d.id } ?: break
+                    if (!c.pressed) { cb(v, true); break }
+                    val dy = c.position.y - last
+                    last = c.position.y
+                    if (dy != 0f) { c.consume(); v = (v - dy / h).coerceIn(0f, 1f); cb(v, false) }
+                }
+            }
+        },
+    ) {
+        val r = CornerRadius(size.width / 2)
+        drawRoundRect(Th.pn, cornerRadius = r)
+        val h = size.height * value.coerceIn(0f, 1f)
+        drawRoundRect(Th.ink.copy(alpha = .88f), Offset(0f, size.height - h), Size(size.width, h), r)
+        drawRoundRect(Th.ln, cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+    }
+}
+
+/** Interruptor con texto. */
+@Composable
+fun Toggle(label: String, on: Boolean, modifier: Modifier = Modifier, icon: String? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier.heightIn(min = 36.dp).clip(Th.r10).background(if (on) Th.hi else Color.Transparent).border(1.dp, if (on) Th.ac else Th.ln, Th.r10)
+            .tap { onChange(!on) }.padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (icon != null) Icon(icon, size = 18.dp, color = if (on) Th.ac else Th.mu)
+        Box(Modifier.size(width = 26.dp, height = 15.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Th.ac else Th.ln)) {
+            Box(Modifier.padding(start = if (on) 13.dp else 2.dp, top = 2.dp).size(11.dp).clip(RoundedCornerShape(6.dp)).background(Color.White))
+        }
+        Txt(label, size = 13.5.sp)
+    }
+}
+
+/** Control segmentado. */
+@Composable
+fun Seg(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    Row(modifier.clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((k, label) in options) {
+            val on = k == selected
+            Box(Modifier.heightIn(min = 32.dp).clip(Th.r8).background(if (on) Th.hi else Color.Transparent).tap { onSelect(k) }.padding(horizontal = 11.dp),
+                contentAlignment = Alignment.Center) { Txt(label, size = 13.5.sp, color = if (on) Th.ink else Th.mu, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+        }
+    }
+}
+
+/** Campo de texto de una línea. */
+@Composable
+fun Field(
+    value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, number: Boolean = false, size: TextUnit = 14.sp,
+    onDone: (() -> Unit)? = null,
+) {
+    BasicTextField(
+        value, onChange, modifier.heightIn(min = 36.dp).clip(Th.r8).background(Th.pn).border(1.dp, Th.ln, Th.r8).padding(horizontal = 10.dp, vertical = 9.dp),
+        singleLine = true, textStyle = TextStyle(color = Th.ink, fontSize = size), cursorBrush = SolidColor(Th.ac),
+        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Done),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
+    )
+}
+
+/** Un deslizador con etiqueta y valor, para las barras de opciones y los paneles. */
+@Composable
+fun LabeledSlider(
+    label: String, value: Float, text: String, modifier: Modifier = Modifier, width: Dp = 130.dp, onChange: (Float, Boolean) -> Unit,
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Txt(label, size = 13.5.sp, color = Th.mu)
+        HSlider(value, Modifier.width(width), onChange = onChange)
+        Txt(text, Modifier.widthIn(min = 44.dp), size = 13.5.sp)
+    }
+}
+
+/** Un menú desplegable bajo su botón. */
+class MenuItem(val label: String, val keys: String = "", val enabled: Boolean = true, val icon: String? = null, val action: () -> Unit)
+
+@Composable
+fun DropMenu(items: List<MenuItem?>, onClose: () -> Unit, offset: androidx.compose.ui.unit.IntOffset = androidx.compose.ui.unit.IntOffset(0, 0)) {
+    Popup(offset = offset, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+        Column(
+            Modifier.widthIn(min = 230.dp, max = 340.dp).clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10)
+                .verticalScroll(rememberScrollState()).padding(vertical = 5.dp),
+        ) {
+            for (it in items) {
+                if (it == null) { Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Th.ln)); continue }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 40.dp).alpha(if (it.enabled) 1f else .38f)
+                        .tap(it.enabled) { onClose(); it.action() }.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (it.icon != null) Icon(it.icon, size = 18.dp, color = Th.mu)
+                    Txt(it.label, Modifier.weight(1f))
+                    if (it.keys.isNotEmpty()) Txt(it.keys, size = 12.sp, color = Th.mu)
+                }
+            }
+        }
+    }
+}
+
+/** Diálogo con título, contenido y botones. */
+@Composable
+fun Dlg(title: String, onClose: () -> Unit, width: Dp = 440.dp, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.padding(20.dp).widthIn(max = width).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(16.dp))
+                .padding(PaddingValues(20.dp, 18.dp, 20.dp, 16.dp)),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Txt(title, size = 19.sp, weight = FontWeight.Bold)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { actions() }
+        }
+    }
+}
+
+/** Fondo de cuadros para lo transparente. */
+@Composable
+fun Checker(modifier: Modifier = Modifier, cell: Dp = 5.dp) {
+    Canvas(modifier) {
+        val c = cell.toPx()
+        drawRect(Color(0xFF7A7B81))
+        var y = 0f; var row = 0
+        while (y < size.height) {
+            var x = if (row % 2 == 0) 0f else c
+            while (x < size.width) { drawRect(Color(0xFF5D5E64), Offset(x, y), Size(c, c)); x += 2 * c }
+            y += c; row++
+        }
+    }
+}
+
+@Composable
+fun Gap(w: Dp = 0.dp, h: Dp = 0.dp) = Spacer(Modifier.size(w, h))
+
+/** Fondo que tapa todo y cierra al tocar fuera. */
+@Composable
+fun Scrim(onClose: () -> Unit, alpha: Float = .45f, content: @Composable () -> Unit = {}) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = alpha)).tap(onClick = onClose), contentAlignment = Alignment.Center) { content() }
+}
+
+@Suppress("unused")
+private fun Modifier.minTouch() = this.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
