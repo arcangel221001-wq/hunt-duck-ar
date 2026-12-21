@@ -277,5 +277,94 @@
       "type": 32
     },
     "hex": "09000000202a000000ac0d0000"
+  },
+  {
+    "name": "pantalla_pedir",
+    "kind": "screen_start",
+    "fields": {
+      "flags": 1,
+      "fps": 120,
+      "maxH": 1440,
+      "maxW": 2560,
+      "quality": 80
+    },
+    "hex": "000aa00578500100"
+  },
+  {
+    "name": "pantalla_acuse",
+    "kind": "screen_ack",
+    "fields": {
+      "frame": 4000000123
+    },
+    "hex": "7b286bee"
+  },
+  {
+    "name": "pantalla_formato",
+    "kind": "screen_format",
+    "fields": {
+      "h": 1080,
+      "method": 1,
+      "scale": 2,
+      "srcH": 2160,
+      "srcW": 3840,
+      "srcX": -3840,
+      "srcY": -200,
+      "stream": 3,
+      "tile": 256,
+      "w": 1920
+    },
+    "hex": "03000000800738040001020100f1ffff38ffffff000f000070080000"
+  },
+  {
+    "name": "pantalla_mosaico_jpeg",
+    "kind": "screen_tile",
+    "fields": {
+      "data": "ffd8ffe00010ffd9",
+      "frame": 9,
+      "h": 64,
+      "kind": 1,
+      "stream": 3,
+      "w": 256,
+      "x": 256,
+      "y": 512
+    },
+    "hex": "0300000009000000000100020001400001ffd8ffe00010ffd9"
+  },
+  {
+    "name": "pantalla_mosaico_solido",
+    "kind": "screen_tile",
+    "fields": {
+      "data": "996633ff",
+      "frame": 10,
+      "h": 56,
+      "kind": 2,
+      "stream": 3,
+      "w": 128,
+      "x": 1792,
+      "y": 1024
+    },
+    "hex": "030000000a000000000700048000380002996633ff"
+  },
+  {
+    "name": "pantalla_cuadro",
+    "kind": "screen_frame",
+    "fields": {
+      "cursorX": -5,
+      "cursorY": 700,
+      "flags": 1,
+      "frame": 10,
+      "stream": 3,
+      "tiles": 2
+    },
+    "hex": "030000000a0000000200fbffffffbc0200000100"
+  },
+  {
+    "name": "pantalla_estado",
+    "kind": "screen_status",
+    "fields": {
+      "code": 2,
+      "message": "La pantalla de la PC está bloqueada"
+    },
+    "hex": "0224004c612070616e74616c6c61206465206c6120504320657374c3a120626c6f717565616461"
   }
 ]

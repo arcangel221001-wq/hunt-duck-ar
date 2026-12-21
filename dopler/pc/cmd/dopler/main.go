@@ -20,10 +20,11 @@ import (
 	"dopler/internal/config"
 	"dopler/internal/inject"
 	"dopler/internal/protocol"
+	"dopler/internal/screen"
 	"dopler/internal/server"
 )
 
-const appVersion = "1.0.0"
+const appVersion = "1.1.0"
 
 // console escribe mensajes sin romper la línea de estado.
 type console struct {
@@ -81,7 +82,8 @@ func run() int {
 	forget := flag.Bool("olvidar", false, "borrar las tabletas emparejadas y salir")
 	installADB := flag.Bool("instalar-adb", false, "descargar las herramientas USB oficiales de Google (adb) y salir")
 	cursor := flag.String("cursor", "normal", "Windows: cursor del lápiz (normal, indirecto o ninguno)")
-	screen := flag.String("pantalla", "", "Linux sin xrandr: tamaño del escritorio, p. ej. 2560x1440")
+	screenSize := flag.String("pantalla", "", "Linux sin xrandr: tamaño del escritorio, p. ej. 2560x1440")
+	noMirror := flag.Bool("sin-pantalla", false, "no mostrar la pantalla de esta PC en la tableta")
 	cfgPath := flag.String("config", config.DefaultPath(), "archivo de configuración")
 	showVersion := flag.Bool("version", false, "mostrar la versión y salir")
 	flag.Usage = func() {
@@ -122,8 +124,8 @@ func run() int {
 		pauseOnWindows()
 		return 0
 	}
-	if *screen != "" {
-		w, h, ok := parseSize(*screen)
+	if *screenSize != "" {
+		w, h, ok := parseSize(*screenSize)
 		if !ok {
 			return fail("--pantalla debe ser como 1920x1080")
 		}
@@ -143,8 +145,24 @@ func run() int {
 	}
 
 	factory := inject.NewNative
+	var mirror screen.Opener
+	if screen.Supported() {
+		mirror = screen.Open
+	}
 	if *simulate {
-		factory = func() (inject.Platform, error) { return inject.NewSim(os.Stdout), nil }
+		// La tableta ve una pantalla de prueba donde se dibuja lo que hace el lápiz.
+		sim := inject.NewSim(os.Stdout)
+		desk := &screen.SimDesktop{}
+		sim.OnPen = func(ev inject.PenEvent) {
+			if ev.Kind == inject.PenDown || ev.Kind == inject.PenMove {
+				desk.Draw(int(ev.X), int(ev.Y))
+			}
+		}
+		factory = func() (inject.Platform, error) { return sim, nil }
+		mirror = desk.Open
+	}
+	if *noMirror {
+		mirror = nil
 	}
 	eng := inject.NewEngine(factory)
 	eng.OnError = func(err error) { con.Logf("Aviso de entrada: %v", err) }
@@ -155,7 +173,7 @@ func run() int {
 
 	srv := server.New(server.Options{
 		Port: *port, Name: serverName, AppVersion: appVersion, DisableUDP: *noUDP,
-		Config: cfg, Engine: eng, Logf: con.Logf,
+		Config: cfg, Engine: eng, Logf: con.Logf, Screen: mirror,
 		OnPIN: func(pin, dev string) {
 			con.Printf("\a\n  >>> «%s» quiere conectarse. Escribe este PIN en la tableta:  %s %s\n\n", dev, pin[:3], pin[3:])
 			callAttention()
@@ -184,7 +202,7 @@ func run() int {
 	}
 	defer srv.Close()
 
-	printBanner(con, eng, serverName, srv.Port(), *simulate)
+	printBanner(con, eng, serverName, srv.Port(), *simulate, mirror != nil, *noMirror)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -252,7 +270,7 @@ func parseSize(s string) (int, int, bool) {
 	return w, h, e1 == nil && e2 == nil && w > 0 && h > 0
 }
 
-func printBanner(con *console, eng *inject.Engine, name string, port int, simulate bool) {
+func printBanner(con *console, eng *inject.Engine, name string, port int, simulate, mirror, mirrorOff bool) {
 	con.Printf("\n  Dopler %s — tu tableta como tableta de dibujo\n", appVersion)
 	con.Printf("  %s\n\n", strings.Repeat("─", 48))
 	con.Printf("  Esta PC:   %s\n", name)
@@ -268,7 +286,17 @@ func printBanner(con *console, eng *inject.Engine, name string, port int, simula
 		}
 		mons = append(mons, fmt.Sprintf("[%d] %s %d×%d%s", i+1, m.Name, m.W, m.H, p))
 	}
-	con.Printf("  Pantallas: %s\n\n", strings.Join(mons, "  "))
+	con.Printf("  Pantallas: %s\n", strings.Join(mons, "  "))
+	switch {
+	case mirror && simulate:
+		con.Printf("  En la tableta: una pantalla de prueba (lo que dibujes aparece en ella)\n\n")
+	case mirror:
+		con.Printf("  En la tableta: se ve la pantalla elegida, para dibujar viéndola ahí mismo\n\n")
+	case mirrorOff:
+		con.Printf("  En la tableta: sin imagen de la PC (opción --sin-pantalla)\n\n")
+	default:
+		con.Printf("  En la tableta: sin imagen de la PC (por ahora solo Windows puede enviarla)\n\n")
+	}
 	con.Printf("  Cómo conectar:\n")
 	con.Printf("  • Wi-Fi: abre Dopler en la tableta (misma red); esta PC aparece sola.\n")
 	if ips := localIPs(); len(ips) > 0 {
@@ -307,6 +335,7 @@ func statusLoop(ctx context.Context, con *console, srv *server.Server, eng *inje
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	var lastPen uint64
+	var lastFrames, lastBytes int64
 	for {
 		select {
 		case <-ctx.Done():
@@ -324,6 +353,15 @@ func statusLoop(ctx context.Context, con *console, srv *server.Server, eng *inje
 		line := fmt.Sprintf("  Lápiz: %3d muestras/s · red: %.1f ms ida y vuelta", rate, rtt)
 		if gaps := eng.Stats.PenGaps.Load(); gaps > 0 && si.UDP {
 			line += fmt.Sprintf(" · %d muestras perdidas", gaps)
+		}
+		if frames, _, bytes, ok := srv.ScreenStats(); ok {
+			if frames < lastFrames || bytes < lastBytes { // transmisión nueva
+				lastFrames, lastBytes = 0, 0
+			}
+			line += fmt.Sprintf(" · pantalla: %d cuadros/s, %.1f MB/s", frames-lastFrames, float64(bytes-lastBytes)/1e6)
+			lastFrames, lastBytes = frames, bytes
+		} else {
+			lastFrames, lastBytes = 0, 0
 		}
 		con.SetStatus(line)
 	}

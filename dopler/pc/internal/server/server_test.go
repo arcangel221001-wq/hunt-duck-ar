@@ -33,20 +33,11 @@ func (h *harness) logText() string {
 	return strings.Join(h.logs, "\n")
 }
 
-func newHarness(t *testing.T, remote bool) *harness {
+func newHarness(t *testing.T, remote bool, extra ...func(*harness, *Options)) *harness {
 	t.Helper()
 	h := &harness{sim: inject.NewSim(nil)}
-	h.eng = inject.NewEngine(func() (inject.Platform, error) { return h.sim, nil })
-	if err := h.eng.Start(); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.Load(filepath.Join(t.TempDir(), "config.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.cfg = cfg
-	h.srv = New(Options{
-		Port: -1, Name: "PC de prueba", AppVersion: "test", Config: cfg, Engine: h.eng,
+	opts := Options{
+		Port: -1, Name: "PC de prueba", AppVersion: "test",
 		Logf: func(f string, a ...any) {
 			h.mu.Lock()
 			h.logs = append(h.logs, fmt.Sprintf(f, a...))
@@ -57,7 +48,21 @@ func newHarness(t *testing.T, remote bool) *harness {
 			h.pins = append(h.pins, pin)
 			h.mu.Unlock()
 		},
-	})
+	}
+	for _, f := range extra {
+		f(h, &opts) // antes de arrancar: puede cambiar los monitores simulados
+	}
+	h.eng = inject.NewEngine(func() (inject.Platform, error) { return h.sim, nil })
+	if err := h.eng.Start(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(filepath.Join(t.TempDir(), "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.cfg = cfg
+	opts.Config, opts.Engine = cfg, h.eng
+	h.srv = New(opts)
 	h.srv.opts.Port = 0
 	h.srv.remoteLoopback = remote
 	if err := h.srv.Start(0); err != nil {

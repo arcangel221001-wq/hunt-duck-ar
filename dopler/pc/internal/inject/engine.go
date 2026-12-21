@@ -79,6 +79,7 @@ type Engine struct {
 	monitors []Monitor
 	caps     Caps
 	name     string
+	area     Monitor // zona del escritorio que cubre la tableta
 
 	// Estado propiedad del hilo del motor.
 	plat         Platform
@@ -142,6 +143,22 @@ func (e *Engine) Stop() {
 func (e *Engine) Name() string { e.mu.Lock(); defer e.mu.Unlock(); return e.name }
 func (e *Engine) Caps() Caps   { e.mu.Lock(); defer e.mu.Unlock(); return e.caps }
 
+// Area devuelve la zona del escritorio que cubre la tableta ahora mismo (el
+// monitor elegido, o la parte configurada): es lo que se le muestra.
+func (e *Engine) Area() Monitor {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.area
+}
+
+// updateArea recalcula la zona (solo desde el hilo del motor).
+func (e *Engine) updateArea() {
+	a := AreaRect(e.targetRect(), e.cfg)
+	e.mu.Lock()
+	e.area = a
+	e.mu.Unlock()
+}
+
 // Monitors devuelve la última lista de pantallas conocida.
 func (e *Engine) Monitors() []Monitor {
 	e.mu.Lock()
@@ -197,6 +214,7 @@ func (e *Engine) refreshMonitors(notify bool) {
 	changed := !sameMonitors(ms, e.monitors)
 	e.monitors = ms
 	e.mu.Unlock()
+	e.updateArea()
 	if changed && notify && e.OnMonitorsChanged != nil {
 		e.OnMonitorsChanged(ms)
 	}
@@ -293,6 +311,7 @@ func (e *Engine) handle(c command) {
 		e.haveTouchIdx = false
 		e.cfg = protocol.DefaultConfig()
 		e.cfg.Monitor = uint8(e.primaryIndex())
+		e.updateArea()
 		return
 	case cmdEnd:
 		if c.session == e.session {
@@ -338,6 +357,7 @@ func (e *Engine) handle(c command) {
 		e.applyMouse(c.mouse)
 	case cmdConfig:
 		e.cfg = c.config
+		e.updateArea()
 	}
 }
 
@@ -383,6 +403,21 @@ func MapPoint(r Monitor, cfg protocol.Config, nx, ny uint16) (float64, float64) 
 	x := float64(r.X) + ux*float64(max(r.W-1, 0))
 	y := float64(r.Y) + uy*float64(max(r.H-1, 0))
 	return x, y
+}
+
+// AreaRect es la zona del escritorio que cubren las coordenadas 0..Full de la
+// configuración (la misma cuenta que MapPoint).
+func AreaRect(r Monitor, cfg protocol.Config) Monitor {
+	x0, y0 := MapPoint(r, cfg, 0, 0)
+	x1, y1 := MapPoint(r, cfg, protocol.Full, protocol.Full)
+	out := r
+	out.X, out.Y = int(math.Round(min(x0, x1))), int(math.Round(min(y0, y1)))
+	out.W = int(math.Round(max(x0, x1))) - out.X + 1
+	out.H = int(math.Round(max(y0, y1))) - out.Y + 1
+	if r.W <= 0 || r.H <= 0 {
+		out.W, out.H = 0, 0
+	}
+	return out
 }
 
 func (e *Engine) emitPen(ev PenEvent) {

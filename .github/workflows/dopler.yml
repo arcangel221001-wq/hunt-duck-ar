@@ -69,6 +69,8 @@ jobs:
         run: go test -v -count=1 -run TestWindowsNativeInjection ./internal/inject
       - name: Firewall de Windows (diagnóstico y permiso real)
         run: go test -v -count=1 -run 'TestRealFirewall|TestShellExecuteInfoSize' ./internal/firewall
+      - name: Captura de pantalla real (Desktop Duplication y GDI)
+        run: go test -v -count=1 -run 'TestCapture|TestStreamerRealScreen' ./internal/screen
       - run: go test -count=1 ./...
 
   pc-macos:

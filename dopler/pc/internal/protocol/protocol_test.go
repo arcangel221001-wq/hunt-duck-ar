@@ -167,6 +167,23 @@ func buildVectors(t *testing.T) []vector {
 	add("error", "error", map[string]any{"code": 2, "message": "Ocupado"}, EncodeError(ErrBusy, "Ocupado"))
 	add("pair", "str", map[string]any{"value": "123456"}, EncodeStr("123456"))
 	add("marco_ping", "frame", map[string]any{"type": MsgPing, "payload": hex.EncodeToString(pg.Encode())}, Frame(MsgPing, pg.Encode()))
+
+	ss := ScreenStart{MaxW: 2560, MaxH: 1440, FPS: 120, Quality: 80, Flags: 1}
+	add("pantalla_pedir", "screen_start", map[string]any{"maxW": 2560, "maxH": 1440, "fps": 120, "quality": 80, "flags": 1}, ss.Encode())
+	add("pantalla_acuse", "screen_ack", map[string]any{"frame": 4000000123}, EncodeU32(4000000123))
+	sf := ScreenFormat{Stream: 3, W: 1920, H: 1080, Tile: 256, Scale: 2, Method: MethodDXGI, SrcX: -3840, SrcY: -200, SrcW: 3840, SrcH: 2160}
+	add("pantalla_formato", "screen_format", map[string]any{"stream": 3, "w": 1920, "h": 1080, "tile": 256, "scale": 2, "method": 1,
+		"srcX": -3840, "srcY": -200, "srcW": 3840, "srcH": 2160}, sf.Encode())
+	jt := ScreenTile{Stream: 3, Frame: 9, X: 256, Y: 512, W: 256, H: 64, Kind: TileJPEG, Data: []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0xFF, 0xD9}}
+	add("pantalla_mosaico_jpeg", "screen_tile", map[string]any{"stream": 3, "frame": 9, "x": 256, "y": 512, "w": 256, "h": 64, "kind": 1,
+		"data": hex.EncodeToString(jt.Data)}, jt.Encode())
+	st := ScreenTile{Stream: 3, Frame: 10, X: 1792, Y: 1024, W: 128, H: 56, Kind: TileSolid, Data: EncodeU32(0xFF336699)}
+	add("pantalla_mosaico_solido", "screen_tile", map[string]any{"stream": 3, "frame": 10, "x": 1792, "y": 1024, "w": 128, "h": 56, "kind": 2,
+		"data": hex.EncodeToString(st.Data)}, st.Encode())
+	fr := ScreenFrame{Stream: 3, Frame: 10, Tiles: 2, CursorX: -5, CursorY: 700, Flags: FrameCursorVisible}
+	add("pantalla_cuadro", "screen_frame", map[string]any{"stream": 3, "frame": 10, "tiles": 2, "cursorX": -5, "cursorY": 700, "flags": 1}, fr.Encode())
+	sst := ScreenStatus{Code: ScreenPaused, Message: "La pantalla de la PC está bloqueada"}
+	add("pantalla_estado", "screen_status", map[string]any{"code": 2, "message": sst.Message}, sst.Encode())
 	return vs
 }
 
@@ -222,6 +239,53 @@ func TestRoundTrips(t *testing.T) {
 	an := Announce{TCPPort: 5, OS: 1, ServerID: arr16(seq(3, 16)), Name: "n", AppVersion: "v"}
 	if g, err := DecodeAnnounce(an.Encode()); err != nil || !reflect.DeepEqual(g, an) {
 		t.Fatalf("announce: %+v %v", g, err)
+	}
+	ss := ScreenStart{MaxW: 1, MaxH: 2, FPS: 3, Quality: 100, Flags: 5}
+	if g, err := DecodeScreenStart(ss.Encode()); err != nil || g != ss {
+		t.Fatalf("screen start: %+v %v", g, err)
+	}
+	sf := ScreenFormat{Stream: 7, W: 1, H: 2, Tile: 64, Scale: 3, Method: MethodGDI, SrcX: -9, SrcY: 8, SrcW: 7, SrcH: 6}
+	if g, err := DecodeScreenFormat(sf.Encode()); err != nil || g != sf {
+		t.Fatalf("screen format: %+v %v", g, err)
+	}
+	tl := ScreenTile{Stream: 1, Frame: 2, X: 3, Y: 4, W: 5, H: 6, Kind: TileJPEG, Data: []byte{9, 8, 7}}
+	if g, err := DecodeScreenTile(tl.Encode()); err != nil || !reflect.DeepEqual(g, tl) {
+		t.Fatalf("screen tile: %+v %v", g, err)
+	}
+	fr := ScreenFrame{Stream: 1, Frame: 2, Tiles: 3, CursorX: -4, CursorY: 5, Flags: 1}
+	if g, err := DecodeScreenFrame(fr.Encode()); err != nil || g != fr {
+		t.Fatalf("screen frame: %+v %v", g, err)
+	}
+	stt := ScreenStatus{Code: ScreenUnsupported, Message: "ñ"}
+	if g, err := DecodeScreenStatus(stt.Encode()); err != nil || g != stt {
+		t.Fatalf("screen status: %+v %v", g, err)
+	}
+}
+
+func TestScreenValidation(t *testing.T) {
+	bad := [][]byte{
+		(&ScreenStart{MaxW: 0, MaxH: 10, Quality: 80}).Encode(),
+		(&ScreenStart{MaxW: 10, MaxH: 10, Quality: 101}).Encode(),
+	}
+	for i, b := range bad {
+		if _, err := DecodeScreenStart(b); err == nil {
+			t.Errorf("ScreenStart %d debía fallar", i)
+		}
+	}
+	if _, err := DecodeScreenFormat((&ScreenFormat{W: 10, H: 10, Tile: 0, Scale: 1}).Encode()); err == nil {
+		t.Error("un formato sin mosaico debía fallar")
+	}
+	for _, tl := range []ScreenTile{
+		{W: 0, H: 4, Kind: TileJPEG, Data: []byte{1}},
+		{W: 4, H: 4, Kind: TileSolid, Data: []byte{1, 2, 3}},
+		{W: 4, H: 4, Kind: TileJPEG},
+	} {
+		if _, err := DecodeScreenTile(tl.Encode()); err == nil {
+			t.Errorf("mosaico %+v debía fallar", tl)
+		}
+	}
+	if _, err := DecodeScreenTile(make([]byte, ScreenTileHeader-1)); err == nil {
+		t.Error("un mosaico cortado debía fallar")
 	}
 }
 

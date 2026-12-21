@@ -22,6 +22,7 @@ import (
 	"dopler/internal/config"
 	"dopler/internal/inject"
 	"dopler/internal/protocol"
+	"dopler/internal/screen"
 )
 
 // Tiempos de la sesión.
@@ -56,6 +57,9 @@ type Options struct {
 	DisableUDP bool
 	Config     *config.Config
 	Engine     *inject.Engine
+	// Screen abre la captura de pantalla para mostrarla en la tableta (nil si
+	// esta PC no puede).
+	Screen screen.Opener
 
 	Logf           func(format string, args ...any)
 	OnPIN          func(pin, device string)
@@ -94,6 +98,7 @@ type session struct {
 	udpOK    atomic.Bool // ya se avisó a la tableta que su UDP llega
 	info     SessionInfo
 	once     sync.Once
+	screen   atomic.Pointer[screen.Streamer]
 }
 
 // New crea el servidor (todavía sin escuchar).
@@ -235,7 +240,38 @@ func (ss *session) send(typ byte, payload []byte) error {
 	ss.wmu.Lock()
 	defer ss.wmu.Unlock()
 	_ = ss.conn.SetWriteDeadline(time.Now().Add(WriteTimeout))
-	return protocol.WriteMessage(ss.conn, typ, payload)
+	err := protocol.WriteMessage(ss.conn, typ, payload)
+	if err != nil {
+		// Un mensaje a medias rompe el orden de todo lo que sigue: se cierra.
+		ss.close()
+	}
+	return err
+}
+
+// stopScreen deja de mandar la pantalla (espera a que termine el envío).
+func (ss *session) stopScreen() {
+	if st := ss.screen.Swap(nil); st != nil {
+		st.Stop()
+	}
+}
+
+// ScreenStats da cuadros, mosaicos y bytes de pantalla enviados a la tableta
+// actual (ok es false si no se está enviando).
+func (s *Server) ScreenStats() (frames, tiles, bytes int64, ok bool) {
+	if c := s.cur.Load(); c != nil {
+		if st := c.screen.Load(); st != nil {
+			frames, tiles, bytes = st.Stats()
+			return frames, tiles, bytes, true
+		}
+	}
+	return 0, 0, 0, false
+}
+
+// screenArea es la zona del escritorio que se muestra en la tableta: la
+// misma que cubre el lápiz.
+func (s *Server) screenArea() screen.Rect {
+	a := s.opts.Engine.Area()
+	return screen.Rect{X: a.X, Y: a.Y, W: a.W, H: a.H}
 }
 
 func (ss *session) close() { ss.once.Do(func() { ss.conn.Close() }) }
@@ -335,6 +371,8 @@ func (s *Server) handle(conn net.Conn) {
 	eng := s.opts.Engine
 	eng.Begin(ss.id)
 	defer func() {
+		ss.close() // primero: un envío de pantalla bloqueado termina ya
+		ss.stopScreen()
 		s.cur.CompareAndSwap(ss, nil)
 		eng.End(ss.id)
 	}()
@@ -354,6 +392,9 @@ func (s *Server) handle(conn net.Conn) {
 	}
 	if caps.Touch {
 		w.Flags |= protocol.WelcomeTouch
+	}
+	if s.opts.Screen != nil {
+		w.Flags |= protocol.WelcomeScreen
 	}
 	w.Monitors, w.Selected = monitorsForWire(eng.Monitors())
 	if err := ss.send(protocol.MsgWelcome, w.Encode()); err != nil {
@@ -435,6 +476,30 @@ func (s *Server) loop(ss *session, r *bufio.Reader) string {
 		case protocol.MsgConfig:
 			if c, err := protocol.DecodeConfig(payload); err == nil {
 				eng.Configure(ss.id, c)
+				if st := ss.screen.Load(); st != nil {
+					// Otro monitor: la imagen cambia en cuanto el motor lo aplica.
+					go func() { eng.Sync(); st.AreaChanged() }()
+				}
+			}
+		case protocol.MsgScreenStart:
+			p, err := protocol.DecodeScreenStart(payload)
+			if err != nil || s.opts.Screen == nil {
+				continue
+			}
+			st := ss.screen.Load()
+			if st == nil {
+				st = screen.NewStreamer(s.opts.Screen, s.screenArea, ss.send, s.opts.Logf)
+				ss.screen.Store(st)
+			}
+			eng.Sync() // que ya cuente el CONFIG que la tableta mandó antes
+			st.Start(screen.Params{MaxW: int(p.MaxW), MaxH: int(p.MaxH), FPS: int(p.FPS), Quality: int(p.Quality)})
+		case protocol.MsgScreenStop:
+			ss.stopScreen()
+		case protocol.MsgScreenAck:
+			if f, err := protocol.DecodeU32(payload); err == nil {
+				if st := ss.screen.Load(); st != nil {
+					st.Ack(f)
+				}
 			}
 		case protocol.MsgPing:
 			if p, err := protocol.DecodePing(payload); err == nil {

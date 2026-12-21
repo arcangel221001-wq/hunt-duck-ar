@@ -38,6 +38,10 @@ const (
 	MsgConfig = 0x14
 	MsgPing   = 0x20
 	MsgBye    = 0x30
+
+	MsgScreenStart = 0x15 // pedir la pantalla de la PC (o cambiar cómo se envía)
+	MsgScreenStop  = 0x16
+	MsgScreenAck   = 0x17 // la tableta ya mostró un cuadro
 )
 
 // Mensajes PC → tableta.
@@ -52,6 +56,11 @@ const (
 	MsgPong        = 0xA0
 	MsgNotice      = 0xA2
 	MsgError       = 0xFF
+
+	MsgScreenFormat = 0x88 // tamaño de la imagen que viene (empieza un flujo nuevo)
+	MsgScreenTile   = 0x89 // un pedazo de la imagen
+	MsgScreenFrame  = 0x8A // fin de un cuadro: mostrarlo
+	MsgScreenStatus = 0x8B // la pantalla no se puede enviar (o ya se puede)
 )
 
 // Tipos de datagrama UDP.
@@ -81,6 +90,24 @@ const (
 	WelcomeLocal          = 0x01
 	WelcomeNativePressure = 0x02
 	WelcomeTouch          = 0x04
+	WelcomeScreen         = 0x08 // la PC puede enviar su pantalla
+)
+
+// Pantalla duplicada.
+const (
+	TileJPEG  = 1 // datos: un JPEG
+	TileSolid = 2 // datos: u32 color 0xAARRGGBB
+
+	FrameCursorVisible = 0x01
+
+	ScreenOK          = 0
+	ScreenUnsupported = 1 // este sistema no puede enviar su pantalla
+	ScreenPaused      = 2 // por ahora no se puede (pantalla bloqueada, protegida...)
+	ScreenFailed      = 3
+
+	MethodSimulated = 0
+	MethodDXGI      = 1 // Desktop Duplication de Windows
+	MethodGDI       = 2
 )
 
 // Acciones de KEYS.
@@ -840,4 +867,187 @@ func DecodeAnnounce(p []byte) (a Announce, err error) {
 	a.Name = d.Str()
 	a.AppVersion = d.Str()
 	return a, d.Err
+}
+
+// ---------------------------------------------------------------------------
+// Pantalla duplicada
+
+// ScreenStart pide la pantalla. MaxW×MaxH es el tamaño en píxeles con el que
+// la tableta la va a mostrar: la PC no manda una imagen mucho más grande.
+type ScreenStart struct {
+	MaxW, MaxH uint16
+	FPS        uint8 // cuadros por segundo como máximo (0 = los del monitor)
+	Quality    uint8 // calidad JPEG 1..100 (0 = la de la PC)
+	Flags      uint8
+}
+
+func (m *ScreenStart) Encode() []byte {
+	var e Enc
+	e.U16(m.MaxW)
+	e.U16(m.MaxH)
+	e.U8(m.FPS)
+	e.U8(m.Quality)
+	e.U8(m.Flags)
+	e.U8(0)
+	return e.B
+}
+
+func DecodeScreenStart(p []byte) (m ScreenStart, err error) {
+	d := Dec{B: p}
+	m.MaxW = d.U16()
+	m.MaxH = d.U16()
+	m.FPS = d.U8()
+	m.Quality = d.U8()
+	m.Flags = d.U8()
+	d.U8()
+	if d.Err == nil && (m.MaxW == 0 || m.MaxH == 0 || m.Quality > 100) {
+		return m, errors.New("pedido de pantalla inválido")
+	}
+	return m, d.Err
+}
+
+// ScreenFormat anuncia un flujo nuevo: el tamaño de la imagen y qué parte del
+// escritorio muestra. Los mosaicos y cuadros de otro flujo se descartan.
+type ScreenFormat struct {
+	Stream     uint32
+	W, H       uint16 // tamaño de la imagen enviada
+	Tile       uint16 // lado de la cuadrícula de mosaicos
+	Scale      uint8  // la imagen es el escritorio dividido entre Scale
+	Method     uint8  // cómo se captura (informativo)
+	SrcX, SrcY int32  // zona del escritorio, en píxeles
+	SrcW, SrcH int32
+}
+
+func (m *ScreenFormat) Encode() []byte {
+	var e Enc
+	e.U32(m.Stream)
+	e.U16(m.W)
+	e.U16(m.H)
+	e.U16(m.Tile)
+	e.U8(m.Scale)
+	e.U8(m.Method)
+	e.I32(m.SrcX)
+	e.I32(m.SrcY)
+	e.I32(m.SrcW)
+	e.I32(m.SrcH)
+	return e.B
+}
+
+func DecodeScreenFormat(p []byte) (m ScreenFormat, err error) {
+	d := Dec{B: p}
+	m.Stream = d.U32()
+	m.W = d.U16()
+	m.H = d.U16()
+	m.Tile = d.U16()
+	m.Scale = d.U8()
+	m.Method = d.U8()
+	m.SrcX = d.I32()
+	m.SrcY = d.I32()
+	m.SrcW = d.I32()
+	m.SrcH = d.I32()
+	if d.Err == nil && (m.W == 0 || m.H == 0 || m.Tile == 0 || m.Scale == 0) {
+		return m, errors.New("formato de pantalla inválido")
+	}
+	return m, d.Err
+}
+
+// ScreenTile es un rectángulo de la imagen.
+type ScreenTile struct {
+	Stream, Frame uint32
+	X, Y, W, H    uint16
+	Kind          uint8
+	Data          []byte
+}
+
+// ScreenTileHeader es el tamaño de la carga de SCREEN_TILE antes de los datos.
+const ScreenTileHeader = 17
+
+func (m *ScreenTile) Encode() []byte {
+	e := Enc{B: make([]byte, 0, ScreenTileHeader+len(m.Data))}
+	e.U32(m.Stream)
+	e.U32(m.Frame)
+	e.U16(m.X)
+	e.U16(m.Y)
+	e.U16(m.W)
+	e.U16(m.H)
+	e.U8(m.Kind)
+	e.Raw(m.Data)
+	return e.B
+}
+
+func DecodeScreenTile(p []byte) (m ScreenTile, err error) {
+	d := Dec{B: p}
+	m.Stream = d.U32()
+	m.Frame = d.U32()
+	m.X = d.U16()
+	m.Y = d.U16()
+	m.W = d.U16()
+	m.H = d.U16()
+	m.Kind = d.U8()
+	if d.Err != nil {
+		return m, d.Err
+	}
+	m.Data = p[ScreenTileHeader:]
+	switch {
+	case m.W == 0 || m.H == 0:
+		return m, errors.New("mosaico vacío")
+	case m.Kind == TileSolid && len(m.Data) != 4:
+		return m, errors.New("mosaico de color sólido inválido")
+	case m.Kind == TileJPEG && len(m.Data) == 0:
+		return m, errors.New("mosaico sin imagen")
+	}
+	return m, nil
+}
+
+// ScreenFrame cierra un cuadro: ya se enviaron sus Tiles mosaicos y la tableta
+// puede mostrarlo. Lleva la posición del cursor en píxeles de la imagen.
+type ScreenFrame struct {
+	Stream, Frame    uint32
+	Tiles            uint16
+	CursorX, CursorY int32
+	Flags            uint8
+}
+
+func (m *ScreenFrame) Encode() []byte {
+	var e Enc
+	e.U32(m.Stream)
+	e.U32(m.Frame)
+	e.U16(m.Tiles)
+	e.I32(m.CursorX)
+	e.I32(m.CursorY)
+	e.U8(m.Flags)
+	e.U8(0)
+	return e.B
+}
+
+func DecodeScreenFrame(p []byte) (m ScreenFrame, err error) {
+	d := Dec{B: p}
+	m.Stream = d.U32()
+	m.Frame = d.U32()
+	m.Tiles = d.U16()
+	m.CursorX = d.I32()
+	m.CursorY = d.I32()
+	m.Flags = d.U8()
+	d.U8()
+	return m, d.Err
+}
+
+// ScreenStatus dice por qué no llega la pantalla (Code distinto de ScreenOK).
+type ScreenStatus struct {
+	Code    uint8
+	Message string
+}
+
+func (m *ScreenStatus) Encode() []byte {
+	var e Enc
+	e.U8(m.Code)
+	e.Str(m.Message)
+	return e.B
+}
+
+func DecodeScreenStatus(p []byte) (m ScreenStatus, err error) {
+	d := Dec{B: p}
+	m.Code = d.U8()
+	m.Message = d.Str()
+	return m, d.Err
 }

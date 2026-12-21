@@ -18,6 +18,9 @@ type Sim struct {
 	Mons    []Monitor
 	NoTouch bool
 	target  keys.Target
+	// OnPen, si no es nil, recibe cada evento del lápiz (el modo --simular lo
+	// usa para pintar en la pantalla simulada que ve la tableta).
+	OnPen func(PenEvent)
 }
 
 // NewSim crea una plataforma simulada con un monitor de 1920×1080.
@@ -78,6 +81,9 @@ func (s *Sim) Pen(ev PenEvent) error {
 		b.WriteString(" cancelado")
 	}
 	s.record(b.String())
+	if s.OnPen != nil {
+		s.OnPen(ev)
+	}
 	return nil
 }
 
