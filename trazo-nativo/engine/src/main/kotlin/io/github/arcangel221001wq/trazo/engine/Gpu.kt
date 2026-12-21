@@ -113,8 +113,22 @@ class Tex(val gl: GL, val w: Int, val h: Int, val fmt: TexFmt = TexFmt.RGBA8, fi
         gl.bindTexture(GL.TEXTURE_2D, id)
         gl.pixelStorei(GL.UNPACK_ALIGNMENT, 1)
         px.position(0)
-        gl.texSubImage2D(GL.TEXTURE_2D, 0, r.x0, r.y0, r.w, r.h, GL.RGBA, GL.UNSIGNED_BYTE, px)
+        gl.texSubImage2D(GL.TEXTURE_2D, 0, r.x0, r.y0, r.w, r.h, fmt.format, fmt.type, px)
         if (mips) mipsDirty = true
+    }
+
+    /** Repetir la textura fuera de 0..1 (granos del papel). */
+    fun repeat() {
+        gl.bindTexture(GL.TEXTURE_2D, id)
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.REPEAT)
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.REPEAT)
+    }
+
+    /** Filtro al ampliar y al reducir (vecino más próximo o bilineal). */
+    fun setFilter(filter: Int) {
+        gl.bindTexture(GL.TEXTURE_2D, id)
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, filter)
+        gl.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, filter)
     }
 
     var mipsDirty = true
@@ -188,6 +202,8 @@ class Program(private val gl: GL, vs: String, fs: String, attribs: List<String> 
     fun f4(n: String, a: Float, b: Float, c: Float, d: Float) = gl.uniform4f(loc(n), a, b, c, d)
     private val m9 = FloatArray(9)
     fun m(n: String, a: Affine) = gl.uniformMatrix3fv(loc(n), a.mat3(m9))
+    /** Matriz 3×3 cualquiera (en orden de columnas), p. ej. una homografía. */
+    fun mat(n: String, v: FloatArray) = gl.uniformMatrix3fv(loc(n), v)
     fun release() = gl.deleteProgram(id)
 }
 

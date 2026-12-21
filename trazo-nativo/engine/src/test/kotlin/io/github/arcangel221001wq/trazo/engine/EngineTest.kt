@@ -49,7 +49,9 @@ class EngineTest {
         TestGL.savePng(name, e.doc.w, e.doc.h, e.readComposite(paper), flip = false)
 
     @Test fun pinceles() {
-        val e = engine(900, 760)
+        // una fila por pincel (todos los de la biblioteca, menos el dedo)
+        val rows = Brushes.all.count { it.kind != BrushKind.SMUDGE }
+        val e = engine(900, 100 * rows + 60)
         var y = 70f
         for (b in Brushes.all) {
             if (b.kind == BrushKind.SMUDGE) continue
@@ -70,7 +72,8 @@ class EngineTest {
         assertTrue("pincel: ${onStroke.toList()}", onStroke[2] > 120 && onStroke[0] < 120)
         val paper = px(c, e.doc.w, 450, 20)
         assertEquals(listOf(255, 255, 255, 255), paper.toList())
-        assertEquals(7, e.hist.size)
+        // un paso por pincel y uno más por cada franja que borran los borradores
+        assertEquals(rows + Brushes.all.count { it.kind == BrushKind.ERASE }, e.hist.size)
     }
 
     @Test fun deshacerYRehacer() {

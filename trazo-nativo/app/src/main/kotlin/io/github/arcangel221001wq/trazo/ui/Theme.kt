@@ -63,14 +63,18 @@ import androidx.compose.ui.window.PopupProperties
 
 /** Los colores de la versión web. */
 object Th {
-    val bg = Color(0xFF232428)
-    val pn = Color(0xFF2D2E33)
-    val ln = Color(0xFF3D3E45)
-    val hi = Color(0xFF393A41)
-    val ink = Color(0xFFEEEEF1)
-    val mu = Color(0xFFA6A7AE)
+    /** Interfaz clara (Preferencias): los colores se leen del estado, así todo se vuelve a pintar al cambiarla. */
+    var light by androidx.compose.runtime.mutableStateOf(false)
+    val bg get() = if (light) Color(0xFFECECEF) else Color(0xFF232428)
+    val pn get() = if (light) Color(0xFFF8F8FA) else Color(0xFF2D2E33)
+    val ln get() = if (light) Color(0xFFD5D6DB) else Color(0xFF3D3E45)
+    val hi get() = if (light) Color(0xFFE3E4E8) else Color(0xFF393A41)
+    val ink get() = if (light) Color(0xFF1F2024) else Color(0xFFEEEEF1)
+    val mu get() = if (light) Color(0xFF6B6C73) else Color(0xFFA6A7AE)
     val ac = Color(0xFFFF5A36)
-    val st = Color(0xFF17181B)
+    val st get() = if (light) Color(0xFFD9DADF) else Color(0xFF17181B)
+    /** Barras sobre el lienzo (un poco transparentes). */
+    val bar get() = if (light) Color(0xF0F4F4F6) else Color(0xEE1C1D21)
     val blue = Color(0xFF3B85FF)
     val r10 = RoundedCornerShape(10.dp)
     val r8 = RoundedCornerShape(8.dp)
@@ -133,7 +137,10 @@ fun Sep(vertical: Boolean = true) {
  * arrastrar mueve sin saltos.
  */
 @Composable
-fun HSlider(value: Float, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: (Float, Boolean) -> Unit) {
+fun HSlider(
+    value: Float, modifier: Modifier = Modifier, enabled: Boolean = true, center: Boolean = false, track: List<Color>? = null,
+    onChange: (Float, Boolean) -> Unit,
+) {
     val cb by rememberUpdatedState(onChange)
     var w by remember { mutableFloatStateOf(1f) }
     Canvas(
@@ -156,9 +163,20 @@ fun HSlider(value: Float, modifier: Modifier = Modifier, enabled: Boolean = true
     ) {
         val pad = 11.dp.toPx(); val cy = size.height / 2; val tw = size.width - 2 * pad
         val th = 4.dp.toPx()
-        drawRoundRect(Th.ln, Offset(pad, cy - th / 2), Size(tw, th), CornerRadius(th / 2))
-        drawRoundRect(Th.ac, Offset(pad, cy - th / 2), Size(tw * value.coerceIn(0f, 1f), th), CornerRadius(th / 2))
-        val x = pad + tw * value.coerceIn(0f, 1f)
+        val v = value.coerceIn(0f, 1f)
+        if (track != null) {
+            // pista de color (tono, saturación, balance): se ve hacia dónde va el valor
+            val t2 = 6.dp.toPx()
+            drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(track, pad, pad + tw), Offset(pad, cy - t2 / 2), Size(tw, t2), CornerRadius(t2 / 2))
+        } else {
+            drawRoundRect(Th.ln, Offset(pad, cy - th / 2), Size(tw, th), CornerRadius(th / 2))
+            // con centro (valores de −100 a 100) se llena desde la mitad
+            val a = if (center) minOf(.5f, v) else 0f
+            val b = if (center) maxOf(.5f, v) else v
+            drawRoundRect(Th.ac, Offset(pad + tw * a, cy - th / 2), Size(tw * (b - a), th), CornerRadius(th / 2))
+            if (center) drawRect(Th.mu, Offset(pad + tw / 2 - 1.dp.toPx() / 2, cy - th * 1.6f), Size(1.dp.toPx(), th * 3.2f))
+        }
+        val x = pad + tw * v
         drawCircle(Color.Black.copy(alpha = .3f), 9.5.dp.toPx(), Offset(x, cy + 1))
         drawCircle(Th.ink, 8.5.dp.toPx(), Offset(x, cy))
     }

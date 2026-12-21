@@ -80,12 +80,14 @@ class RenderThread(private val listener: EngineListener, private val onReady: (E
     }
 
     /** Ejecuta [fn] en el hilo de dibujo, en el cuadro siguiente. */
-    fun post(fn: (Engine) -> Unit) { queue.add(fn); requestFrame() }
+    fun post(fn: (Engine) -> Unit) { if (failed != null) return; queue.add(fn); requestFrame() }
 
     /** Ejecuta ya (sin esperar al cuadro): para guardar y leer píxeles. */
     fun run(fn: (Engine) -> Unit) { handler.post { engine?.let { e -> drain(e); fn(e); if (e.needsFrame) requestFrame() } } }
 
     fun requestFrame() {
+        // sin OpenGL no hay nada que dibujar: no se piden cuadros (ni se junta trabajo)
+        if (failed != null) return
         if (requested.compareAndSet(false, true)) handler.post { schedule() }
     }
 
@@ -98,17 +100,24 @@ class RenderThread(private val listener: EngineListener, private val onReady: (E
         requested.set(false)
         val e = engine ?: return
         drain(e)
-        if (hasWindow() && sw > 0) {
-            try {
-                e.frame(sw, sh)
-                if (!EGL14.eglSwapBuffers(display, window)) Log.w("Trazo", "eglSwapBuffers ${EGL14.eglGetError()}")
-            } catch (t: Throwable) {
-                Log.e("Trazo", "cuadro", t)
-            }
+        // sin ventana (en la galería) solo se hace el trabajo pendiente: no se piden más cuadros, así no se gasta
+        // batería; cuando vuelve la ventana, setSurface dibuja enseguida
+        if (!hasWindow() || sw <= 0) return
+        try {
+            e.frame(sw, sh)
+            if (!EGL14.eglSwapBuffers(display, window)) Log.w("Trazo", "eglSwapBuffers ${EGL14.eglGetError()}")
+        } catch (t: Throwable) {
+            Log.e("Trazo", "cuadro", t)
         }
         if (e.needsFrame) requestFrame()
-        else if (e.thumbsPending) handler.postDelayed({ requestFrame() }, 120)
+        else {
+            if (e.thumbsPending) handler.postDelayed({ requestFrame() }, 120)
+            // el borde de la selección se mueve (hormigas): unos 15 cuadros por segundo, sin gastar de más
+            if (e.animating) { handler.removeCallbacks(antsRun); handler.postDelayed(antsRun, 66) }
+        }
     }
+
+    private val antsRun = Runnable { engine?.let { if (it.animating) { it.redraw(); requestFrame() } } }
 
     private fun drain(e: Engine) {
         while (true) {

@@ -19,6 +19,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.warmWheel
+import io.github.arcangel221001wq.trazo.engine.selectNone
 
 /**
  * La única pantalla. El estado (y el hilo de dibujo con el documento abierto) vive en [AppModel], que sobrevive si
@@ -31,12 +32,17 @@ class MainActivity : ComponentActivity(), Actions {
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onImage(uri, asLayer) }
     private val pickProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onProject(uri) }
     private val createProject = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) onSaveProject(uri) }
+    private val createPsd = registerForActivityResult(ActivityResultContracts.CreateDocument("image/vnd.adobe.photoshop")) { uri -> if (uri != null) onSavePsd(uri) }
+    private var photoUri: Uri? = null
+    private val takePic = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> val u = photoUri; if (ok && u != null) onImage(u, true) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         m = Holder.model ?: AppModel(applicationContext).also { Holder.model = it }
         m.dp = resources.displayMetrics.density
+        io.github.arcangel221001wq.trazo.ui.Th.light = m.studio.lightUi
+        photoUri = savedInstanceState?.getString("photo")?.let { Uri.parse(it) }
         warmWheel()
         applyFullscreen(m.fullscreen)
         setContent {
@@ -51,6 +57,11 @@ class MainActivity : ComponentActivity(), Actions {
             App(m, this)
         }
         if (savedInstanceState == null) handleIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        photoUri?.let { outState.putString("photo", it.toString()) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,6 +131,21 @@ class MainActivity : ComponentActivity(), Actions {
         }
     }
 
+    override fun exportPsd() {
+        val d = m.doc ?: return
+        launch { createPsd.launch(Store.safeName(d.name) + ".psd") }
+    }
+
+    /** Foto con la cámara: se coloca como capa nueva (lista para mover y escalar). */
+    override fun takePhoto() {
+        if (m.doc == null) return
+        val dir = java.io.File(cacheDir, "camera").also { it.mkdirs(); it.listFiles()?.forEach { f -> f.delete() } }
+        val f = java.io.File(dir, "foto-${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+        photoUri = uri
+        launch { takePic.launch(uri) }
+    }
+
     override fun applyFullscreen(on: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
@@ -140,7 +166,8 @@ class MainActivity : ComponentActivity(), Actions {
         if (asLayer && m.doc != null && m.screen == Screen.CANVAS) {
             m.shapes.commit()
             m.busy = "Colocando la imagen…"
-            m.store.placeImage(input, m.rt) { err -> m.main.post { m.busy = null; if (err != null) m.say(err) } }
+            if (m.studio.hasSel) m.rt.post { it.selectNone() }
+            m.store.placeImage(input, m.rt) { err -> m.main.post { m.busy = null; if (err != null) m.say(err) else m.transformNew() } }
         } else {
             val name = displayName(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Imagen"
             m.importDoc("Abriendo la imagen…") { done -> m.store.importImage(input, name, m.rt, done) }
@@ -158,6 +185,13 @@ class MainActivity : ComponentActivity(), Actions {
         if (out == null) { m.say("No se pudo guardar ahí"); return }
         m.busy = "Guardando el proyecto…"
         m.store.exportTrazo(m.rt, out) { ok -> m.main.post { m.busy = null; m.say(if (ok) "Proyecto guardado" else "No se pudo guardar el proyecto") } }
+    }
+
+    private fun onSavePsd(uri: Uri) {
+        val out = runCatching { contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+        if (out == null) { m.say("No se pudo guardar ahí"); return }
+        m.busy = "Exportando el PSD…"
+        m.store.exportPsd(m.rt, out) { ok -> m.main.post { m.busy = null; m.say(if (ok) "PSD guardado, con sus capas" else "No se pudo exportar el PSD") } }
     }
 
     private fun displayName(uri: Uri): String? = runCatching {

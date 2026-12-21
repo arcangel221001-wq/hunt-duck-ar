@@ -4,6 +4,15 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
 
+/**
+ * Simetría del trazo, con centro en el medio del lienzo: 0 ninguna, 1 vertical, 2 horizontal, 3 cuadrante, 4 radial
+ * (8 partes). [rotational]: las copias giran en vez de reflejarse.
+ */
+data class Symmetry(val mode: Int = 0, val rotational: Boolean = false) {
+    val on get() = mode != 0
+    companion object { val OFF = Symmetry() }
+}
+
 /** Un punto del lápiz en px del documento; t en milisegundos. */
 class PenPoint(val x: Float, val y: Float, val p: Float, val t: Long)
 
@@ -39,7 +48,11 @@ class StrokeRenderer(private val g: Gfx) {
     private var bs = Brushes.all[0].defaults.copy()
     private var cr = 0f; private var cg = 0f; private var cb = 0f
     private var lock = false
-    private var sym = false
+    private var sym = Symmetry.OFF
+    /** Selección activa (máscara R8 del tamaño del documento) que recorta el trazo; la pone el motor. */
+    var sel: Tex? = null
+    /** Textura de grano (la pone el motor). */
+    var grain: Tex? = null
     private var gen: StrokeGen? = null
     private var bbox: IRect? = null
     private var dirty: IRect? = null
@@ -74,7 +87,27 @@ class StrokeRenderer(private val g: Gfx) {
 
     private val sink = DabSink { x, y, r, t ->
         put(x, y, r, t)
-        if (sym && kind != BrushKind.SMUDGE) put(w - x, y, r, t)
+        if (sym.on && kind != BrushKind.SMUDGE) images(x, y) { ix, iy -> put(ix, iy, r, t) }
+    }
+
+    /** Copias de un punto según la simetría (sin el punto original). */
+    private inline fun images(x: Float, y: Float, emit: (Float, Float) -> Unit) {
+        val cx = w / 2f; val cy = h / 2f
+        val dx = x - cx; val dy = y - cy
+        val rot = sym.rotational
+        when (sym.mode) {
+            1 -> if (rot) emit(cx - dx, cy - dy) else emit(cx - dx, y)
+            2 -> if (rot) emit(cx - dx, cy - dy) else emit(x, cy - dy)
+            3 -> if (rot) { emit(cx - dy, cy + dx); emit(cx - dx, cy - dy); emit(cx + dy, cy - dx) }
+                 else { emit(cx - dx, y); emit(x, cy - dy); emit(cx - dx, cy - dy) }
+            4 -> if (rot) {
+                for (k in 1 until 8) { val c = RC[k]; val sn = RS[k]; emit(cx + dx * c - dy * sn, cy + dx * sn + dy * c) }
+            } else {
+                // 4 giros de 90° del punto y de su reflejo: 8 copias, una por cada octavo
+                emit(cx - dy, cy + dx); emit(cx - dx, cy - dy); emit(cx + dy, cy - dx)
+                emit(cx - dx, y); emit(cx - dy, cy - dx); emit(cx + dx, cy - dy); emit(cx + dy, cy + dx)
+            }
+        }
     }
 
     private fun put(x: Float, y: Float, r: Float, t: Float) {
@@ -89,7 +122,7 @@ class StrokeRenderer(private val g: Gfx) {
 
     private val predSink = DabSink { x, y, r, t ->
         putPred(x, y, r, t)
-        if (sym) putPred(w - x, y, r, t)
+        if (sym.on) images(x, y) { ix, iy -> putPred(ix, iy, r, t) }
     }
 
     private fun putPred(x: Float, y: Float, r: Float, t: Float) {
@@ -100,9 +133,9 @@ class StrokeRenderer(private val g: Gfx) {
     }
 
     /**
-     * Empieza un trazo en la capa [l]. [rgb]: color (0xRRGGBB). [symmetry]: espejo vertical en el centro del lienzo.
+     * Empieza un trazo en la capa [l]. [rgb]: color (0xRRGGBB). [symmetry]: copias en espejo o giradas.
      */
-    fun begin(l: Layer, k: BrushKind, settings: BrushSettings, rgb: Int, symmetry: Boolean, gamma: Float, p0: PenPoint,
+    fun begin(l: Layer, k: BrushKind, settings: BrushSettings, rgb: Int, symmetry: Symmetry, gamma: Float, p0: PenPoint,
               seed: Long = System.nanoTime()) {
         reset(l, k, settings, rgb, symmetry)
         val sg = StrokeGen(bs, gamma, seed)
@@ -111,7 +144,7 @@ class StrokeRenderer(private val g: Gfx) {
         sg.start(p0.x, p0.y, p0.p, p0.t, sink)
     }
 
-    private fun reset(l: Layer, k: BrushKind, settings: BrushSettings, rgb: Int, symmetry: Boolean) {
+    private fun reset(l: Layer, k: BrushKind, settings: BrushSettings, rgb: Int, symmetry: Symmetry) {
         layer = l; kind = k; bs = settings.copy(); sym = symmetry
         cr = ((rgb shr 16) and 255) / 255f; cg = ((rgb shr 8) and 255) / 255f; cb = (rgb and 255) / 255f
         lock = l.lockAlpha && k == BrushKind.PAINT
@@ -127,7 +160,7 @@ class StrokeRenderer(private val g: Gfx) {
      * opacidad. Se ve y se aplica igual que un trazo (lo usan las formas rellenas).
      */
     fun beginCoverage(l: Layer, rgb: Int, opacity: Float, r: IRect, cov: java.nio.ByteBuffer) {
-        reset(l, BrushKind.PAINT, Brushes.all[0].defaults.copy(opacity = opacity.coerceIn(0f, 1f)), rgb, false)
+        reset(l, BrushKind.PAINT, Brushes.all[0].defaults.copy(opacity = opacity.coerceIn(0f, 1f), grain = 0f), rgb, Symmetry.OFF)
         if (r.empty || r.x0 < 0 || r.y0 < 0 || r.x1 > w || r.y1 > h) return
         val px = java.nio.ByteBuffer.allocateDirect(r.w * r.h * 4).order(java.nio.ByteOrder.nativeOrder())
         for (i in 0 until r.w * r.h) { val a = cov.get(i); px.put(a); px.put(a); px.put(a); px.put(a) }
@@ -227,6 +260,9 @@ class StrokeRenderer(private val g: Gfx) {
         g.blendCover()
         val p = g.dab.use()
         p.m("u_m", Affine.pxToClip(w, h)); p.f("u_hard", bs.hardness)
+        val ang = Math.toRadians(bs.angle.toDouble())
+        p.f2("u_rot", kotlin.math.cos(ang).toFloat(), kotlin.math.sin(ang).toFloat())
+        p.f("u_round", bs.roundness.coerceIn(.05f, 1f))
         val d = g.dabs
         d.reset()
         for (i in 0 until count) {
@@ -250,6 +286,15 @@ class StrokeRenderer(private val g: Gfx) {
         p.i("u_mask", 0); p.i("u_pred", 1); p.f("u_hasPred", if (withPred) 1f else 0f)
         p.f4("u_col", cr, cg, cb, 0f)
         p.f("u_op", bs.opacity)
+        val sm = sel
+        if (sm != null) sm.bind(2)
+        p.i("u_sel", 2); p.i("u_hasSel", if (sm != null) 1 else 0)
+        val gt = grain
+        if (gt != null && bs.grain > 0f && kind != BrushKind.SMUDGE) {
+            gt.bind(3)
+            val k = 256f * bs.grainScale.coerceIn(.2f, 8f)
+            p.i("u_grain", 3); p.f("u_grainAmt", bs.grain.coerceIn(0f, 1f)); p.f2("u_grainK", w / k, h / k)
+        } else { p.i("u_grain", 3); p.f("u_grainAmt", 0f) }
         g.docPass(p, r, w, h)
         g.noBlend()
         gl.activeTexture(GL.TEXTURE0)
@@ -312,6 +357,10 @@ class StrokeRenderer(private val g: Gfx) {
         val p = g.smudge.use()
         sn.bind(0); c.bind(1)
         p.i("u_base", 0); p.i("u_carry", 1)
+        val sm = sel
+        if (sm != null) sm.bind(2)
+        p.i("u_sel", 2); p.i("u_hasSel", if (sm != null) 1 else 0)
+        p.m("u_s", Affine.scale(1f / w, 1f / h) * Affine.unitTo(cbx.x0.toFloat(), cbx.y0.toFloat(), cbx.w.toFloat(), cbx.h.toFloat()))
         p.f("u_alpha", al); p.f("u_r", r); p.f("u_hard", bs.hardness)
         val u = Affine.unitTo(cbx.x0.toFloat(), cbx.y0.toFloat(), cbx.w.toFloat(), cbx.h.toFloat())
         val toBox = Affine.translate(-x0.toFloat(), -y0.toFloat()) * u
@@ -330,5 +379,9 @@ class StrokeRenderer(private val g: Gfx) {
         maskUsed = null; predUsed = null; layer = null; w = 0; h = 0
     }
 
-    companion object { const val SMUDGE_MAX = 1030 }
+    companion object {
+        const val SMUDGE_MAX = 1030
+        private val RC = FloatArray(8) { kotlin.math.cos(it * Math.PI / 4).toFloat() }
+        private val RS = FloatArray(8) { kotlin.math.sin(it * Math.PI / 4).toFloat() }
+    }
 }

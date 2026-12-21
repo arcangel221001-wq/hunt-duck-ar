@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.arcangel221001wq.trazo.engine.BrushKind
 import io.github.arcangel221001wq.trazo.engine.BrushSettings
 import io.github.arcangel221001wq.trazo.engine.Brushes
 import io.github.arcangel221001wq.trazo.engine.DocInfo
@@ -22,6 +23,7 @@ import io.github.arcangel221001wq.trazo.engine.EngineListener
 import io.github.arcangel221001wq.trazo.engine.Fill
 import io.github.arcangel221001wq.trazo.engine.PenPoint
 import io.github.arcangel221001wq.trazo.engine.Thumb
+import io.github.arcangel221001wq.trazo.engine.selectCommit
 import io.github.arcangel221001wq.trazo.gl.RenderThread
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,6 +57,10 @@ class AppModel(val ctx: Context) : EngineListener {
     val main = Handler(Looper.getMainLooper())
     private val prefs = ctx.getSharedPreferences("trazo", Context.MODE_PRIVATE)
     val store = Store(ctx)
+    fun pref(k: String, d: String) = prefs.getString(k, d) ?: d
+    fun prefF(k: String, d: Float) = prefs.getFloat(k, d)
+    fun prefB(k: String, d: Boolean) = prefs.getBoolean(k, d)
+    fun prefI(k: String, d: Int) = prefs.getInt(k, d)
     val rt = RenderThread(this, { e -> onEngine(e) }) { msg -> main.post { glError = msg } }
     val shapes = ShapeTool(this)
     var dp = ctx.resources.displayMetrics.density
@@ -67,7 +73,17 @@ class AppModel(val ctx: Context) : EngineListener {
     var doc by mutableStateOf<DocInfo?>(null)
     val thumbs = mutableStateMapOf<Int, ImageBitmap>()
     var docThumb by mutableStateOf<ImageBitmap?>(null)
-    var tool by mutableStateOf(prefs.getString("tool", "pluma") ?: "pluma")
+    /**
+     * Herramienta activa: paint, smudge, erase (cada una con su pincel), select, transform, adjust, pick, cubeta,
+     * vertices, las formas, mano…
+     */
+    var tool by mutableStateOf(migrateTool(prefs.getString("tool", "paint") ?: "paint"))
+    /** Pincel de cada herramienta (pintar, difuminar, borrar): cualquiera de la biblioteca. */
+    var paintId by mutableStateOf(prefs.getString("pid", null) ?: prefs.getString("tool", "pluma")?.takeIf { Brushes.isBrush(it) && Brushes.def(it).kind == BrushKind.PAINT } ?: "pluma")
+    var smudgeId by mutableStateOf(prefs.getString("sid", "dedo") ?: "dedo")
+    var eraseId by mutableStateOf(prefs.getString("eid", "borrador") ?: "borrador")
+    /** Herramienta a la que se vuelve después del cuentagotas. */
+    private var beforePick = "paint"
     /** El último pincel elegido (Vértices pinta con él). */
     var lastBrush = prefs.getString("lastBrush", "pluma") ?: "pluma"
         private set
@@ -115,6 +131,8 @@ class AppModel(val ctx: Context) : EngineListener {
     var wheelSize by mutableIntStateOf(prefs.getInt("cwS", 100))
     val wheelTools = mutableStateListOf<String>()
     var wheelMode by mutableStateOf(prefs.getString("cwm", "sw") ?: "sw")
+    /** Selección, transformar, ajustes, guías y preferencias nuevas. */
+    val studio = Studio(this)
     /** Versión que cambia con cada cuadro de estado (para animaciones de la interfaz). */
     var stateTick by mutableLongStateOf(0L)
 
@@ -130,7 +148,8 @@ class AppModel(val ctx: Context) : EngineListener {
 
     private fun onEngine(e: Engine) {
         eng = e
-        e.tool = tool; e.color = color; e.gamma = gamma; e.workspace = 0x17181B
+        e.tool = brushId(); e.color = color; e.gamma = gamma; e.workspace = 0x17181B
+        e.symmetry = studio.sym; e.guide = studio.guide
         for ((k, v) in brush) e.brushes[k] = v.copy()
         e.overlay = { ov -> shapes.drawOverlay(e, ov) }
     }
@@ -140,6 +159,7 @@ class AppModel(val ctx: Context) : EngineListener {
         main.post {
             val first = doc?.id != s.id
             doc = s; stateTick++
+            studio.hasSel = s.hasSel
             zoomText = "${(s.zoom * 100).toInt()} %"
             if (!first && saved) { saved = false }
             scheduleSave()
@@ -163,13 +183,57 @@ class AppModel(val ctx: Context) : EngineListener {
     }
 
     // ---------- herramientas y color ----------
-    fun selectTool(t: String) {
-        if (tool == t) return
-        shapes.commit()
-        tool = t; prefs.edit().putString("tool", t).apply()
-        if (Brushes.isBrush(t) && t != "dedo") { lastBrush = t; setPref("lastBrush", t) }
-        rt.post { it.tool = t; it.redraw() }
+    private fun migrateTool(t: String): String = when {
+        Brushes.isBrush(t) -> when (Brushes.def(t).kind) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; else -> "paint" }
+        t == "gotero" -> "paint"
+        t in setOf("select", "transform", "adjust", "pick") -> "paint"
+        else -> t
     }
+
+    /** El pincel de la herramienta [t]. */
+    fun brushId(t: String = tool): String = when (t) { "smudge" -> smudgeId; "erase" -> eraseId; else -> paintId }
+    fun kindOf(t: String): BrushKind = when (t) { "smudge" -> BrushKind.SMUDGE; "erase" -> BrushKind.ERASE; else -> BrushKind.PAINT }
+    fun lastPaintTool() = "paint"
+    /** La herramienta [id] (o el pincel [id]) está activa (para la rueda). */
+    fun isActive(id: String) = tool == id || (Brushes.isBrush(id) && tool in setOf("paint", "smudge", "erase") && brushId() == id)
+
+    /** Elige el pincel [id] para la herramienta [t] (paint, smudge o erase) y la activa. */
+    fun pickBrush(t: String, id: String) {
+        when (t) { "smudge" -> { smudgeId = id; setPref("sid", id) }; "erase" -> { eraseId = id; setPref("eid", id) }; else -> { paintId = id; setPref("pid", id); lastBrush = id; setPref("lastBrush", id) } }
+        if (tool != t) selectTool(t) else rt.post { it.tool = id; it.redraw() }
+        shapes.refresh()
+    }
+
+    fun selectTool(t0: String, keepAdjust: Boolean = false) {
+        var t = t0
+        if (Brushes.isBrush(t)) {
+            val k = Brushes.def(t).kind
+            t = when (k) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; else -> "paint" }
+            when (t) { "erase" -> { eraseId = t0; setPref("eid", t0) }; "smudge" -> { smudgeId = t0; setPref("sid", t0) }; else -> { paintId = t0; setPref("pid", t0) } }
+        }
+        if (t == "gotero") t = "pick"
+        val prev = tool
+        if (prev == t) { rt.post { it.tool = brushId(); it.redraw() }; return }
+        shapes.commit()
+        if (prev == "transform") studio.transformFinish(true)
+        if (prev == "adjust" && !keepAdjust) studio.adjustFinish(true)
+        if (prev == "select") { if (studio.selPts.size >= 3) studio.closePolygon(); studio.selPts.clear(); studio.selRect = null; rt.post { e -> e.selectCommit() } }
+        if (t == "pick") beforePick = if (prev == "pick") beforePick else prev
+        tool = t
+        if (t != "pick" && t != "transform" && t != "adjust") prefs.edit().putString("tool", t).apply()
+        if (t == "paint") { lastBrush = paintId; setPref("lastBrush", paintId) }
+        val bid = brushId(t)
+        rt.post { it.tool = bid; it.redraw() }
+        if (t == "transform") studio.transformStart()
+    }
+
+    /** Transformar lo recién colocado (si ya se estaba transformando, se aplica y empieza de nuevo). */
+    fun transformNew() {
+        if (tool == "transform") { studio.transformFinish(true); studio.transformStart() } else selectTool("transform")
+    }
+
+    /** Después del cuentagotas, de vuelta a la herramienta de antes. */
+    fun endPick() { if (tool == "pick") selectTool(beforePick.takeIf { it != "pick" } ?: "paint") }
 
     fun setColor(c: Int, recentToo: Boolean = false) {
         color = c and 0xFFFFFF
@@ -189,7 +253,7 @@ class AppModel(val ctx: Context) : EngineListener {
     }
 
     /** Ajustes del pincel [id] (o del activo). */
-    fun brushOf(id: String = tool): BrushSettings? = brush[id]
+    fun brushOf(id: String = brushId()): BrushSettings? = brush[id]
 
     fun setBrush(id: String, f: (BrushSettings) -> Unit) {
         val b = brush[id]?.copy() ?: return
@@ -210,6 +274,7 @@ class AppModel(val ctx: Context) : EngineListener {
         o.put("size", b.size.toDouble()); o.put("op", b.opacity.toDouble()); o.put("hard", b.hardness.toDouble()); o.put("flow", b.flow.toDouble())
         o.put("smooth", b.smoothing.toDouble()); o.put("pS", b.pressureSize); o.put("pO", b.pressureOpacity); o.put("min", b.minSize.toDouble())
         o.put("sp", b.spacing.toDouble()); o.put("jit", b.jitter.toDouble())
+        o.put("gr", b.grain.toDouble()); o.put("grS", b.grainScale.toDouble()); o.put("rnd", b.roundness.toDouble()); o.put("ang", b.angle.toDouble())
         prefs.edit().putString("br.$id", o.toString()).apply()
     }
 
@@ -220,7 +285,9 @@ class AppModel(val ctx: Context) : EngineListener {
             BrushSettings(o.optDouble("size", d.size.toDouble()).toFloat(), o.optDouble("op", d.opacity.toDouble()).toFloat(),
                 o.optDouble("hard", d.hardness.toDouble()).toFloat(), o.optDouble("flow", d.flow.toDouble()).toFloat(),
                 o.optDouble("smooth", d.smoothing.toDouble()).toFloat(), o.optBoolean("pS", d.pressureSize), o.optBoolean("pO", d.pressureOpacity),
-                o.optDouble("min", d.minSize.toDouble()).toFloat(), o.optDouble("sp", d.spacing.toDouble()).toFloat(), o.optDouble("jit", d.jitter.toDouble()).toFloat())
+                o.optDouble("min", d.minSize.toDouble()).toFloat(), o.optDouble("sp", d.spacing.toDouble()).toFloat(), o.optDouble("jit", d.jitter.toDouble()).toFloat(),
+                o.optDouble("gr", d.grain.toDouble()).toFloat(), o.optDouble("grS", d.grainScale.toDouble()).toFloat(),
+                o.optDouble("rnd", d.roundness.toDouble()).toFloat(), o.optDouble("ang", d.angle.toDouble()).toFloat())
         }.getOrElse { d.copy() }
     }
 
@@ -243,7 +310,7 @@ class AppModel(val ctx: Context) : EngineListener {
         when (n) {
             2 -> undo()
             3 -> redo()
-            else -> openWheel(x, y)
+            else -> if (studio.fourFinger == "full") studio.hideUi = !studio.hideUi else openWheel(x, y)
         }
     }
 
@@ -252,22 +319,25 @@ class AppModel(val ctx: Context) : EngineListener {
     /** Qué hace el lápiz ahora. */
     fun penHandler(eraser: Boolean, button: Boolean, x: Float, y: Float): PenHandler? {
         if (button && penButton == "pick") return PickHandler(this, temporary = true)
+        if (studio.adjustingDrop()) return null
         if (!eraser) shapes.editHandler(x, y)?.let { return it }
-        if (eraser) return BrushHandler(this, "borrador")
+        if (eraser) return BrushHandler(this, eraseId, BrushKind.ERASE)
         val t = tool
-        return when {
-            Brushes.isBrush(t) -> BrushHandler(this, t)
-            t == "gotero" -> PickHandler(this, temporary = false)
-            t == "cubeta" -> FillHandler(this)
-            t == "mano" -> PanHandler(this)
-            t == "rotvista" -> RotateHandler(this)
-            t == "zoom" -> ZoomHandler(this)
-            t == "vertices" || t in Tools.shapes -> shapes.handler(t)
-            else -> null
+        return when (t) {
+            "paint", "smudge", "erase" -> BrushHandler(this, brushId(t), kindOf(t))
+            "pick" -> PickHandler(this, temporary = false)
+            "select" -> SelectHandler(this)
+            "transform" -> TransformHandler(this)
+            "adjust" -> AdjustHandler(this)
+            "cubeta" -> FillHandler(this)
+            "mano" -> PanHandler(this)
+            "rotvista" -> RotateHandler(this)
+            "zoom" -> ZoomHandler(this)
+            else -> if (t == "vertices" || t in Tools.shapes) shapes.handler(t) else null
         }
     }
 
-    fun changeSymmetry(on: Boolean) { symmetry = on; rt.post { it.symmetry = on; it.redraw() } }
+    fun changeSymmetry(on: Boolean) { symmetry = on; studio.setSymmetry(if (on) io.github.arcangel221001wq.trazo.engine.Symmetry(1) else io.github.arcangel221001wq.trazo.engine.Symmetry.OFF) }
 
     /** Para cambios en las capas y el documento: primero se aplica la forma pendiente. */
     fun act(f: (Engine) -> Unit) { shapes.commit(); rt.post(f) }
@@ -372,7 +442,7 @@ class AppModel(val ctx: Context) : EngineListener {
 // ---------- lo que hace el lápiz con cada herramienta ----------
 
 /** Pinceles, borrador y dedo. Con «formas rápidas», mantener el lápiz quieto al final convierte el trazo en una forma. */
-class BrushHandler(private val m: AppModel, private val id: String) : PenHandler {
+class BrushHandler(private val m: AppModel, private val id: String, private val kind: BrushKind = Brushes.def(id).kind) : PenHandler {
     private val pts = ArrayList<PenPoint>()
     private var lastMove = 0L
     private var holdX = 0f
@@ -383,7 +453,7 @@ class BrushHandler(private val m: AppModel, private val id: String) : PenHandler
         m.shapes.commit()
         pts.clear(); pts.add(PenPoint(x, y, p, t))
         holdX = x; holdY = y
-        m.rt.post { it.strokeBegin(x, y, p, t, id) }
+        m.rt.post { it.strokeBegin(x, y, p, t, id, kind) }
         armHold()
     }
 
@@ -401,14 +471,14 @@ class BrushHandler(private val m: AppModel, private val id: String) : PenHandler
 
     private fun armHold() {
         m.main.removeCallbacks(hold)
-        if (m.quickShapes && id != "dedo" && pts.size >= 1) m.main.postDelayed(hold, 520)
+        if (m.quickShapes && kind != BrushKind.SMUDGE && pts.size >= 1) m.main.postDelayed(hold, 520)
     }
 
     override fun up(x: Float, y: Float, t: Long) {
         m.main.removeCallbacks(hold)
         if (m.shapes.ownsStroke) { m.shapes.strokeUp(); return }
         m.rt.post { it.strokeEnd() }
-        if (Brushes.def(id).kind == io.github.arcangel221001wq.trazo.engine.BrushKind.PAINT) m.addRecent(m.color)
+        if (kind == BrushKind.PAINT) m.addRecent(m.color)
     }
 
     override fun cancel() { m.main.removeCallbacks(hold); m.shapes.cancelStroke(); m.rt.post { it.strokeCancel() } }
@@ -418,12 +488,15 @@ class BrushHandler(private val m: AppModel, private val id: String) : PenHandler
 class PickHandler(private val m: AppModel, private val temporary: Boolean) : PenHandler {
     private var got: Int? = null
     private fun pick(x: Float, y: Float) {
+        m.studio.loupe = x to y
         m.rt.post { e -> val c = e.pickAt(x, y); if (c != null) m.main.post { got = c; m.setColor(c) } }
     }
-    override fun down(x: Float, y: Float, p: Float, t: Long) = pick(x, y)
+    override fun down(x: Float, y: Float, p: Float, t: Long) { m.studio.loupeOld = m.color; pick(x, y) }
     override fun move(pts: List<PenPoint>, pred: List<PenPoint>?) { val q = pts.last(); pick(q.x, q.y) }
-    override fun up(x: Float, y: Float, t: Long) { m.main.postDelayed({ got?.let { m.addRecent(it) } }, 60) }
-    override fun cancel() {}
+    override fun up(x: Float, y: Float, t: Long) {
+        m.main.postDelayed({ got?.let { m.addRecent(it) }; m.studio.loupe = null; if (!temporary) m.endPick() }, 60)
+    }
+    override fun cancel() { m.studio.loupe = null }
 }
 
 /** Bote de pintura: rellena al tocar. */

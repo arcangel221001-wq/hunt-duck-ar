@@ -32,6 +32,8 @@ class Layer(val id: Int, var name: String, var tex: Tex) {
     var lockAlpha = false
     /** Máscara de recorte: se ve solo dentro de la capa de abajo. */
     var clip = false
+    /** Bloqueada: no se puede pintar ni cambiar su contenido. */
+    var locked = false
     /** Máscara de capa (blanco con alfa = visible) y si está activa. */
     var mask: Tex? = null
     var maskOn = true

@@ -7,6 +7,7 @@ import java.nio.ByteOrder
 data class LayerInfo(
     val id: Int, val name: String, val opacity: Float, val visible: Boolean, val blend: Blend,
     val lockAlpha: Boolean, val clip: Boolean, val hasMask: Boolean, val maskOn: Boolean, val version: Long,
+    val locked: Boolean = false, val reference: Boolean = false,
 )
 
 /** Estado del documento para la interfaz (inmutable: se puede pasar a otro hilo). */
@@ -15,6 +16,7 @@ data class DocInfo(
     val layers: List<LayerInfo>, val cur: Int,
     val canUndo: Boolean, val canRedo: Boolean, val undoLabel: String?, val redoLabel: String?,
     val zoom: Float, val rotation: Float, val flipped: Boolean, val serial: Long,
+    val hasSel: Boolean = false, val selVersion: Long = 0L,
 )
 
 /** Miniatura de una capa (id) o de todo el documento (id = −1): RGBA premultiplicado, fila 0 arriba. */
@@ -30,7 +32,7 @@ interface EngineListener {
 /** Una capa leída de un archivo: píxeles RGBA premultiplicados del tamaño del documento. */
 class LoadedLayer(
     val name: String, val opacity: Float, val visible: Boolean, val blend: Blend, val lockAlpha: Boolean, val clip: Boolean,
-    val px: ByteBuffer?, val maskPx: ByteBuffer? = null, val maskOn: Boolean = true, val extra: String? = null,
+    val px: ByteBuffer?, val maskPx: ByteBuffer? = null, val maskOn: Boolean = true, val extra: String? = null, val locked: Boolean = false,
 )
 
 /**
@@ -51,7 +53,12 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     var tool = "pluma"
     val brushes = HashMap<String, BrushSettings>().apply { Brushes.all.forEach { put(it.id, it.defaults.copy()) } }
     var color = 0x24242A
-    var symmetry = false
+    /** Simetría de los trazos (asistencia de dibujo). */
+    var symmetry = Symmetry.OFF
+    /** Guía que se ve sobre el lienzo (cuadrícula, isométrica). */
+    var guide = Guide()
+    /** Mostrar los ejes de simetría. */
+    var showSymAxes = true
     var gamma = 1f
     /** Color de fondo de la zona de trabajo (alrededor del lienzo). */
     var workspace = 0x1B1C1F
@@ -72,6 +79,27 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     @Volatile var screenM: Affine = Affine.I
         private set
     private val ov = Overlay(this)
+
+    // ---------- selección, ajustes y transformar ----------
+    val sel = Selection(g)
+    val fx = Fx(g)
+    val adj = Adjuster(this)
+    val xf = Transformer(this)
+    /** Mientras se ajusta o transforma, esta capa se ve con esta textura (como el trazo en curso). */
+    internal var fxLayer: Layer? = null
+    internal var fxTex: Tex? = null
+    internal var clipboard: Tex? = null
+    /** Capa de referencia: la selección automática y el relleno con color miran esta capa (−1 = la activa). */
+    var refLayerId = -1
+    internal var pxCache: PixelCache? = null
+    internal var drop: DropSession? = null
+    internal var covTex: Tex? = null
+    internal fun pxCacheClear() { pxCache = null }
+
+    /** Hay algo que se mueve en pantalla (el borde de la selección): la app pide cuadros cada tanto. */
+    val animating get() = sel.mask != null && selVisible
+    /** Se muestra el borde de la selección (la app lo oculta, p. ej., mientras se dibuja con la selección activa). */
+    var selVisible = true
 
     val maxSide get() = minOf(g.maxTex, MAX_DOC)
 
@@ -108,7 +136,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val full = IRect(0, 0, doc.w, doc.h)
         val l = doc.newLayer(ll.name)
         l.opacity = ll.opacity.coerceIn(0f, 1f); l.visible = ll.visible; l.blend = ll.blend
-        l.lockAlpha = ll.lockAlpha; l.clip = ll.clip; l.extra = ll.extra; l.maskOn = ll.maskOn
+        l.lockAlpha = ll.lockAlpha; l.clip = ll.clip; l.extra = ll.extra; l.maskOn = ll.maskOn; l.locked = ll.locked
         if (ll.px != null && ll.px.capacity() >= doc.w * doc.h * 4) l.tex.write(full, ll.px)
         if (ll.maskPx != null && ll.maskPx.capacity() >= doc.w * doc.h * 4) {
             l.mask = Tex(gl, doc.w, doc.h).also { it.write(full, ll.maskPx) }
@@ -125,6 +153,11 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     private fun resetDoc(w: Int, h: Int) {
         if (stroke.active) stroke.cancel()
+        if (xf.active) xf.end(false)
+        if (adj.active) adj.end(false)
+        drop?.before?.release(); drop = null
+        clipboard?.release(); clipboard = null
+        refLayerId = -1
         hist.clear()
         doc.release()
         doc = Doc(gl, w, h)
@@ -134,12 +167,34 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     private fun ready() {
         comp.ensure(doc.w, doc.h)
         stroke.ensure(doc.w, doc.h)
+        sel.reset(doc.w, doc.h)
+        stroke.sel = null
+        covTex?.release(); covTex = null
+        pxCache = null
+        fx.release()
         view.fit(doc.w, doc.h)
         thumbQ.clear()
         doc.layers.forEach { queueThumb(it.id, 0L) }
         queueThumb(-1, 0L)
         invalidate()
         publish()
+    }
+
+    /** El lienzo cambió de tamaño (recortar, o deshacerlo). */
+    internal fun docResized(w: Int, h: Int) {
+        doc.resizeTo(w, h)
+        comp.ensure(w, h)
+        stroke.ensure(w, h)
+        if (sel.mask != null && (sel.mask!!.w != w || sel.mask!!.h != h)) { sel.mask = null }
+        sel.resize(w, h)
+        stroke.sel = sel.mask
+        covTex?.release(); covTex = null
+        pxCache = null
+        fx.release()
+        view.fit(w, h)
+        doc.dirtyMeta()
+        doc.layers.forEach { queueThumb(it.id, 100L) }
+        invalidate(); publish()
     }
 
     /** Redibujar todo (cambió algo que afecta a todo el lienzo). */
@@ -150,9 +205,10 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     fun info(): DocInfo = DocInfo(
         doc.id, doc.name, doc.w, doc.h, doc.dpi, doc.paper, doc.paperOn,
-        doc.layers.map { LayerInfo(it.id, it.name, it.opacity, it.visible, it.blend, it.lockAlpha, it.clip, it.mask != null, it.maskOn, it.version) },
+        doc.layers.map { LayerInfo(it.id, it.name, it.opacity, it.visible, it.blend, it.lockAlpha, it.clip, it.mask != null, it.maskOn, it.version,
+            it.locked, it.id == refLayerId) },
         doc.cur, hist.canUndo && !stroke.active, hist.canRedo && !stroke.active, hist.undoLabel, hist.redoLabel,
-        view.s, view.r, view.f < 0, hist.serial,
+        view.s, view.r, view.f < 0, hist.serial, sel.mask != null, sel.version,
     )
 
     // ---------- trazos ----------
@@ -160,14 +216,18 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun docPoint(sx: Float, sy: Float, p: Float, t: Long) = PenPoint(view.toDocX(sx, sy), view.toDocY(sx, sy), p, t)
 
     /** Empieza un trazo con la herramienta activa en (sx, sy) de la pantalla. false si no se puede pintar. */
-    fun strokeBegin(sx: Float, sy: Float, p: Float, t: Long, toolId: String = tool): Boolean {
+    fun strokeBegin(sx: Float, sy: Float, p: Float, t: Long, toolId: String = tool, kind: BrushKind? = null): Boolean {
         if (stroke.active) strokeEnd()
         if (!Brushes.isBrush(toolId)) return false
+        if (xf.active || adj.active) return false
         commitProps()
         val l = doc.curLayer
-        if (!l.visible) { toast("Esta capa está oculta: actívala para trabajar en ella"); return false }
+        if (!editable(l)) return false
         val def = Brushes.def(toolId)
-        stroke.begin(l, def.kind, brushes[toolId] ?: def.defaults, color, symmetry, gamma, docPoint(sx, sy, p, t))
+        val bs = brushes[toolId] ?: def.defaults
+        stroke.sel = sel.mask
+        if (bs.grain > 0f) stroke.grain = g.grain
+        stroke.begin(l, kind ?: def.kind, bs, color, symmetry, gamma, docPoint(sx, sy, p, t))
         strokeTool = toolId; strokeLabel = null
         needsFrame = true; stateDirty = true
         return true
@@ -214,7 +274,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
                     seed: Long = 1L): Boolean {
         val l = stroke.layer ?: doc.curLayer
         stroke.cancel()?.let { dirtyRect(it) }
-        if (pts.isEmpty() || !l.visible) { publish(); return false }
+        if (pts.isEmpty() || !l.visible || l.locked) { publish(); return false }
+        stroke.sel = sel.mask
         commitProps()
         val def = Brushes.def(toolId)
         val s = (settings ?: brushes[toolId] ?: def.defaults).copy(smoothing = 0f)
@@ -231,7 +292,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun shapeFill(poly: List<P2>, opacity: Float = 1f, label: String = "Forma"): Boolean {
         val l = stroke.layer ?: doc.curLayer
         stroke.cancel()?.let { dirtyRect(it) }
-        if (!l.visible) { publish(); return false }
+        if (!l.visible || l.locked) { publish(); return false }
+        stroke.sel = sel.mask
         val cov = Shapes.coverage(poly, doc.w, doc.h)
         if (cov == null) { publish(); return false }
         commitProps()
@@ -270,11 +332,13 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     /** Pone al día la composición (trazo en curso y zonas sucias). */
     fun flushComposite() {
         val sr = stroke.render()
-        if (sr != null) { comp.recomposite(doc, sr, stroke.layer, stroke.live); mipDirty = sr.union(mipDirty) }
+        val ll = if (stroke.active) stroke.layer else fxLayer
+        val lt = if (stroke.active) stroke.live else fxTex
+        if (sr != null) { comp.recomposite(doc, sr, ll, lt); mipDirty = sr.union(mipDirty) }
         val d = dirty
         if (d != null) {
             dirty = null
-            comp.recomposite(doc, d, stroke.layer, stroke.live)
+            comp.recomposite(doc, d, ll, lt)
             mipDirty = d.clip(doc.w, doc.h).union(mipDirty)
         }
     }
@@ -303,6 +367,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val p = g.copy.use()
         p.i("u_tex", 0); p.f("u_op", 1f); p.m("u_m", m); p.m("u_t", Affine.I)
         g.quad.draw()
+        drawGuides(m, sw, sh)
         // contorno del pincel bajo el lápiz que flota
         if (!hoverX.isNaN() && Brushes.isBrush(tool) && !stroke.active) {
             val b = brushes[tool]!!
@@ -318,7 +383,52 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     // ---------- miniaturas ----------
 
-    private fun queueThumb(id: Int, delay: Long = 350L) {
+    /** Cuadrícula, borde de la selección y ejes de simetría sobre el lienzo (m: cuadrado unidad → recorte). */
+    private fun drawGuides(m: Affine, sw: Int, sh: Int) {
+        val gd = guide
+        if (gd.kind != 0) {
+            g.blendNormal()
+            val p = g.grid.use()
+            p.f2("u_doc", doc.w.toFloat(), doc.h.toFloat()); p.f("u_step", gd.step.coerceAtLeast(4f)); p.i("u_kind", gd.kind - 1)
+            p.f4("u_col", ((gd.rgb shr 16) and 255) / 255f, ((gd.rgb shr 8) and 255) / 255f, (gd.rgb and 255) / 255f, gd.opacity)
+            p.m("u_m", m); p.m("u_t", Affine.I)
+            g.quad.draw()
+        }
+        val sm = sel.mask
+        if (sm != null && selVisible) {
+            g.blendNormal()
+            sm.bind(0)
+            val p = g.selView.use()
+            p.i("u_sel", 0)
+            p.f("u_time", (System.currentTimeMillis() % 600000L) / 1000f)
+            p.f4("u_tint", .08f, .09f, .11f, .28f)
+            p.m("u_m", m); p.m("u_t", Affine.I)
+            g.quad.draw()
+        }
+        val sy = symmetry
+        if (sy.on && showSymAxes) {
+            val vm = view.m()
+            val cx = doc.w / 2f; val cy = doc.h / 2f
+            val R = maxOf(doc.w, doc.h).toFloat()
+            fun axis(ang: Double) {
+                val dx = (kotlin.math.cos(ang) * R).toFloat(); val dy = (kotlin.math.sin(ang) * R).toFloat()
+                val x0 = (cx - dx).coerceIn(0f, doc.w.toFloat()); val y0 = cy - dy
+                val x1 = cx + dx; val y1 = cy + dy
+                ov.line(vm.mapX(x0, y0), vm.mapY(x0, y0), vm.mapX(x1, y1), vm.mapY(x1, y1), 1.6f, .23f, .52f, 1f, .85f)
+            }
+            ov.begin(sw, sh)
+            when (sy.mode) {
+                1 -> axis(Math.PI / 2)
+                2 -> axis(0.0)
+                3 -> { axis(0.0); axis(Math.PI / 2) }
+                4 -> for (k in 0 until 4) axis(k * Math.PI / 4)
+            }
+            ov.end()
+        }
+        g.noBlend()
+    }
+
+    internal fun queueThumb(id: Int, delay: Long = 350L) {
         thumbQ[id] = System.currentTimeMillis() + delay
         if (id != -1) thumbQ[-1] = System.currentTimeMillis() + delay + 400L
         needsFrame = true
@@ -396,7 +506,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     // ---------- capas ----------
 
-    private fun commitProps() {
+    internal fun commitProps() {
         val pp = pendingProps ?: return
         pendingProps = null
         val now = LayerProps.of(pp.first)
@@ -410,6 +520,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         a.blend != b.blend -> "Modo de fusión"
         a.lockAlpha != b.lockAlpha -> "Bloquear transparencia"
         a.clip != b.clip -> "Máscara de recorte"
+        a.locked != b.locked -> if (b.locked) "Bloquear capa" else "Desbloquear capa"
         a.name != b.name -> "Cambiar nombre"
         else -> "Propiedades de capa"
     }
@@ -520,65 +631,44 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         queueThumb(lo.id); invalidate(); publish()
     }
 
-    /** Borra el contenido de la capa activa. */
-    fun clearLayer() {
-        commitProps()
-        val l = doc.curLayer
-        val full = IRect(0, 0, doc.w, doc.h)
-        val before = Tex(gl, doc.w, doc.h)
-        g.copyRect(l.tex, before, full)
-        l.tex.clear()
-        l.touch()
-        hist.push(PixelEdit("Borrar contenido", l, full, before))
-        queueThumb(l.id); invalidate(); publish()
-    }
+    /** Borra el contenido de la capa activa (con selección: solo lo seleccionado). */
+    fun clearLayer() = eraseSelection("Borrar contenido")
 
-    /** Rellena la capa activa con el color (respetando el bloqueo de transparencia). */
+    /** Rellena la capa activa con el color (con selección: solo lo seleccionado; respeta el bloqueo de transparencia). */
     fun fillLayer(rgb: Int = color) {
         commitProps()
         val l = doc.curLayer
+        if (!editable(l)) return
         val full = IRect(0, 0, doc.w, doc.h)
         val before = Tex(gl, doc.w, doc.h)
         g.copyRect(l.tex, before, full)
+        l.tex.target()
         if (l.lockAlpha) g.blendAtop() else g.blendNormal()
-        g.fillRect(l.tex, full, ((rgb shr 16) and 255) / 255f, ((rgb shr 8) and 255) / 255f, (rgb and 255) / 255f, 1f)
+        val p = g.fillSel.use()
+        val m = sel.mask
+        m?.bind(1)
+        p.f4("u_col", ((rgb shr 16) and 255) / 255f, ((rgb shr 8) and 255) / 255f, (rgb and 255) / 255f, 1f)
+        p.i("u_sel", 1); p.i("u_hasSel", if (m != null) 1 else 0)
+        g.docPassSel(p, full, doc.w, doc.h)
         g.noBlend()
+        gl.activeTexture(GL.TEXTURE0)
         l.touch()
-        hist.push(PixelEdit("Rellenar capa", l, full, before))
+        hist.push(PixelEdit(if (m != null) "Rellenar selección" else "Rellenar capa", l, full, before))
         queueThumb(l.id); invalidate(); publish()
     }
 
     /**
      * Pinta en la capa activa una máscara de cobertura (0..255 por píxel, del tamaño de [r]) con el color dado:
-     * lo usan el bote de pintura y las formas rellenas.
+     * lo usan el bote de pintura y las formas rellenas. Respeta la selección.
      */
-    fun paintCoverage(r0: IRect, cov: ByteBuffer, rgb: Int, opacity: Float, label: String) {
+    fun paintCoverage(r: IRect, cov: ByteBuffer, rgb: Int, opacity: Float, label: String) {
         commitProps()
-        val r = r0.clip(doc.w, doc.h)
-        if (r.empty) return
+        if (r.empty || r.x0 < 0 || r.y0 < 0 || r.x1 > doc.w || r.y1 > doc.h) return
         val l = doc.curLayer
-        // la cobertura como color premultiplicado
-        val px = ByteBuffer.allocateDirect(r0.w * r0.h * 4).order(ByteOrder.nativeOrder())
-        val cr = (rgb shr 16) and 255; val cg = (rgb shr 8) and 255; val cb = rgb and 255
-        for (i in 0 until r0.w * r0.h) {
-            val a = cov.get(i).toInt() and 255
-            px.put(((cr * a + 127) / 255).toByte()); px.put(((cg * a + 127) / 255).toByte()); px.put(((cb * a + 127) / 255).toByte()); px.put(a.toByte())
-        }
-        px.flip()
-        val src = Tex(gl, r0.w, r0.h)
-        src.write(IRect(0, 0, r0.w, r0.h), px)
+        if (!editable(l)) return
         val before = Tex(gl, r.w, r.h)
         g.blit(l.tex, r, before, 0, 0)
-        l.tex.target()
-        if (l.lockAlpha) g.blendAtop() else g.blendNormal()
-        src.bind(0)
-        val p = g.copy.use()
-        p.i("u_tex", 0); p.f("u_op", opacity.coerceIn(0f, 1f))
-        p.m("u_m", Affine.pxToClip(doc.w, doc.h) * Affine.unitTo(r0.x0.toFloat(), r0.y0.toFloat(), r0.w.toFloat(), r0.h.toFloat()))
-        p.m("u_t", Affine.I)
-        g.quad.draw()
-        g.noBlend()
-        src.release()
+        paintCoverageRaw(l, r, cov, rgb, opacity)
         l.touch()
         hist.push(PixelEdit(label, l, r, before))
         queueThumb(l.id); dirtyRect(r); publish()
@@ -587,20 +677,24 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     // ---------- historial ----------
 
     fun undo() {
-        if (stroke.active) return
+        if (stroke.active || xf.active || adj.active || drop != null) return
+        if (sel.pending) selectCommit()
         commitProps()
         val e = hist.undo(ctx) ?: return
         afterHistory(e)
     }
 
     fun redo() {
-        if (stroke.active) return
+        if (stroke.active || xf.active || adj.active || drop != null) return
+        if (sel.pending) selectCommit()
         commitProps()
         val e = hist.redo(ctx) ?: return
         afterHistory(e)
     }
 
     private fun afterHistory(e: Edit) {
+        stroke.sel = sel.mask
+        pxCache = null
         val a = e.area
         if (a == null || e.meta) invalidate() else dirtyRect(a)
         fun thumbsOf(x: Edit) {
@@ -646,7 +740,14 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun toast(msg: String) { listener?.onToast(msg) }
 
     fun release() {
+        if (xf.active) xf.end(false)
+        if (adj.active) adj.end(false)
+        xf.release(); adj.release()
+        drop?.before?.release(); drop = null
         stroke.release(); comp.release(); hist.clear(); doc.release()
+        sel.reset(0, 0); fx.release()
+        clipboard?.release(); clipboard = null
+        covTex?.release(); covTex = null
     }
 
     companion object {

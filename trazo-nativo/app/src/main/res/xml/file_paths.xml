@@ -2,4 +2,6 @@
 <paths>
     <!-- imágenes que se preparan para compartir -->
     <cache-path name="share" path="share/" />
+    <!-- fotos de la cámara para colocar como capa -->
+    <cache-path name="camera" path="camera/" />
 </paths>

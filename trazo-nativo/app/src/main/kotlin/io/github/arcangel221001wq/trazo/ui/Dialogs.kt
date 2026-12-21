@@ -45,6 +45,10 @@ fun Dialogs(m: AppModel, act: Actions) {
         "about" -> AboutDialog(close)
         "paper" -> PaperDialog(m, close)
         "export" -> ExportDialog(m, act, close)
+        "text" -> AddTextDialog(m, close)
+        "canvas" -> CanvasSizeDialog(m, close)
+        "guide" -> GuideDialog(m, close)
+        "info" -> CanvasInfoDialog(m, close)
         "renameLayer" -> {
             val l = m.doc?.layers?.firstOrNull { it.id == m.renameLayerId }
             if (l == null) SideEffect(close) else TextDialog("Nombre de la capa", l.name, close) { n -> m.act { it.setProps(l.id) { x -> x.name = n } } }
@@ -203,9 +207,9 @@ fun HelpDialog(close: () -> Unit) {
 fun AboutDialog(close: () -> Unit) {
     Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
         Wordmark(34.dp, fontSize = 28.sp)
-        Txt("Trazo 2.0 (nativo)", weight = FontWeight.SemiBold)
+        Txt("Trazo 2.1 (nativo)", weight = FontWeight.SemiBold)
         Txt("Versión nativa de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
-        Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web.", color = Th.mu, size = 13.5.sp, lines = 3)
+        Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web, y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
     }
 }
 

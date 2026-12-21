@@ -24,6 +24,12 @@ data class BrushSettings(
     var minSize: Float,
     var spacing: Float,
     var jitter: Float = 0f,
+    /** Grano del papel (0..1) y su escala (1 = 256 px). */
+    var grain: Float = 0f,
+    var grainScale: Float = 1f,
+    /** Punta elíptica: redondez (1 = círculo) y ángulo en grados. */
+    var roundness: Float = 1f,
+    var angle: Float = 0f,
 )
 
 class BrushDef(val id: String, val name: String, val kind: BrushKind, val defaults: BrushSettings)
@@ -37,6 +43,35 @@ object Brushes {
         BrushDef("aero", "Aerógrafo", BrushKind.PAINT, BrushSettings(120f, .7f, 0f, .3f, 10f, false, true, .3f, .15f)),
         BrushDef("borrador", "Borrador", BrushKind.ERASE, BrushSettings(44f, 1f, .9f, 1f, 10f, true, false, .3f, .1f)),
         BrushDef("dedo", "Dedo", BrushKind.SMUDGE, BrushSettings(44f, .7f, .4f, 1f, 10f, false, true, .3f, .06f)),
+        // más pinceles (los usa la biblioteca por grupos; cualquiera sirve para pintar, difuminar o borrar)
+        BrushDef("grafito", "Grafito blando", BrushKind.PAINT, BrushSettings(9f, .95f, .75f, .5f, 15f, true, true, .35f, .1f, .2f, grain = .65f, grainScale = .6f)),
+        BrushDef("carbon", "Carboncillo", BrushKind.PAINT, BrushSettings(26f, 1f, .55f, .6f, 10f, true, true, .45f, .1f, .25f, grain = .9f, grainScale = 1.2f)),
+        BrushDef("tecnico", "Lápiz técnico", BrushKind.PAINT, BrushSettings(3.5f, 1f, 1f, .8f, 25f, false, true, 1f, .08f)),
+        BrushDef("tinta", "Tinta seca", BrushKind.PAINT, BrushSettings(11f, 1f, .95f, 1f, 30f, true, false, .15f, .08f, grain = .35f, grainScale = .8f)),
+        BrushDef("fina", "Punta fina", BrushKind.PAINT, BrushSettings(4f, 1f, 1f, 1f, 35f, false, false, 1f, .08f)),
+        BrushDef("estudio", "Pluma de estudio", BrushKind.PAINT, BrushSettings(13f, 1f, 1f, 1f, 65f, true, false, .1f, .08f)),
+        BrushDef("plano", "Pincel plano", BrushKind.PAINT, BrushSettings(42f, 1f, .85f, .85f, 20f, true, false, .35f, .06f, roundness = .25f, angle = 40f)),
+        BrushDef("gouache", "Gouache", BrushKind.PAINT, BrushSettings(48f, .95f, .8f, .75f, 15f, true, true, .4f, .08f, .15f, grain = .3f, grainScale = 1.5f)),
+        BrushDef("oleo", "Óleo", BrushKind.PAINT, BrushSettings(56f, 1f, .85f, .9f, 12f, true, false, .5f, .07f, grain = .5f, grainScale = 2f, roundness = .7f, angle = 20f)),
+        BrushDef("acuarela", "Acuarela", BrushKind.PAINT, BrushSettings(70f, .55f, .15f, .22f, 15f, true, true, .45f, .1f, .2f, grain = .3f, grainScale = 2.5f)),
+        BrushDef("aeroduro", "Aerógrafo duro", BrushKind.PAINT, BrushSettings(60f, .8f, .75f, .35f, 10f, false, true, .3f, .12f)),
+        BrushDef("nube", "Nube", BrushKind.PAINT, BrushSettings(220f, .6f, 0f, .12f, 8f, false, true, .3f, .2f, .3f, grain = .45f, grainScale = 3f)),
+        BrushDef("caligrafia", "Caligrafía", BrushKind.PAINT, BrushSettings(22f, 1f, 1f, 1f, 40f, true, false, .2f, .05f, roundness = .18f, angle = 35f)),
+        BrushDef("monolinea", "Monolínea", BrushKind.PAINT, BrushSettings(10f, 1f, 1f, 1f, 45f, false, false, 1f, .06f)),
+        BrushDef("tiza", "Tiza", BrushKind.PAINT, BrushSettings(30f, 1f, .6f, .85f, 10f, true, false, .5f, .1f, .2f, grain = 1f, grainScale = .9f)),
+        BrushDef("crayon", "Crayón", BrushKind.PAINT, BrushSettings(18f, 1f, .7f, .8f, 10f, true, true, .55f, .08f, .15f, grain = .8f, grainScale = .7f)),
+        BrushDef("suave", "Borrador suave", BrushKind.ERASE, BrushSettings(90f, 1f, 0f, .35f, 8f, false, true, .3f, .15f)),
+    )
+
+    /** Grupos de la biblioteca de pinceles (nombre, ids). */
+    val sets: List<Pair<String, List<String>>> = listOf(
+        "Bocetos" to listOf("lapiz", "grafito", "carbon", "tecnico"),
+        "Entintado" to listOf("pluma", "tinta", "fina", "estudio"),
+        "Pintura" to listOf("pincel", "plano", "gouache", "oleo", "acuarela"),
+        "Aerógrafos" to listOf("aero", "aeroduro", "nube"),
+        "Caligrafía" to listOf("caligrafia", "rotulador", "monolinea"),
+        "Texturas" to listOf("tiza", "crayon"),
+        "Borrar y difuminar" to listOf("borrador", "suave", "dedo"),
     )
     private val byId = all.associateBy { it.id }
     fun def(id: String) = byId[id] ?: all[0]

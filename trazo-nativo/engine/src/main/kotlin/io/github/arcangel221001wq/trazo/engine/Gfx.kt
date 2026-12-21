@@ -17,6 +17,53 @@ class Gfx(val gl: GL) {
     val dots = quad.instanced(8, 1024)
     val lines = quad.instanced(12, 2048)
 
+    // selección, transformar y ajustes (se compilan la primera vez que hacen falta)
+    val copySel by lazy { Program(gl, FxShaders.QUAD2_VS, FxShaders.COPY_SEL_FS) }
+    val fillSel by lazy { Program(gl, FxShaders.QUAD2_VS, FxShaders.FILL_SEL_FS) }
+    val selComb by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.SEL_FS) }
+    val selView by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.SEL_VIEW_FS) }
+    val alpha by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.ALPHA_FS) }
+    val blur by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.BLUR_FS) }
+    val motion by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.MOTION_FS) }
+    val adj by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.ADJ_FS) }
+    val mixFx by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.MIX_FS) }
+    val warp by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.WARP_FS) }
+    val grid by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.GRID_FS) }
+
+    /** Grano del papel: ruido suave que se repite cada 256 px (lo usan los pinceles con textura). */
+    val grain: Tex by lazy {
+        val n = 256
+        val acc = FloatArray(n * n)
+        val rnd = java.util.Random(11)
+        var amp = 1f
+        for (per in intArrayOf(32, 16, 8, 4, 2, 1)) {
+            val cells = n / per
+            val v = FloatArray(cells * cells) { rnd.nextFloat() }
+            for (y in 0 until n) for (x in 0 until n) {
+                val fx = x.toFloat() / per; val fy = y.toFloat() / per
+                val ix = fx.toInt(); val iy = fy.toInt()
+                val x0 = ix % cells; val y0 = iy % cells; val x1 = (x0 + 1) % cells; val y1 = (y0 + 1) % cells
+                val tx = fx - ix; val ty = fy - iy
+                val sx = tx * tx * (3 - 2 * tx); val sy = ty * ty * (3 - 2 * ty)
+                val a = v[y0 * cells + x0] + (v[y0 * cells + x1] - v[y0 * cells + x0]) * sx
+                val c = v[y1 * cells + x0] + (v[y1 * cells + x1] - v[y1 * cells + x0]) * sx
+                acc[y * n + x] += (a + (c - a) * sy) * amp
+            }
+            amp *= .7f
+        }
+        var lo = Float.MAX_VALUE; var hi = -Float.MAX_VALUE
+        for (f in acc) { if (f < lo) lo = f; if (f > hi) hi = f }
+        val buf = java.nio.ByteBuffer.allocateDirect(n * n).order(java.nio.ByteOrder.nativeOrder())
+        for (f in acc) {
+            val u = ((f - lo) / (hi - lo)).coerceIn(0f, 1f)
+            // más contraste: el papel tiene valles marcados
+            val c = (u * u * (3 - 2 * u))
+            buf.put((c * 255f + .5f).toInt().toByte())
+        }
+        buf.flip()
+        Tex(gl, n, n, TexFmt.R8).also { it.write(IRect(0, 0, n, n), buf); it.repeat() }
+    }
+
     val maxTex: Int = gl.getInteger(GL.MAX_TEXTURE_SIZE).coerceAtLeast(2048)
     val renderer: String = gl.getString(GL.RENDERER) ?: "?"
 
@@ -38,6 +85,16 @@ class Gfx(val gl: GL) {
         val u = Affine.unitTo(r.x0.toFloat(), r.y0.toFloat(), r.w.toFloat(), r.h.toFloat())
         p.m("u_m", Affine.pxToClip(w, h) * u)
         p.m("u_t", Affine.scale(1f / w, 1f / h) * u)
+        quad.draw()
+    }
+
+    /** Igual que [docPass], con u_s = coordenadas del documento (0..1) para leer la selección. */
+    fun docPassSel(p: Program, r: IRect, w: Int, h: Int) {
+        val u = Affine.unitTo(r.x0.toFloat(), r.y0.toFloat(), r.w.toFloat(), r.h.toFloat())
+        val t = Affine.scale(1f / w, 1f / h) * u
+        p.m("u_m", Affine.pxToClip(w, h) * u)
+        p.m("u_t", t)
+        p.m("u_s", t)
         quad.draw()
     }
 

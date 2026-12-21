@@ -66,13 +66,13 @@ class DeleteLayerEdit(label: String, val layer: Layer, val index: Int, private v
 
 /** Propiedades de una capa (nombre, opacidad, visible, modo, bloqueo, recorte, máscara activa). */
 data class LayerProps(val name: String, val opacity: Float, val visible: Boolean, val blend: Blend,
-                      val lockAlpha: Boolean, val clip: Boolean, val maskOn: Boolean) {
+                      val lockAlpha: Boolean, val clip: Boolean, val maskOn: Boolean, val locked: Boolean = false) {
     fun applyTo(l: Layer) {
         l.name = name; l.opacity = opacity; l.visible = visible; l.blend = blend
-        l.lockAlpha = lockAlpha; l.clip = clip; l.maskOn = maskOn
+        l.lockAlpha = lockAlpha; l.clip = clip; l.maskOn = maskOn; l.locked = locked
     }
     companion object {
-        fun of(l: Layer) = LayerProps(l.name, l.opacity, l.visible, l.blend, l.lockAlpha, l.clip, l.maskOn)
+        fun of(l: Layer) = LayerProps(l.name, l.opacity, l.visible, l.blend, l.lockAlpha, l.clip, l.maskOn, l.locked)
     }
 }
 

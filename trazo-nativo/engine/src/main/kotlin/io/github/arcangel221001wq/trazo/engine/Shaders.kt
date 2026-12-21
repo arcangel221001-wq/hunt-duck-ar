@@ -78,8 +78,13 @@ in vec2 v_q;
 in float v_a;
 in float v_r;
 out vec4 o;
+uniform vec2 u_rot;
+uniform float u_round;
 void main(){
-  float a = tip(length(v_q), v_r) * v_a;
+  // punta elíptica (caligrafía): se gira y se aplasta la posición antes de medir la distancia
+  vec2 q = vec2(u_rot.x * v_q.x + u_rot.y * v_q.y, -u_rot.y * v_q.x + u_rot.x * v_q.y);
+  q.y /= u_round;
+  float a = tip(length(q), v_r) * v_a;
   o = vec4(a, a, a, a);
 }"""
 
@@ -91,12 +96,22 @@ uniform sampler2D u_pred;
 uniform float u_hasPred;
 uniform vec4 u_col;
 uniform float u_op;
+uniform sampler2D u_sel;
+uniform int u_hasSel;
+uniform sampler2D u_grain;
+uniform float u_grainAmt;
+uniform vec2 u_grainK;
 in vec2 v_t;
 out vec4 o;
 void main(){
   float m = texture(u_mask, v_t).r;
   if (u_hasPred > 0.5) m = max(m, texture(u_pred, v_t).r);
   float a = clamp(m, 0.0, 1.0) * u_op;
+  if (u_grainAmt > 0.0) {
+    float gr = texture(u_grain, v_t * u_grainK).r;
+    a *= clamp(1.0 - u_grainAmt * (1.0 - gr) * 1.6, 0.0, 1.0);
+  }
+  if (u_hasSel == 1) a *= texture(u_sel, v_t).r;
   o = vec4(u_col.rgb * a, a);
 }"""
 
@@ -192,15 +207,18 @@ uniform mat3 u_m;
 uniform mat3 u_t;
 uniform mat3 u_c;
 uniform mat3 u_q;
+uniform mat3 u_s;
 out vec2 v_t;
 out vec2 v_c;
 out vec2 v_q;
+out vec2 v_s;
 void main(){
   vec3 c = u_m * vec3(a_p, 1.0);
   gl_Position = vec4(c.xy, 0.0, 1.0);
   v_t = (u_t * vec3(a_p, 1.0)).xy;
   v_c = (u_c * vec3(a_p, 1.0)).xy;
   v_q = (u_q * vec3(a_p, 1.0)).xy;
+  v_s = (u_s * vec3(a_p, 1.0)).xy;
 }"""
 
     const val SMUDGE_FS = """#version 300 es
@@ -210,12 +228,16 @@ uniform sampler2D u_base;
 uniform sampler2D u_carry;
 uniform float u_alpha;
 uniform float u_r;
+uniform sampler2D u_sel;
+uniform int u_hasSel;
 in vec2 v_t;
 in vec2 v_c;
 in vec2 v_q;
+in vec2 v_s;
 out vec4 o;
 void main(){
   float m = clamp(u_alpha * tip(length(v_q), u_r), 0.0, 1.0);
+  if (u_hasSel == 1) m *= texture(u_sel, v_s).r;
   o = mix(texture(u_base, v_t), texture(u_carry, v_c), m);
 }"""
 

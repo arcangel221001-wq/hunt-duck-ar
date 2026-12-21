@@ -41,6 +41,24 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
     private var lastPanX = 0f
     private var lastPanY = 0f
 
+    /** Gestos: mantener un dedo (cuentagotas), mantener dos (deshacer seguido), frotar o bajar con tres. */
+    private var holdRun: Runnable? = null
+    private var fingerPick: PenHandler? = null
+    private var fingerPickId = -1
+    private var undoRun: Runnable? = null
+    private var undoing = false
+    private var three = false
+    private var threeX0 = 0f
+    private var threeY0 = 0f
+    private var scrubX = 0f
+    private var scrubDir = 0
+    private var scrubTurns = 0
+    private var scrubT0 = 0L
+    private var threeDone = false
+    private var pinchT0 = 0L
+    private var pinchD0 = 0f
+    private var pinchMin = 1f
+
     /** Toque con varios dedos (deshacer, rehacer, rueda). */
     private var tapN = 0
     private var tapT0 = 0L
@@ -103,15 +121,31 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
         if (m.palmReject && e.getTouchMajor(i) > 42f * dp) { ignored.add(id); tapBad = true; return }
         fingers[id] = floatArrayOf(x, y, x, y)
         val now = SystemClock.uptimeMillis()
-        if (fingers.size == 1) { tapN = 1; tapT0 = now; tapBad = false; tapCx = x; tapCy = y }
+        if (fingers.size == 1) { tapN = 1; tapT0 = now; tapBad = false; tapCx = x; tapCy = y; three = false; threeDone = false; undoing = false }
         else if (fingers.size > tapN) {
             tapN = fingers.size
             tapCx = fingers.values.map { it[0] }.average().toFloat(); tapCy = fingers.values.map { it[1] }.average().toFloat()
         }
+        cancelHold()
+        if (fingerPick != null) { fingerPick?.up(x, y, e.eventTime); fingerPick = null; fingerPickId = -1 }
         if (fingers.size == 1 && m.fingerDraws()) {
             startPen(id, x, y, 1f, e.eventTime, finger = true, eraser = false, button = false)
             return
         }
+        if (fingers.size == 1 && m.studio.holdPick && m.wheelAt == null) armHoldPick()
+        if (fingers.size == 2) armUndo()
+        if (fingers.size >= 3) {
+            // tres dedos: frotar borra la capa y bajar abre copiar y pegar (la vista no se mueve)
+            if (!three) {
+                three = true
+                undoRun?.let { main.removeCallbacks(it) }; undoRun = null
+                if (penIsFinger && penId != -1) { pen?.cancel(); penId = -1; pen = null; penIsFinger = false }
+                pinching = false; panning = false
+                val c = centroid(); threeX0 = c[0]; threeY0 = c[1]; scrubX = c[0]; scrubDir = 0; scrubTurns = 0; scrubT0 = now
+            }
+            return
+        }
+        if (three) return
         if (fingers.size >= 2) {
             // un segundo dedo: se deja de dibujar con el primero (si recién empezó, el trazo no cuenta)
             if (penIsFinger && penId != -1) {
@@ -168,10 +202,17 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
             f[2] = e.getX(i); f[3] = e.getY(i)
             if (hypot(f[2] - f[0], f[3] - f[1]) > 10 * dp) moved = true
         }
-        if (moved) tapBad = true
+        if (moved) { tapBad = true; cancelHold(); undoRun?.let { main.removeCallbacks(it) }; undoRun = null }
+        fingerPick?.let { h ->
+            val f = fingers[fingerPickId] ?: return
+            h.move(listOf(PenPoint(f[2], f[3], 1f, e.eventTime)), null)
+            return
+        }
+        if (three) { if (fingers.size >= 3) threeFingers(); return }
         if (pinching && fingers.size >= 2) {
             val (a, b) = fingers.values.take(2)
             val x1 = a[2]; val y1 = a[3]; val x2 = b[2]; val y2 = b[3]
+            pinchMin = minOf(pinchMin, hypot(x2 - x1, y2 - y1) / pinchD0)
             m.rt.post { it.view.pinchMove(x1, y1, x2, y2); it.viewChanged() }
         } else if (panning && fingers.size == 1) {
             val f = fingers.values.first()
@@ -185,6 +226,7 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
         val (a, b) = fingers.values.take(2)
         val x1 = a[2]; val y1 = a[3]; val x2 = b[2]; val y2 = b[3]
         pinching = true
+        pinchT0 = SystemClock.uptimeMillis(); pinchD0 = hypot(x2 - x1, y2 - y1).coerceAtLeast(1f); pinchMin = 1f
         m.rt.post { it.view.pinchBegin(x1, y1, x2, y2) }
     }
 
@@ -198,12 +240,87 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
             if (penIsFinger) { fingers.remove(id); penIsFinger = false; if (fingers.isEmpty()) endTap(e.eventTime) }
             return
         }
+        if (id == fingerPickId) {
+            fingerPick?.up(e.getX(i), e.getY(i), e.eventTime); fingerPick = null; fingerPickId = -1
+            fingers.remove(id); tapN = 0
+            return
+        }
         if (fingers.remove(id) != null) {
-            if (fingers.size < 2) pinching = false
+            cancelHold()
+            if (fingers.size < 2) { undoRun?.let { main.removeCallbacks(it) }; undoRun = null }
+            if (fingers.size < 2 && pinching) {
+                pinching = false
+                // pellizco rápido hacia adentro: el lienzo entero en la pantalla
+                if (SystemClock.uptimeMillis() - pinchT0 < 320 && pinchMin < .72f) {
+                    tapBad = true
+                    m.rt.post { it.view.fit(it.doc.w, it.doc.h); it.viewChanged() }
+                }
+            }
+            if (three) { if (fingers.isEmpty()) { three = false; endTap(e.eventTime) }; return }
             if (fingers.size == 1 && !m.fingerDraws()) {
                 val f = fingers.values.first(); panning = true; lastPanX = f[2]; lastPanY = f[3]
             } else if (fingers.isEmpty()) panning = false
             if (fingers.isEmpty()) endTap(e.eventTime)
+        }
+    }
+
+    private fun centroid(): FloatArray {
+        var x = 0f; var y = 0f
+        for (f in fingers.values) { x += f[2]; y += f[3] }
+        return floatArrayOf(x / fingers.size, y / fingers.size)
+    }
+
+    /** Mantener un dedo quieto: cuentagotas con la lupa (se suelta y vuelve la herramienta). */
+    private fun armHoldPick() {
+        val r = Runnable {
+            holdRun = null
+            if (fingers.size != 1 || tapBad || penId != -1 || fingerPick != null) return@Runnable
+            val (fid, f) = fingers.entries.first()
+            panning = false; tapBad = true
+            val h = PickHandler(m, temporary = true)
+            fingerPick = h; fingerPickId = fid
+            h.down(f[2], f[3], 1f, SystemClock.uptimeMillis())
+        }
+        holdRun = r
+        main.postDelayed(r, 480)
+    }
+
+    private fun cancelHold() { holdRun?.let { main.removeCallbacks(it) }; holdRun = null }
+
+    /** Mantener dos dedos quietos: deshace seguido hasta soltar. */
+    private fun armUndo() {
+        undoRun?.let { main.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (fingers.size != 2 || three || (tapBad && !undoing)) { undoRun = null; return }
+                undoing = true; tapBad = true
+                m.undo()
+                main.postDelayed(this, 140)
+            }
+        }
+        undoRun = r
+        main.postDelayed(r, 600)
+    }
+
+    /** Tres dedos: frotar de lado a lado borra la capa; deslizar hacia abajo abre copiar y pegar. */
+    private fun threeFingers() {
+        if (threeDone) return
+        val c = centroid()
+        val dx = c[0] - scrubX
+        if (kotlin.math.abs(dx) > 28 * dp) {
+            val dir = if (dx > 0) 1 else -1
+            if (scrubDir != 0 && dir != scrubDir) scrubTurns++
+            scrubDir = dir; scrubX = c[0]
+        }
+        val now = SystemClock.uptimeMillis()
+        if (scrubTurns >= 3 && now - scrubT0 < 2000) {
+            threeDone = true; tapBad = true
+            main.post { m.act { it.clearLayer() }; m.say("Capa borrada (deshacer para recuperarla)") }
+            return
+        }
+        if (c[1] - threeY0 > 70 * dp && kotlin.math.abs(c[0] - threeX0) < 60 * dp && scrubTurns == 0) {
+            threeDone = true; tapBad = true
+            main.post { m.studio.pop = "clip" }
         }
     }
 
@@ -217,12 +334,16 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
     }
 
     private fun endFingers() {
+        cancelHold(); undoRun?.let { main.removeCallbacks(it) }; undoRun = null
+        fingerPick?.cancel(); fingerPick = null; fingerPickId = -1; three = false
         if (penIsFinger && penId != -1) { pen?.cancel(); penId = -1; pen = null; penIsFinger = false }
         for (id in fingers.keys) ignored.add(id)
         fingers.clear(); pinching = false; panning = false; tapN = 0
     }
 
     private fun cancelAll() {
+        cancelHold(); undoRun?.let { main.removeCallbacks(it) }; undoRun = null
+        fingerPick?.cancel(); fingerPick = null; fingerPickId = -1; three = false
         pen?.cancel(); pen = null; penId = -1; penIsFinger = false
         fingers.clear(); ignored.clear(); pinching = false; panning = false; tapN = 0
     }

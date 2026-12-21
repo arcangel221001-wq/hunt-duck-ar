@@ -553,7 +553,7 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
             fun rr(r: Float) = g.hub + (r - g.hub) * p
             val r0 = rr(g.t0); val r1 = rr(g.t1); val gp = min(.04f, 1.6f / max(1f, r1)); val mid = (r0 + r1) / 2; val z = g.ic / 24f
             for (j in 0 until n) {
-                val tool = tl[j]; val on = m.tool == tool; val hot = tp == j || th == j
+                val tool = tl[j]; val on = m.isActive(tool); val hot = tp == j || th == j
                 val q = if (ui.d > 0) eo(cl((t - 60 - j * 14) / 170f)) else a
                 val an = a0 + j * sg
                 if (q <= 0f) continue
