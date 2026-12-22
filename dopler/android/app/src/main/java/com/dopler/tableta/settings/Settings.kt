@@ -176,6 +176,15 @@ class Settings(private val p: SharedPreferences) {
         get() = p.getBoolean("udp", true)
         set(v) = put { putBoolean("udp", v) }
 
+    /**
+     * Con el cable USB conectado, conectarse sola por cable: al abrir la app,
+     * al enchufarlo y aunque ya esté conectada por Wi-Fi (el cable tiene menos
+     * retraso).
+     */
+    var autoUsb: Boolean
+        get() = p.getBoolean("auto_usb", true)
+        set(v) = put { putBoolean("auto_usb", v) }
+
     var lastHost: String
         get() = p.getString("last_host", "")!!
         set(v) = put { putString("last_host", v) }

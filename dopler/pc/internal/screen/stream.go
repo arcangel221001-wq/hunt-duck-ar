@@ -22,6 +22,12 @@ const (
 	idleWait   = 50 * time.Millisecond
 	areaCheck  = 250 * time.Millisecond
 	refineTile = 4 // mosaicos refinados por cuadro (solo con la red libre)
+	// flushAt: los mensajes de un cuadro se juntan y salen en envíos de hasta
+	// este tamaño. Por el cable USB (adb) cada envío pequeño cuesta casi lo
+	// mismo que uno grande; por Wi-Fi también ahorra paquetes.
+	flushAt = 256 << 10
+	// keepBuf: tamaño máximo del búfer que se guarda para el cuadro siguiente.
+	keepBuf = 1 << 20
 
 	DefaultQuality = 80
 )
@@ -43,10 +49,11 @@ type Params struct {
 
 // Streamer envía la pantalla a una tableta.
 type Streamer struct {
-	open Opener
-	area func() Rect
-	send func(typ byte, payload []byte) error
-	logf func(string, ...any)
+	open  Opener
+	area  func() Rect
+	write func(frames []byte) error
+	logf  func(string, ...any)
+	buf   []byte // mensajes del cuadro en armado (solo del hilo de envío)
 
 	mu        sync.Mutex
 	params    Params
@@ -70,13 +77,14 @@ func (s *Streamer) Stats() (frames, tiles, bytes int64) {
 }
 
 // NewStreamer prepara el envío. area da la zona del escritorio que cubre el
-// lápiz; send escribe un mensaje en la sesión.
-func NewStreamer(open Opener, area func() Rect, send func(typ byte, payload []byte) error, logf func(string, ...any)) *Streamer {
+// lápiz; write escribe en la sesión uno o más mensajes ya armados
+// (protocol.AppendFrame) y no debe guardar el búfer al volver.
+func NewStreamer(open Opener, area func() Rect, write func(frames []byte) error, logf func(string, ...any)) *Streamer {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
 	return &Streamer{
-		open: open, area: area, send: send, logf: logf,
+		open: open, area: area, write: write, logf: logf,
 		wake: make(chan struct{}, 1),
 		acks: make(chan uint32, 64),
 		stop: make(chan struct{}),
@@ -184,6 +192,11 @@ func (s *Streamer) restartPending() bool {
 }
 
 var errSend = errors.New("no se pudo enviar")
+
+// send escribe un mensaje suelto.
+func (s *Streamer) send(typ byte, payload []byte) error {
+	return s.write(protocol.Frame(typ, payload))
+}
 
 func (s *Streamer) status(code uint8, msg string) error {
 	if code == s.lastCode {
@@ -378,10 +391,16 @@ func (s *Streamer) session(src Source, rect Rect, stream uint32, frame *uint32) 
 			continue
 		}
 		*frame++
+		// Todo el cuadro junto: pocos envíos grandes en vez de uno por mosaico.
+		buf := s.buf[:0]
 		for _, t := range tiles {
 			m := protocol.ScreenTile{Stream: stream, Frame: *frame, X: uint16(t.X), Y: uint16(t.Y), W: uint16(t.W), H: uint16(t.H), Kind: t.Kind, Data: t.Data}
-			if err := s.send(protocol.MsgScreenTile, m.Encode()); err != nil {
-				return errSend
+			buf = m.AppendFrame(buf)
+			if len(buf) >= flushAt {
+				if err := s.write(buf); err != nil {
+					return errSend
+				}
+				buf = buf[:0]
 			}
 			s.bytes.Add(int64(len(t.Data)))
 		}
@@ -389,8 +408,14 @@ func (s *Streamer) session(src Source, rect Rect, stream uint32, frame *uint32) 
 		if c.vis {
 			fm.Flags |= protocol.FrameCursorVisible
 		}
-		if err := s.send(protocol.MsgScreenFrame, fm.Encode()); err != nil {
+		buf = protocol.AppendFrame(buf, protocol.MsgScreenFrame, fm.Encode())
+		if err := s.write(buf); err != nil {
 			return errSend
+		}
+		if cap(buf) <= keepBuf {
+			s.buf = buf[:0]
+		} else {
+			s.buf = nil
 		}
 		s.frames.Add(1)
 		s.tiles.Add(int64(len(tiles)))

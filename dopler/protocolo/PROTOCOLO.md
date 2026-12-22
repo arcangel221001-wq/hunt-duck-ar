@@ -19,6 +19,20 @@ necesita conocer la resolución de la PC para dibujar y no se pierde precisión
 El puerto UDP de la ruta rápida que vale es el que anuncia WELCOME: normalmente el
 mismo número que el TCP, pero si ese está ocupado la PC usa otro libre.
 
+### Cable USB
+
+Por cable, la PC le pide al servidor de adb (`127.0.0.1:5037`, con su protocolo de
+pedidos `%04x` + texto) la lista de dispositivos con `host:track-devices-l`, que avisa en
+el momento en que se conecta uno. A cada tableta lista le pone
+`reverse:forward:tcp:47800;tcp:47800` (lo mismo que `adb reverse`), así la app llega a la
+PC conectándose a `127.0.0.1:47800` en la propia tableta. Si no hay otra sesión, la PC
+abre la app con `am start -n com.dopler.tableta/.ui.MainActivity -f 0x34000000
+--ez com.dopler.tableta.USB true`, y la app se conecta sola a `127.0.0.1`.
+
+Mientras usa Wi-Fi, si se conecta el cable y la misma PC (mismo id de servidor en
+SERVER_HELLO) responde en `127.0.0.1`, la app cierra la sesión por Wi-Fi y abre una por
+el cable.
+
 ## Mensajes TCP
 
 Cada mensaje: `u32 longitud` (de tipo + carga) · `u8 tipo` · carga.

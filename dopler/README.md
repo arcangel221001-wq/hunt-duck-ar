@@ -2,8 +2,8 @@
 
 Dopler convierte una tableta Android (por ejemplo, una Galaxy Tab con S Pen) en una
 tableta de dibujo para la PC, como una Wacom: dibujas en la tableta y el trazo aparece
-en el programa de la PC, con presión e inclinación. La tableta no transmite la imagen
-de la pantalla; solo manda el lápiz y los dedos, así el retraso es mínimo.
+en el programa de la PC, con presión e inclinación. En Windows, la tableta también
+puede mostrar la pantalla de la PC, para dibujar viendo el lienzo bajo el lápiz.
 
 - **Lápiz con presión, inclinación y hover** (el cursor sigue al lápiz sin tocar),
   botón lateral del S Pen y punta de borrador.
@@ -19,6 +19,11 @@ de la pantalla; solo manda el lápiz y los dedos, así el retraso es mínimo.
 - **Sin retraso de más:** la pantalla de la tableta va a su frecuencia máxima
   (120 Hz en una Galaxy Tab S). El lápiz se lee sin esperar al siguiente cuadro y
   cada muestra sale de inmediato, por cable USB o por Wi-Fi.
+- **Pantalla de la PC en la tableta** (PC con Windows): ves el monitor en la tableta
+  y el lápiz cae justo donde lo ves. El trazo se dibuja al instante en la tableta y la
+  imagen de la PC llega detrás, en unos 20 a 50 ms por cable o por buen Wi-Fi.
+- **Cable USB, enchufar y listo:** al conectar el cable, Dopler se abre sola en la
+  tableta y se conecta por él; si ya estaba por Wi-Fi, se pasa sola al cable.
 
 Son dos partes: la **app de la tableta** (`android/`) y el **programa de la PC**
 (`pc/`), que recibe el lápiz y lo convierte en un lápiz de Windows Ink (o de Linux o macOS).
@@ -28,8 +33,10 @@ Son dos partes: la **app de la tableta** (`android/`) y el **programa de la PC**
  ┌──────────────────────┐   cable USB (adb)    ┌───────────────────────────┐
  │ S Pen: presión,      │ ───────────────────► │ lápiz de Windows Ink,     │
  │ inclinación, botón   │   o Wi-Fi (UDP+TCP)  │ táctil, teclas y mouse    │
- │ dedos y gestos       │ ◄─────────────────── │ → Photoshop, Krita, CSP…  │
- └──────────────────────┘                      └───────────────────────────┘
+ │ dedos y gestos       │                      │ → Photoshop, Krita, CSP…  │
+ │                      │ ◄─────────────────── │                           │
+ │ pantalla de la PC    │   imagen del monitor │ captura de la pantalla    │
+ └──────────────────────┘   (solo lo que cambia)└───────────────────────────┘
 ```
 
 ## 1. Instalar
@@ -79,18 +86,32 @@ con el dedo también funciona, pero sin presión.
 
 ## 2. Conectar
 
-### Por cable USB (el menor retraso)
+### Por cable USB (el menor retraso, recomendado)
+
+Solo se prepara una vez:
 
 1. En la tableta activa las **opciones de desarrollador**: *Ajustes → Acerca de la
-   tableta → Información de software* → toca 7 veces *Número de compilación*.
+   tableta → Información de software* → toca 7 veces *Número de compilación*. (En la app,
+   el botón *Activar la depuración USB* te lleva ahí.)
 2. En *Ajustes → Opciones de desarrollador*, activa **Depuración USB**.
 3. Abre Dopler en la PC y conecta el cable. La primera vez, la PC descarga sola las
    herramientas USB oficiales de Google (`adb`, unos 7 MB).
 4. En la tableta acepta «¿Permitir depuración USB?» (marca *Permitir siempre*).
-5. En la app, la PC aparece marcada **USB**: tócala (o usa *Conectar por USB*).
 
-Por cable no se pide PIN. En Windows, si la PC no detecta la tableta, instala el
-controlador USB del fabricante (para Samsung, «Samsung Android USB Driver»).
+Desde entonces basta con **conectar el cable** con Dopler abierto en la PC: la PC lo
+prepara en el momento, **abre Dopler en la tableta y se conecta sola**. Si la app ya
+estaba abierta, también se conecta sola; si estabas por Wi-Fi, se pasa sola al cable.
+Si desconectas el cable y lo vuelves a conectar, sigue donde ibas. Por cable no se pide PIN.
+
+- La pantalla de inicio de la app dice qué falta (depuración apagada, cable que solo
+  carga, aviso de permiso sin aceptar…).
+- Para que la PC no abra la app al conectar el cable: `dopler --sin-abrir-app`. Para que
+  la app no se conecte sola por cable: *Ajustes → Conexión → Conectarse sola por cable USB*.
+- Si otro programa usa adb (Android Studio, scrcpy…), Dopler convive con él: no lo cierra
+  ni pelea por la versión, y si ese programa reinicia adb, Dopler vuelve a preparar el
+  cable solo.
+- En Windows, si la PC no detecta la tableta, instala el controlador USB del fabricante
+  (para Samsung, «Samsung Android USB Driver»).
 
 Si tu tableta ofrece **Anclaje a red por USB** (*Ajustes → Conexiones → Zona Wi-Fi y
 anclaje*), también puedes usarlo sin depuración USB: la PC aparece como si fuera por
@@ -142,6 +163,23 @@ tamaño máximo de un dedo, bordes); curva de presión y fuerza mínima; botón 
 inclinación; zona activa (toda la tableta o la misma proporción que el monitor);
 orientación; y qué se muestra en la tableta.
 
+**Pantalla de la PC** (PC con Windows 10 u 11). Al conectarte, la tableta muestra el
+monitor elegido y la zona activa toma su forma, para que el lápiz caiga justo donde
+ves el lienzo. Lo que dibujas aparece **al instante** en la tableta (con la tinta de la
+app) y la imagen de la PC llega detrás: en unos **20 a 50 ms** por cable USB o por un
+buen Wi-Fi de 5 GHz. Retraso cero no existe (la PC tiene que capturar, comprimir y
+enviar cada cuadro), pero el retraso no se acumula: la PC nunca tiene más de dos
+cuadros en camino y solo manda lo que cambió. Cuando el lápiz se aleja, se ve la flecha
+del mouse de la PC.
+
+- *Ajustes → Pantalla de la PC*: activarla o no, y la calidad: **Rápida** (menos datos,
+  para Wi-Fi lento), **Equilibrada** (la normal) o **Nítida** (más detalle en monitores
+  4K; mejor por cable).
+- En el menú rápido, *Pantalla de la PC* la muestra u oculta al momento.
+- Si Windows muestra la pantalla de bloqueo o un aviso de permisos (UAC), la imagen se
+  pausa y vuelve sola. En Linux y macOS por ahora no se envía la pantalla
+  (`--sin-pantalla` la desactiva también en Windows).
+
 **Probar lápiz y gestos** (pantalla de inicio): muestra lo que la tableta detecta, sin
 PC. Incluye el tipo de herramienta, la presión (cruda y con tu curva), la inclinación,
 los botones, las muestras por segundo, el retraso del sensor a la app, las palmas
@@ -186,6 +224,8 @@ dopler [opciones]
   --simular         no mover nada en la PC: solo mostrar lo que llega (para probar)
   --sin-udp         enviar todo por TCP (si la red bloquea UDP)
   --sin-adb         no preparar la conexión por cable USB
+  --sin-abrir-app   no abrir la app en la tableta al conectar el cable USB
+  --sin-pantalla    no mostrar la pantalla de esta PC en la tableta
   --olvidar         borrar las tabletas emparejadas y salir
   --instalar-adb    descargar las herramientas USB oficiales de Google (adb) y salir
   --cursor MODO     Windows: cursor del lápiz (normal, indirecto o ninguno)
@@ -229,6 +269,10 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
      conectar.
 - **«El cable USB está listo, pero el programa Dopler no está abierto en la PC»:** abre
   el programa en la PC (o espera a que diga «USB: … listo»).
+- **La PC dice «… no tiene la app Dopler»:** instala `dopler.apk` en la tableta.
+- **No se ve la pantalla de la PC:** se necesita Dopler 1.1 o más nueva en la PC y en la tableta, y la
+  PC con Windows. Revisa *Ajustes → Pantalla de la PC* y el menú rápido. Si la imagen va
+  lenta por Wi-Fi, elige la calidad *Rápida* o usa el cable.
 - **La PC dice que la tableta «pide permiso»:** acepta el aviso de depuración USB en la tableta.
 - **El programa de la PC se queda «congelado»:** ya no pasa al hacer clic en su ventana;
   si usas una versión anterior, pulsa Esc o Enter en la ventana para que siga.
@@ -237,8 +281,8 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
 - **El lápiz no llega a las esquinas o los círculos salen ovalados:** en *Ajustes →
   Zona activa* elige *Misma proporción que el monitor*, y en el menú rápido elige el
   monitor correcto (*Monitor ▸*).
-- **Se siente retraso por Wi-Fi:** usa 5 GHz o el cable USB. El menú rápido muestra
-  la conexión y el tiempo de ida y vuelta.
+- **Se siente retraso por Wi-Fi:** usa el cable USB (o Wi-Fi de 5 GHz). El menú rápido
+  muestra la conexión y el tiempo de ida y vuelta.
 - **Gestos por accidente:** en *Ajustes → Gestos* baja la duración máxima del toque o
   cambia la acción de un gesto a *Nada*.
 

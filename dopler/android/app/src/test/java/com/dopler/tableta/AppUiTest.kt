@@ -1,20 +1,25 @@
 package com.dopler.tableta
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.test.core.app.ApplicationProvider
+import com.dopler.tableta.net.Frames
+import com.dopler.tableta.net.Wire
 import com.dopler.tableta.ui.MainActivity
 import com.dopler.tableta.ui.MenuEditorActivity
 import com.dopler.tableta.ui.PenTestActivity
 import com.dopler.tableta.ui.SettingsActivity
 import com.dopler.tableta.ui.TabletActivity
+import com.dopler.tableta.ui.UsbCable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -27,6 +32,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.time.Duration
@@ -165,6 +171,87 @@ class AppUiTest {
         launch(MenuEditorActivity::class.java) { idle(100) }
     }
 
+    /** Lo que hace la PC por adb al conectar el cable: am start -n <AppComponent> --ez <AppUSBExtra> true. */
+    @Test
+    fun pcOpensTheAppThroughTheCable() {
+        val ctx = ApplicationProvider.getApplicationContext<DoplerApp>()
+        val cn = ComponentName.unflattenFromString("com.dopler.tableta/.ui.MainActivity")!! // = server.AppComponent
+        assertEquals(ctx.packageName, cn.packageName)
+        assertEquals(MainActivity::class.java.name, cn.className)
+        assertEquals("com.dopler.tableta.USB", MainActivity.EXTRA_USB) // = server.AppUSBExtra
+        val intent = Intent().setComponent(cn).putExtra(MainActivity.EXTRA_USB, true)
+        launch(MainActivity::class.java, Intent(intent)) { ctl ->
+            idle(50)
+            val next = shadowOf(ctl.get()).nextStartedActivity
+            assertEquals(TabletActivity::class.java.name, next?.component?.className)
+            assertEquals("127.0.0.1", next.getStringExtra(TabletActivity.EXTRA_HOST))
+            // Con la app ya abierta llega como intent nuevo (SINGLE_TOP).
+            ctl.newIntent(Intent(intent))
+            idle(50)
+            assertEquals(TabletActivity::class.java.name, shadowOf(ctl.get()).nextStartedActivity?.component?.className)
+        }
+        // Abierta de nuevo desde «Recientes» con aquel intent: no se reconecta sola.
+        launch(MainActivity::class.java, Intent(intent).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)) { ctl ->
+            idle(50)
+            assertNull(shadowOf(ctl.get()).nextStartedActivity)
+        }
+        // Con «Conectarse sola por cable» apagado, solo se muestra el inicio.
+        ctx.settings.autoUsb = false
+        try {
+            launch(MainActivity::class.java, Intent(intent)) { ctl ->
+                idle(50)
+                assertNull(shadowOf(ctl.get()).nextStartedActivity)
+            }
+        } finally {
+            ctx.settings.autoUsb = true
+        }
+    }
+
+    /** Con el cable listo (adb reverse), la app se conecta sola, una vez. */
+    @Test
+    fun cableFoundConnectsOnce() {
+        val ss = runCatching { ServerSocket(Wire.DEFAULT_PORT, 50, InetAddress.getByName("127.0.0.1")) }.getOrNull()
+        assumeTrue("el puerto ${Wire.DEFAULT_PORT} está ocupado", ss != null)
+        ss!!
+        // El saludo de una PC con Dopler: firma, versión, id, nombre, sistema, versión del programa, reto.
+        val name = "PC por cable".toByteArray()
+        val ver = "1.1.0".toByteArray()
+        val hello = Wire.MAGIC.toByteArray() + byteArrayOf(Wire.VERSION.toByte(), 0) + ByteArray(16) { 7 } +
+            byteArrayOf(name.size.toByte(), 0) + name + byteArrayOf(Wire.OS_WINDOWS.toByte()) +
+            byteArrayOf(ver.size.toByte(), 0) + ver + ByteArray(32)
+        val frame = Frames.frame(Wire.MSG_SERVER_HELLO, hello)
+        thread(isDaemon = true) {
+            while (!ss.isClosed) {
+                val c = runCatching { ss.accept() }.getOrNull() ?: break
+                runCatching { c.use { it.getOutputStream().write(frame) } }
+            }
+        }
+        try {
+            launch(MainActivity::class.java) { ctl ->
+                var next: Intent? = null
+                val end = System.currentTimeMillis() + 6000
+                while (next == null && System.currentTimeMillis() < end) {
+                    idle(20)
+                    Thread.sleep(20)
+                    next = shadowOf(ctl.get()).nextStartedActivity
+                }
+                assertEquals("no se conectó sola por el cable", TabletActivity::class.java.name, next?.component?.className)
+                assertEquals("127.0.0.1", next!!.getStringExtra(TabletActivity.EXTRA_HOST))
+                // Al volver (p. ej. tras «Desconectar») con el cable puesto, no se reconecta sola.
+                ctl.pause()
+                ctl.resume()
+                val until = System.currentTimeMillis() + 2500
+                while (System.currentTimeMillis() < until) {
+                    idle(20)
+                    Thread.sleep(20)
+                    assertNull("se volvió a conectar sola", shadowOf(ctl.get()).nextStartedActivity)
+                }
+            }
+        } finally {
+            ss.close()
+        }
+    }
+
     @Test
     fun penTestRecognizesStrokeAndGestures() {
         launch(PenTestActivity::class.java) { ctl ->
@@ -196,10 +283,9 @@ class AppUiTest {
     // ------------------------------------------------------------------
     // Sesión real contra la PC simulada
 
-    private fun startServer(): Int {
+    private fun startServer(port: Int = ServerSocket(0).use { it.localPort }): Int {
         val bin = System.getenv("DOPLER_SERVER")
         assumeTrue("DOPLER_SERVER no está definido: se omite la sesión con la PC", !bin.isNullOrBlank() && File(bin).canExecute())
-        val port = ServerSocket(0).use { it.localPort }
         val cfg = Files.createTempDirectory("dopler-ui").toFile().apply { deleteOnExit() }
         val p = ProcessBuilder(
             bin, "--simular", "--sin-adb", "--puerto", port.toString(), "--nombre", "PC de prueba",
@@ -219,6 +305,36 @@ class AppUiTest {
             Thread.sleep(10)
         }
         throw AssertionError("no apareció «${re.pattern}» en la salida de la PC:\n" + lines.joinToString("\n"))
+    }
+
+    private fun waitUntil(timeoutMs: Long, what: String, ok: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!ok()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("$what\n" + lines.joinToString("\n"))
+            idle(10)
+            Thread.sleep(10)
+        }
+    }
+
+    /** Conectada «por Wi-Fi»; al enchufar el cable se pasa sola a él (menos retraso). */
+    @Test
+    fun pluggingTheCableSwitchesFromWifi() {
+        assumeTrue("el puerto ${Wire.DEFAULT_PORT} está ocupado", runCatching { ServerSocket(Wire.DEFAULT_PORT).close() }.isSuccess)
+        val port = startServer(Wire.DEFAULT_PORT)
+        val ctx = ApplicationProvider.getApplicationContext<DoplerApp>()
+        // 0.0.0.0 llega a esta misma PC, pero la app no lo toma por el cable: hace de Wi-Fi.
+        launch(TabletActivity::class.java, TabletActivity.intent(ctx, "0.0.0.0", port, "PC de prueba")) { ctl ->
+            val a = ctl.get()
+            waitUntil(10_000, "no se conectó por «Wi-Fi»") { a.ui.connected }
+            assertEquals("0.0.0.0", a.currentHost)
+            val mark = lines.size
+            // Android avisa que se conectó el cable USB.
+            @Suppress("DEPRECATION")
+            ctx.sendStickyBroadcast(Intent(UsbCable.ACTION_USB_STATE).putExtra(UsbCable.EXTRA_CONNECTED, true))
+            waitUntil(10_000, "no se pasó al cable") { a.currentHost == "127.0.0.1" && a.ui.connected }
+            waitLine(Regex("Desconectada «.+»"), from = mark)
+            waitLine(Regex("Conectada «.+»"), from = mark)
+        }
     }
 
     @Test

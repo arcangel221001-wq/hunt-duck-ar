@@ -205,6 +205,7 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
     var haptics by remember { mutableStateOf(s.haptics) }
     var volume by remember { mutableStateOf(s.volumeKeys) }
     var udp by remember { mutableStateOf(s.useUdp) }
+    var autoUsb by remember { mutableStateOf(s.autoUsb) }
     var undoKey by remember { mutableIntStateOf(0) }
     var forgotten by remember { mutableStateOf(false) }
 
@@ -368,6 +369,14 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
             }
 
             Section("Conexión") {
+                SwitchRow(
+                    "Conectarse sola por cable USB",
+                    autoUsb,
+                    "Al conectar el cable (con la depuración USB activa) se conecta por él, aunque esté usando Wi-Fi: el cable tiene menos retraso.",
+                ) {
+                    autoUsb = it
+                    s.autoUsb = it
+                }
                 SwitchRow("Usar UDP por Wi-Fi", udp, "Más rápido. Desactívalo solo si la red bloquea UDP (todo irá por TCP).") {
                     udp = it
                     s.useUdp = it

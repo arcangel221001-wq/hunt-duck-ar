@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -29,6 +30,7 @@ import com.dopler.tableta.input.PenConfig
 import com.dopler.tableta.input.TouchConfig
 import com.dopler.tableta.net.ConfigMsg
 import com.dopler.tableta.net.Connection
+import com.dopler.tableta.net.Discovery
 import com.dopler.tableta.net.Monitor
 import com.dopler.tableta.net.MouseMsg
 import com.dopler.tableta.net.PenSample
@@ -43,6 +45,7 @@ import com.dopler.tableta.settings.Corner
 import com.dopler.tableta.settings.KeyChord
 import com.dopler.tableta.settings.MenuItem
 import com.dopler.tableta.settings.TouchMode
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** Estado de la capa de Compose (menú, PIN, errores). */
@@ -98,11 +101,20 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
 
     private lateinit var host: String
     private var port = Wire.DEFAULT_PORT
+
+    /** A dónde está conectada (127.0.0.1 = cable USB); para las pruebas. */
+    internal val currentHost: String get() = host
     private lateinit var label: String
     private lateinit var root: FrameLayout
     private lateinit var surface: TabletSurface
     private lateinit var controller: InputController
     private lateinit var wifi: WifiKeeper
+    private lateinit var usbCable: UsbCable
+    /** Ya se vio el cable conectado (en algunas tabletas el aviso del USB no llega). */
+    private var cableSeen = false
+    /** La PC de la última sesión: si aparece por el cable, se cambia a él. */
+    private var lastServerId: ByteArray? = null
+    private var usbWatch: Thread? = null
 
     @Volatile private var conn: Connection? = null
     private var session: SessionInfo? = null
@@ -135,6 +147,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         requestedOrientation = settings.orientation.androidValue
         refreshHz = requestMaxRefreshRate()
         wifi = WifiKeeper(this)
+        usbCable = UsbCable(this, ::onCable)
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         if (pm.isSustainedPerformanceModeSupported) window.setSustainedPerformanceMode(true)
 
@@ -181,6 +194,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         super.onStart()
         started = true
         if (!Connection.isLoopback(host)) wifi.acquire()
+        usbCable.start()
         controller.requestUnbuffered()
         if (conn == null && ui.fatal == null) connect()
     }
@@ -204,6 +218,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         ui.pin = null
         resetMirror()
         wifi.release()
+        usbCable.stop()
     }
 
     override fun onDestroy() {
@@ -382,6 +397,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
             is Connection.Status.Connected -> {
                 val info = s.session
                 session = info
+                lastServerId = info.serverId
                 resetMirror()
                 retryDelayMs = 0
                 ui.pin = null
@@ -415,8 +431,12 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
                 controller.suspend()
                 if (s.userInitiated || !started) return
                 if (s.retry) {
-                    retryDelayMs = (if (retryDelayMs == 0L) 500L else retryDelayMs * 2).coerceAtMost(5000L)
-                    ink.setStatus("Reconectando… ${s.reason}", Color.rgb(255, 183, 77), sticky = true)
+                    val usb = Connection.isLoopback(host)
+                    // Por cable, probar 127.0.0.1 es casi gratis: se reintenta seguido
+                    // para volver en cuanto la PC lo deje listo.
+                    retryDelayMs = if (usb) USB_RETRY_MS else (if (retryDelayMs == 0L) 500L else retryDelayMs * 2).coerceAtMost(5000L)
+                    val why = if (usb && cableSeen && !usbCable.state.connected) "Se desconectó el cable USB: vuelve a conectarlo." else s.reason
+                    ink.setStatus("Reconectando… $why", Color.rgb(255, 183, 77), sticky = true)
                     main.postDelayed(reconnectTask, retryDelayMs)
                 } else {
                     ink.setStatus("", Color.WHITE, sticky = false)
@@ -429,6 +449,64 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
 
     private fun sendConfig() {
         conn?.sendConfig(ConfigMsg(monitorIndex))
+    }
+
+    // ------------------------------------------------------------------
+    // Cable USB
+
+    private fun onCable(st: UsbCable.State) {
+        if (st.connected) cableSeen = true
+        if (!st.connected || !started) return
+        if (Connection.isLoopback(host)) {
+            // Se volvió a conectar el cable: reintentar ya, sin esperar.
+            if (conn == null && ui.fatal == null) {
+                main.removeCallbacks(reconnectTask)
+                main.post(reconnectTask)
+            }
+        } else if (settings.autoUsb) {
+            watchUsb()
+        }
+    }
+
+    /**
+     * Se conectó el cable mientras se usa Wi-Fi: en cuanto la misma PC
+     * responda por el cable (cuando termina de prepararlo), cambiar a él.
+     */
+    private fun watchUsb() {
+        val want = lastServerId ?: return
+        if (usbWatch?.isAlive == true) return
+        usbWatch = thread(name = "dopler-cable", isDaemon = true) {
+            val end = SystemClock.uptimeMillis() + USB_WATCH_MS
+            while (SystemClock.uptimeMillis() < end) {
+                val hello = Discovery.probe("127.0.0.1", Wire.DEFAULT_PORT)
+                if (hello != null && hello.serverId.contentEquals(want)) {
+                    main.post { switchToUsb(want) }
+                    return@thread
+                }
+                Thread.sleep(600)
+            }
+        }
+    }
+
+    private fun switchToUsb(serverId: ByteArray) {
+        if (!started || Connection.isLoopback(host) || ui.pin != null) return
+        if (lastServerId?.contentEquals(serverId) != true) return
+        controller.suspend() // suelta el lápiz y los dedos en la PC antes de cambiar
+        val old = conn
+        conn = null // lo que avise la conexión vieja ya no cuenta
+        session = null
+        ui.connected = false
+        resetMirror()
+        held.clear()
+        ui.held = emptySet()
+        old?.close()
+        host = "127.0.0.1"
+        port = Wire.DEFAULT_PORT
+        wifi.release()
+        main.removeCallbacks(reconnectTask)
+        retryDelayMs = 0
+        connect()
+        ink.setStatus("Cambiando al cable USB (menos retraso)…", Color.rgb(200, 200, 220), sticky = true)
     }
 
     // ------------------------------------------------------------------
@@ -716,6 +794,10 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         const val INK_FADE_MS = 1200L
         const val MIRROR_INK_FADE_MS = 350L
 
+        /** Reintento por cable (127.0.0.1 responde al instante, sin red de por medio). */
+        const val USB_RETRY_MS = 400L
+        /** Cuánto se espera a que la PC prepare el cable tras conectarlo. */
+        const val USB_WATCH_MS = 15_000L
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
         const val EXTRA_NAME = "name"

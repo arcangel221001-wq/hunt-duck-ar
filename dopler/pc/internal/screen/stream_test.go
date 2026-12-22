@@ -1,7 +1,10 @@
 package screen
 
 import (
+	"bufio"
+	"bytes"
 	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,22 +16,35 @@ import (
 type wireMsg struct {
 	typ     byte
 	payload []byte
+	write   int64 // en qué envío llegó
 }
 
 // wire recoge lo que el transmisor manda a la "tableta".
 type wire struct {
-	ch   chan wireMsg
-	fail atomic.Bool
+	ch     chan wireMsg
+	fail   atomic.Bool
+	writes atomic.Int64 // envíos (cada uno con uno o más mensajes)
 }
 
 func newWire() *wire { return &wire{ch: make(chan wireMsg, 1<<14)} }
 
-func (w *wire) send(typ byte, p []byte) error {
+// write recibe uno o más mensajes completos, como la conexión real.
+func (w *wire) write(b []byte) error {
 	if w.fail.Load() {
 		return errors.New("conexión cerrada")
 	}
-	w.ch <- wireMsg{typ, append([]byte(nil), p...)}
-	return nil
+	n := w.writes.Add(1)
+	r := bufio.NewReader(bytes.NewReader(b))
+	for {
+		typ, p, err := protocol.ReadMessage(r)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			panic("envío con un mensaje a medias: " + err.Error())
+		}
+		w.ch <- wireMsg{typ, p, n}
+	}
 }
 
 func (w *wire) next(t *testing.T, within time.Duration) wireMsg {
@@ -125,7 +141,7 @@ func area(tiles []Tile) int {
 func TestStreamerSendsTheScreen(t *testing.T) {
 	desk := &SimDesktop{}
 	w := newWire()
-	st := NewStreamer(desk.Open, func() Rect { return Rect{X: 0, Y: 0, W: 640, H: 360} }, w.send, t.Logf)
+	st := NewStreamer(desk.Open, func() Rect { return Rect{X: 0, Y: 0, W: 640, H: 360} }, w.write, t.Logf)
 	st.Start(Params{MaxW: 1280, MaxH: 800, FPS: 60, Quality: 80})
 	defer st.Stop()
 
@@ -140,6 +156,11 @@ func TestStreamerSendsTheScreen(t *testing.T) {
 	}
 	if f.Flags&protocol.FrameCursorVisible == 0 || f.CursorX != 320 || f.CursorY != 90 {
 		t.Fatalf("cursor inesperado: %+v", f)
+	}
+	// Formato + 6 mosaicos + fin de cuadro = 8 mensajes en 2 envíos (por el
+	// cable USB, adb cobra por envío). Un tercero puede ser el cuadro siguiente.
+	if n := w.writes.Load(); n > 3 {
+		t.Fatalf("el primer cuadro salió en %d envíos: debe ir junto", n)
 	}
 	st.Ack(f.Frame)
 	desk.Draw(500, 300)
@@ -165,6 +186,57 @@ func TestStreamerSendsTheScreen(t *testing.T) {
 	}
 }
 
+// noiseSource cambia toda la imagen en cada cuadro (lo peor para la red).
+type noiseSource struct{ seed int64 }
+
+func (s *noiseSource) Next(img *Image, timeout time.Duration) (bool, error) {
+	time.Sleep(5 * time.Millisecond)
+	s.seed++
+	noise(img, 0, 0, img.W, img.H, s.seed)
+	return true, nil
+}
+func (s *noiseSource) Cursor() (int, int, bool) { return 0, 0, false }
+func (s *noiseSource) Method() uint8            { return protocol.MethodSimulated }
+func (s *noiseSource) Close()                   {}
+
+// Un cuadro de varios MB sale en envíos de ~256 KB, cada uno con mensajes
+// completos (la «tableta» de prueba falla si recibe uno a medias).
+func TestStreamerSplitsBigFramesInWholeMessages(t *testing.T) {
+	w := newWire()
+	open := func(Rect) (Source, error) { return &noiseSource{}, nil }
+	st := NewStreamer(open, func() Rect { return Rect{W: 1280, H: 720} }, w.write, t.Logf)
+	st.Start(Params{MaxW: 1280, MaxH: 720, FPS: 60, Quality: 95})
+	defer st.Stop()
+	// Los mensajes del primer cuadro y en qué envíos llegaron.
+	writes := map[int64]bool{}
+	size, px := 0, 0
+	for {
+		m := w.next(t, 5*time.Second)
+		switch m.typ {
+		case protocol.MsgScreenTile:
+			tl, err := protocol.DecodeScreenTile(m.payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			size += len(tl.Data)
+			px += int(tl.W) * int(tl.H)
+			writes[m.write] = true
+			continue
+		case protocol.MsgScreenFrame:
+			writes[m.write] = true
+		default:
+			continue
+		}
+		break
+	}
+	if px != 1280*720 {
+		t.Fatalf("el primer cuadro debe traer la imagen completa: %d píxeles", px)
+	}
+	if size < 2*flushAt || len(writes) < 2 || len(writes) > size/flushAt+2 {
+		t.Fatalf("cuadro de %d bytes en %d envíos", size, len(writes))
+	}
+}
+
 func colorDist(a, b uint32) int {
 	d := 0
 	for s := 0; s < 24; s += 8 {
@@ -179,7 +251,7 @@ func colorDist(a, b uint32) int {
 
 func TestStreamerNeverQueuesMoreThanTwoFrames(t *testing.T) {
 	w := newWire()
-	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 320, H: 200} }, w.send, t.Logf)
+	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 320, H: 200} }, w.write, t.Logf)
 	st.Start(Params{MaxW: 320, MaxH: 200, FPS: 120, Quality: 70})
 	defer st.Stop()
 	r := &receiver{t: t, w: w}
@@ -196,7 +268,7 @@ func TestStreamerNeverQueuesMoreThanTwoFrames(t *testing.T) {
 
 func TestStreamerRestartsWithNewParams(t *testing.T) {
 	w := newWire()
-	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 640, H: 360} }, w.send, t.Logf)
+	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 640, H: 360} }, w.write, t.Logf)
 	st.Start(Params{MaxW: 1280, MaxH: 720, FPS: 60})
 	defer st.Stop()
 	r := &receiver{t: t, w: w}
@@ -229,7 +301,7 @@ func TestStreamerFollowsTheMonitor(t *testing.T) {
 	var cur atomic.Value
 	cur.Store(Rect{W: 640, H: 360})
 	w := newWire()
-	st := NewStreamer(OpenSimulated, func() Rect { return cur.Load().(Rect) }, w.send, t.Logf)
+	st := NewStreamer(OpenSimulated, func() Rect { return cur.Load().(Rect) }, w.write, t.Logf)
 	st.Start(Params{MaxW: 1280, MaxH: 720})
 	defer st.Stop()
 	r := &receiver{t: t, w: w}
@@ -258,7 +330,7 @@ func TestStreamerReportsUnsupported(t *testing.T) {
 	w := newWire()
 	var opens atomic.Int32
 	open := func(Rect) (Source, error) { opens.Add(1); return nil, ErrUnsupported }
-	st := NewStreamer(open, func() Rect { return Rect{W: 100, H: 100} }, w.send, t.Logf)
+	st := NewStreamer(open, func() Rect { return Rect{W: 100, H: 100} }, w.write, t.Logf)
 	st.Start(Params{MaxW: 100, MaxH: 100})
 	m := w.next(t, time.Second)
 	if m.typ != protocol.MsgScreenStatus {
@@ -299,7 +371,7 @@ func TestStreamerResumesAfterPause(t *testing.T) {
 		return OpenSimulated(r)
 	}
 	w := newWire()
-	st := NewStreamer(open, func() Rect { return Rect{W: 200, H: 100} }, w.send, t.Logf)
+	st := NewStreamer(open, func() Rect { return Rect{W: 200, H: 100} }, w.write, t.Logf)
 	st.Start(Params{MaxW: 200, MaxH: 100})
 	defer st.Stop()
 	r := &receiver{t: t, w: w}
@@ -311,7 +383,7 @@ func TestStreamerResumesAfterPause(t *testing.T) {
 
 func TestStreamerStopsWhenTheConnectionFails(t *testing.T) {
 	w := newWire()
-	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 200, H: 100} }, w.send, t.Logf)
+	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 200, H: 100} }, w.write, t.Logf)
 	st.Start(Params{MaxW: 200, MaxH: 100})
 	r := &receiver{t: t, w: w}
 	r.frame(2 * time.Second)

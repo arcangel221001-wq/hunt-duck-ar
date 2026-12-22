@@ -266,21 +266,20 @@ func (d *Dec) Remaining() int { return len(d.B) - d.Off }
 // WriteMessage escribe un mensaje completo con un solo Write (importante para
 // que el kernel lo envíe en un solo segmento con TCP_NODELAY).
 func WriteMessage(w io.Writer, typ byte, payload []byte) error {
-	buf := make([]byte, 5+len(payload))
-	binary.LittleEndian.PutUint32(buf, uint32(1+len(payload)))
-	buf[4] = typ
-	copy(buf[5:], payload)
-	_, err := w.Write(buf)
+	_, err := w.Write(Frame(typ, payload))
 	return err
 }
 
 // Frame arma un mensaje completo en memoria (útil para acumular varios).
 func Frame(typ byte, payload []byte) []byte {
-	buf := make([]byte, 5+len(payload))
-	binary.LittleEndian.PutUint32(buf, uint32(1+len(payload)))
-	buf[4] = typ
-	copy(buf[5:], payload)
-	return buf
+	return AppendFrame(make([]byte, 0, 5+len(payload)), typ, payload)
+}
+
+// AppendFrame agrega un mensaje completo (largo, tipo y carga) al final de dst.
+func AppendFrame(dst []byte, typ byte, payload []byte) []byte {
+	dst = binary.LittleEndian.AppendUint32(dst, uint32(1+len(payload)))
+	dst = append(dst, typ)
+	return append(dst, payload...)
 }
 
 // ReadMessage lee un mensaje. El payload devuelto es un búfer nuevo.
@@ -963,7 +962,20 @@ type ScreenTile struct {
 const ScreenTileHeader = 17
 
 func (m *ScreenTile) Encode() []byte {
-	e := Enc{B: make([]byte, 0, ScreenTileHeader+len(m.Data))}
+	return m.appendPayload(make([]byte, 0, ScreenTileHeader+len(m.Data)))
+}
+
+// AppendFrame agrega el mensaje SCREEN_TILE completo al final de dst, sin
+// copias intermedias de los datos (así se juntan los mosaicos de un cuadro
+// en un solo envío).
+func (m *ScreenTile) AppendFrame(dst []byte) []byte {
+	dst = binary.LittleEndian.AppendUint32(dst, uint32(1+ScreenTileHeader+len(m.Data)))
+	dst = append(dst, MsgScreenTile)
+	return m.appendPayload(dst)
+}
+
+func (m *ScreenTile) appendPayload(dst []byte) []byte {
+	e := Enc{B: dst}
 	e.U32(m.Stream)
 	e.U32(m.Frame)
 	e.U16(m.X)

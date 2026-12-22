@@ -362,3 +362,14 @@ func FuzzDecoders(f *testing.F) {
 		_, _, _, _ = DecodeUDP(b)
 	})
 }
+
+// Los mosaicos se agregan al búfer del cuadro tal como los arma Frame.
+func TestAppendFrame(t *testing.T) {
+	m := ScreenTile{Stream: 7, Frame: 9, X: 256, Y: 512, W: 64, H: 32, Kind: TileJPEG, Data: []byte{1, 2, 3, 4, 5}}
+	buf := AppendFrame([]byte("antes"), MsgScreenStop, nil)
+	buf = m.AppendFrame(buf)
+	want := append(append([]byte("antes"), Frame(MsgScreenStop, nil)...), Frame(MsgScreenTile, m.Encode())...)
+	if !bytes.Equal(buf, want) {
+		t.Fatalf("AppendFrame:\n%x\n%x", buf, want)
+	}
+}

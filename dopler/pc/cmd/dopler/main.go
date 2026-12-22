@@ -24,7 +24,7 @@ import (
 	"dopler/internal/server"
 )
 
-const appVersion = "1.1.0"
+const appVersion = "1.2.0"
 
 // console escribe mensajes sin romper la línea de estado.
 type console struct {
@@ -79,6 +79,7 @@ func run() int {
 	simulate := flag.Bool("simular", false, "no mover nada en la PC: solo mostrar lo que llega (para probar)")
 	noUDP := flag.Bool("sin-udp", false, "enviar todo por TCP (si la red bloquea UDP)")
 	noADB := flag.Bool("sin-adb", false, "no preparar la conexión por cable USB")
+	noOpen := flag.Bool("sin-abrir-app", false, "no abrir la app en la tableta al conectar el cable USB")
 	forget := flag.Bool("olvidar", false, "borrar las tabletas emparejadas y salir")
 	installADB := flag.Bool("instalar-adb", false, "descargar las herramientas USB oficiales de Google (adb) y salir")
 	cursor := flag.String("cursor", "normal", "Windows: cursor del lápiz (normal, indirecto o ninguno)")
@@ -210,12 +211,19 @@ func run() int {
 	if !*noADB {
 		dir := server.LocalADBDir(cfg.Path())
 		runADB := func(p string) {
-			a := &server.ADB{Path: p, Port: srv.Port(), Logf: con.Logf}
+			a := &server.ADB{
+				Path: p, Port: srv.Port(), Logf: con.Logf, OpenApp: !*noOpen,
+				Busy: func() bool { _, ok := srv.Current(); return ok },
+			}
 			a.Run(ctx)
+		}
+		plug := "Conecta la tableta con «Depuración USB» activada"
+		if !*noOpen {
+			plug += ": se abre Dopler en ella y se conecta sola"
 		}
 		adbWG.Add(1)
 		if p := server.FindADB(dir); p != "" {
-			con.Printf("  • Cable USB: listo. Conecta la tableta con «Depuración USB» activada.\n")
+			con.Printf("  • Cable USB (el de menos retraso): listo. %s.\n", plug)
 			go func() { defer adbWG.Done(); runADB(p) }()
 		} else {
 			// Sin adb no funciona el cable: se descarga solo, una vez, de Google.
@@ -229,12 +237,13 @@ func run() int {
 					}
 					return
 				}
-				con.Logf("USB: herramientas listas. Conecta la tableta con «Depuración USB» activada.")
+				con.Logf("USB: herramientas listas. %s.", plug)
 				runADB(p)
 			}()
 		}
-		con.Printf("           Si por cable no aparece «USB: … listo»: usa un cable de datos, activa la depuración USB\n" +
-			"           y toca «Permitir» en la tableta (en Samsung, apaga también «Bloqueador automático»).\n")
+		con.Printf("           Si por cable no aparece «USB: … listo»: usa un cable de datos (no solo de carga), activa\n" +
+			"           la depuración USB y toca «Permitir» en la tableta (en Samsung, apaga «Bloqueador automático»;\n" +
+			"           si Windows no la reconoce, instala el «controlador USB de Samsung para Android»).\n")
 	}
 	if runtime.GOOS == "windows" {
 		con.Printf("  • Si la tableta no encuentra esta PC por Wi-Fi, escribe F y pulsa Enter (permiso en el firewall).\n")

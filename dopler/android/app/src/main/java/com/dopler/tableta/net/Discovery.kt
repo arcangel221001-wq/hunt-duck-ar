@@ -37,6 +37,7 @@ class Discovery(
     private val probeUsb: Boolean = true,
 ) {
     @Volatile private var running = false
+    @Volatile private var usbWake = false
     private var socket: DatagramSocket? = null
     private val found = LinkedHashMap<String, FoundPc>()
     private var lastPublished = ""
@@ -51,6 +52,11 @@ class Discovery(
     fun stop() {
         running = false
         runCatching { socket?.close() }
+    }
+
+    /** Probar el cable ya (p. ej. porque se acaba de conectar). */
+    fun probeUsbNow() {
+        usbWake = true
     }
 
     private fun now() = System.nanoTime() / 1_000_000
@@ -123,22 +129,29 @@ class Discovery(
     }
 
     private fun usbLoop() {
+        var fails = 0
         while (running) {
+            usbWake = false
             val hello = probe("127.0.0.1", usbPort)
             if (hello != null) {
+                fails = 0
                 val id = hello.serverId.toHex()
                 put(FoundPc("usb:$id", id, hello.name.ifBlank { "PC" }, "127.0.0.1", usbPort, hello.os, hello.appVersion, true, now()))
             } else {
+                // Dos fallos seguidos: se desconectó el cable o se cerró Dopler
+                // en la PC. Se quita ya, sin esperar a que caduque.
+                if (++fails >= 2) synchronized(found) { found.keys.removeAll { it.startsWith("usb:") } }
                 publish()
             }
             val until = now() + USB_INTERVAL_MS
-            while (running && now() < until) Thread.sleep(100)
+            while (running && !usbWake && now() < until) Thread.sleep(50)
         }
     }
 
     companion object {
         const val QUERY_INTERVAL_MS = 1500L
-        const val USB_INTERVAL_MS = 2000L
+        /** Probar 127.0.0.1 es casi gratis: así el cable aparece enseguida. */
+        const val USB_INTERVAL_MS = 1000L
         const val EXPIRE_MS = 5000L
 
         /** Lee el saludo de la PC sin iniciar sesión (sirve para detectar el cable). */

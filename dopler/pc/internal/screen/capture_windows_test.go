@@ -243,7 +243,7 @@ func TestStreamerRealScreen(t *testing.T) {
 	cw := newColorWindow(t, testColor, 100, 120, 200, 150)
 	defer cw.close()
 	w := newWire()
-	st := NewStreamer(Open, func() Rect { return r }, w.send, t.Logf)
+	st := NewStreamer(Open, func() Rect { return r }, w.write, t.Logf)
 	st.Start(Params{MaxW: r.W, MaxH: r.H, FPS: 60, Quality: 85})
 	defer st.Stop()
 	rc := &receiver{t: t, w: w}

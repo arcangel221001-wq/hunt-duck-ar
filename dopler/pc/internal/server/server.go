@@ -237,10 +237,15 @@ func (s *Server) acceptLoop() {
 }
 
 func (ss *session) send(typ byte, payload []byte) error {
+	return ss.write(protocol.Frame(typ, payload))
+}
+
+// write manda uno o más mensajes ya armados en un solo envío.
+func (ss *session) write(frames []byte) error {
 	ss.wmu.Lock()
 	defer ss.wmu.Unlock()
 	_ = ss.conn.SetWriteDeadline(time.Now().Add(WriteTimeout))
-	err := protocol.WriteMessage(ss.conn, typ, payload)
+	_, err := ss.conn.Write(frames)
 	if err != nil {
 		// Un mensaje a medias rompe el orden de todo lo que sigue: se cierra.
 		ss.close()
@@ -488,7 +493,7 @@ func (s *Server) loop(ss *session, r *bufio.Reader) string {
 			}
 			st := ss.screen.Load()
 			if st == nil {
-				st = screen.NewStreamer(s.opts.Screen, s.screenArea, ss.send, s.opts.Logf)
+				st = screen.NewStreamer(s.opts.Screen, s.screenArea, ss.write, s.opts.Logf)
 				ss.screen.Store(st)
 			}
 			eng.Sync() // que ya cuente el CONFIG que la tableta mandó antes

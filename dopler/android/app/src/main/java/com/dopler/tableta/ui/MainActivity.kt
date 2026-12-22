@@ -60,6 +60,16 @@ class MainActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var found by mutableStateOf(emptyList<FoundPc>())
     private var discovery: Discovery? = null
+    private var cable by mutableStateOf(UsbCable.State())
+    private lateinit var usbCable: UsbCable
+    private var resumed = false
+
+    /**
+     * Abrir sola la PC del cable en cuanto aparezca. Se desarma al abrirla (al
+     * volver con «Desconectar» no se reconecta sola) y se arma otra vez al
+     * desconectar el cable.
+     */
+    private var autoUsbArmed = true
     private var stylus by mutableStateOf(false)
     private var locals by mutableStateOf(emptyList<LocalAddress>())
     internal var showTips by mutableStateOf(false)
@@ -78,6 +88,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        autoUsbArmed = savedInstanceState?.getBoolean(KEY_ARMED, true) ?: true
+        usbCable = UsbCable(this, ::onCable)
+        if (savedInstanceState == null) handleUsbIntent(intent)
         setContent {
             DoplerTheme {
                 Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding().imePadding()) {
@@ -87,19 +100,65 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUsbIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_ARMED, autoUsbArmed)
+    }
+
     override fun onResume() {
         super.onResume()
+        resumed = true
         stylus = hasStylus()
-        discovery = Discovery({ list -> main.post { found = list } }).also { it.start() }
+        discovery = Discovery({ list ->
+            main.post {
+                found = list
+                autoUsb(list)
+            }
+        }).also { it.start() }
         searchStartMs = SystemClock.elapsedRealtime()
+        usbCable.start()
         main.post(tick)
     }
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         discovery?.stop()
         discovery = null
+        usbCable.stop()
         main.removeCallbacks(tick)
+    }
+
+    /** La PC abrió la app al conectar el cable: conectarse ya por USB. */
+    private fun handleUsbIntent(i: Intent?) {
+        if (i?.getBooleanExtra(EXTRA_USB, false) != true) return
+        i.removeExtra(EXTRA_USB)
+        // Abierta otra vez desde «Recientes»: el aviso del cable ya es viejo.
+        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (!DoplerApp.instance.settings.autoUsb) return
+        autoUsbArmed = false
+        open("127.0.0.1", Wire.DEFAULT_PORT, "PC por USB")
+    }
+
+    /** Con «Conectar sola por cable», abre la PC del cable en cuanto aparece. */
+    private fun autoUsb(list: List<FoundPc>) {
+        val usb = list.firstOrNull { it.usb } ?: return
+        if (!autoUsbArmed || !resumed || !DoplerApp.instance.settings.autoUsb) return
+        autoUsbArmed = false
+        open(usb.host, usb.port, usb.name)
+    }
+
+    private fun onCable(st: UsbCable.State) {
+        val was = cable
+        cable = st
+        if (was.connected && !st.connected) autoUsbArmed = true
+        if (st.connected && !was.connected) discovery?.probeUsbNow()
     }
 
     private fun open(host: String, port: Int, name: String) {
@@ -158,14 +217,17 @@ class MainActivity : ComponentActivity() {
                     Hint(tabletNetworkText())
                 }
 
-                Section("Cable USB") {
-                    Hint(
-                        "1. En la tableta activa «Opciones de desarrollador» → «Depuración USB».\n" +
-                            "2. Conecta el cable y abre Dopler en la PC: prepara el cable solo (acepta el aviso de depuración en la tableta).\n" +
-                            "3. La PC aparece arriba como «por cable USB». También puedes conectar directo:",
-                    )
+                Section("Cable USB (menos retraso)") {
+                    CableStatus()
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { open("127.0.0.1", Wire.DEFAULT_PORT, "PC por USB") }) { Text("Conectar por USB") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = { open("127.0.0.1", Wire.DEFAULT_PORT, "PC por USB") }) { Text("Conectar por USB") }
+                        if (!cable.debugging) {
+                            OutlinedButton(onClick = { UsbCable.openDebuggingSettings(this@MainActivity, cable.developerOptions) }) {
+                                Text("Activar la depuración USB")
+                            }
+                        }
+                    }
                 }
 
                 Section("Conectar por dirección IP") {
@@ -219,6 +281,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Qué pasa con el cable y qué falta, en palabras simples. */
+    @Composable
+    private fun CableStatus() {
+        val usbPc = found.firstOrNull { it.usb }
+        val settings = DoplerApp.instance.settings
+        when {
+            usbPc != null -> Hint(
+                "✓ Cable listo con ${usbPc.name}." +
+                    if (settings.autoUsb) " Al conectar el cable, Dopler se conecta sola por él." else "",
+            )
+            // Sin depuración, Android puede dejar el USB en «solo carga» aunque el
+            // cable sí pase datos: primero hay que activarla.
+            (cable.connected || cable.chargeOnly) && !cable.debugging -> {
+                Warn("El cable está conectado, pero falta activar la «Depuración USB».")
+                Hint(
+                    if (cable.developerOptions) "Toca «Activar la depuración USB», busca «Depuración USB» y actívala."
+                    else "Primero muestra las opciones de desarrollador: toca «Activar la depuración USB», entra a «Información de software» " +
+                        "y toca 7 veces «Número de compilación». Luego, en Ajustes → «Opciones de desarrollador», activa «Depuración USB».",
+                )
+            }
+            cable.chargeOnly -> Warn(
+                "La tableta carga pero el cable no pasa datos. Usa un cable de datos (el original suele servir) o prueba otro puerto de la PC.",
+            )
+            cable.connected -> Hint(
+                "Cable conectado y depuración USB activa. Abre Dopler en la PC: prepara el cable sola. Si la tableta pregunta " +
+                    "«¿Permitir depuración USB?», toca «Permitir» (marca «Permitir siempre»). En Samsung, apaga «Bloqueador automático».",
+            )
+            else -> Hint(
+                "1. Activa la «Depuración USB» (botón de abajo).\n" +
+                    "2. Conecta la tableta a la PC con un cable de datos y abre Dopler en la PC.\n" +
+                    "3. Acepta «¿Permitir depuración USB?» en la tableta: Dopler se conecta sola por el cable.",
+            )
+        }
+    }
+
+    @Composable
+    private fun Warn(text: String) {
+        Text(text, color = Coral, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+
     private fun tabletNetworkText(): String {
         val lan = locals.filter { it.isLan }
         return if (lan.isEmpty()) "Esta tableta no está conectada a ninguna red Wi-Fi (por cable USB no hace falta)."
@@ -265,5 +367,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Tras este tiempo sin encontrar PCs se muestran los consejos. */
         const val TIPS_AFTER_MS = 8000L
+
+        /** Lo pone la PC al abrir la app por el cable (ver server.AppUSBExtra). */
+        const val EXTRA_USB = "com.dopler.tableta.USB"
+        private const val KEY_ARMED = "auto_usb_armed"
     }
 }
