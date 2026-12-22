@@ -136,7 +136,7 @@ class RenderThread(private val listener: EngineListener, private val onReady: (E
                 }
                 if (hasWindow()) EGL14.eglMakeCurrent(display, window, window, context)
                 sw = w; sh = h
-                engine?.let { it.view.setScreen(w, h); it.redraw() }
+                engine?.let { if (it.view.setScreen(w, h)) it.viewChanged() else it.redraw() }
             } finally { done.countDown() }
             requested.set(false); scheduled = false
             doFrame(System.nanoTime())

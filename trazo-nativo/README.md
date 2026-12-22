@@ -6,12 +6,24 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.2 se instala **encima de la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
+- La 2.2.1 se instala **encima de la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
-> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 50 pruebas;
+> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 56 pruebas;
 > - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
 >   pinceles propios.
+
+## 2.2.1: el lienzo se abre a la vista, como lo dejaste
+
+- **Qué pasaba:** la primera vez que se abría un lienzo después de abrir la app, la vista se ajustaba antes de que
+  existiera la ventana del lienzo (que todavía medía 1 × 1 px). El dibujo quedaba diminuto (al 2 %) en la esquina de
+  arriba, debajo de la barra, y la pantalla parecía vacía. Pasaba también con un lienzo nuevo.
+- **Arreglo:** la vista espera el tamaño real de la ventana y se ajusta cuando llega. Si no la moviste, también se
+  reajusta al girar la tableta o al ocultar las barras; si la moviste, el mismo punto del dibujo queda en el centro.
+- **Cada dibujo se abre como lo dejaste:** se guardan el zoom, el giro, el volteo y el punto del centro. Si lo dejaste
+  ajustado, o la vista quedó fuera del dibujo, se abre ajustado. Para ver el lienzo entero, toca el porcentaje de zoom.
+- Un dibujo nuevo o recién abierto ya no hereda el volteo del anterior.
+- Pruebas nuevas: 5 de la vista y 1 del motor con GPU (abrir sin ventana).
 
 ## Novedades de la 2.2: pinceles propios y vértices en curva o en punta
 

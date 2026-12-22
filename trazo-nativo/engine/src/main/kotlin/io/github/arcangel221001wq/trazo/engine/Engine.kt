@@ -172,6 +172,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         covTex?.release(); covTex = null
         pxCache = null
         fx.release()
+        // un dibujo se abre derecho y ajustado (después, Store puede devolverle la vista con que se dejó)
+        view.f = 1f
         view.fit(doc.w, doc.h)
         thumbQ.clear()
         doc.layers.forEach { queueThumb(it.id, 0L) }
@@ -319,12 +321,15 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun hoverEnd() { if (!hoverX.isNaN()) { hoverX = Float.NaN; needsFrame = true } }
     fun viewChanged() { needsFrame = true; stateDirty = true }
 
+    /** La vista con que se dejó el dibujo (se pone cuando se sepa el tamaño de la pantalla). */
+    fun restoreView(v: View.Saved) { view.restore(v, doc.w, doc.h); viewChanged() }
+
     // ---------- cuadro ----------
 
     /** Dibuja un cuadro en la pantalla (framebuffer [fbo], normalmente 0), de sw × sh px. */
     fun frame(sw: Int, sh: Int, fbo: Int = 0) {
         needsFrame = false
-        view.setScreen(sw, sh)
+        if (view.setScreen(sw, sh)) stateDirty = true
         screenM = view.m()
         flushComposite()
         val c = comp.comp ?: return

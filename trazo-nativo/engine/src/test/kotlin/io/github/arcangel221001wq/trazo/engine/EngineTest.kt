@@ -280,6 +280,34 @@ class EngineTest {
         assertEquals(GL.NO_ERROR, gl.getError())
     }
 
+    /** Como al abrir la app: el dibujo se carga sin ventana; cuando llega, el lienzo queda ajustado y a la vista. */
+    @Test fun alAbrirElLienzoQuedaALaVista() {
+        val e = Engine(gl)
+        val sw = 640; val sh = 400; val iL = 30f; val iT = 26f
+        e.view.setInsets(iL, iT, 0f, 0f)
+        e.newDoc(1200, 1700)
+        val screen = Tex(gl, sw, sh)
+        e.frame(sw, sh, screen.fbo())
+        val px = screen.read()
+        TestGL.savePng("abrir", sw, sh, px)
+        fun rgb(x: Int, y: Int): Int { val i = (y * sw + x) * 4; return ((px.get(i).toInt() and 255) shl 16) or ((px.get(i + 1).toInt() and 255) shl 8) or (px.get(i + 2).toInt() and 255) }
+        val cx = (iL + (sw - iL) / 2f); val cy = (iT + (sh - iT) / 2f)
+        assertEquals("papel en el centro", 0xFFFFFF, rgb(cx.toInt(), cy.toInt()))
+        assertTrue("fondo junto a la barra", rgb(8, sh / 2) != 0xFFFFFF)
+        val m = e.screenM
+        assertEquals(cx, m.mapX(600f, 850f), .5f); assertEquals(cy, m.mapY(600f, 850f), .5f)
+        assertEquals(minOf((sw - iL - 48f) / 1200f, (sh - iT - 48f) / 1700f), e.view.s, 1e-4f)
+        // con la vista que se dejó: zoom y centro en otra parte del dibujo
+        val v = View.Saved(.8f, 0f, 1f, 300f, 400f, false)
+        e.newDoc(1200, 1700)
+        e.restoreView(v)
+        e.frame(sw, sh, screen.fbo())
+        assertEquals(.8f, e.view.s, 1e-5f)
+        assertEquals(cx, e.screenM.mapX(300f, 400f), .5f); assertEquals(cy, e.screenM.mapY(300f, 400f), .5f)
+        screen.release()
+        assertEquals(GL.NO_ERROR, gl.getError())
+    }
+
     @Test fun rendimiento() {
         val e = engine(2048, 1536)
         e.tool = "pincel"; e.brushes["pincel"]!!.size = 60f

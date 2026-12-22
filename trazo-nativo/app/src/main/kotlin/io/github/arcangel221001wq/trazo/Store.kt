@@ -18,6 +18,7 @@ import io.github.arcangel221001wq.trazo.engine.Layer
 import io.github.arcangel221001wq.trazo.engine.LoadedLayer
 import io.github.arcangel221001wq.trazo.engine.Psd
 import io.github.arcangel221001wq.trazo.engine.PsdLayer
+import io.github.arcangel221001wq.trazo.engine.View
 import io.github.arcangel221001wq.trazo.gl.RenderThread
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,6 +119,10 @@ class Store(private val ctx: Context) {
             j.put("name", d.name); j.put("w", d.w); j.put("h", d.h); j.put("dpi", d.dpi.toDouble())
             j.put("paper", hex(d.paper)); j.put("paperOn", d.paperOn); j.put("cur", d.cur)
             j.put("created", d.created); j.put("updated", System.currentTimeMillis())
+            // la vista con que se deja (para abrirlo igual)
+            val v = e.view.saved()
+            j.put("view", JSONObject().put("s", v.s.toDouble()).put("r", v.r.toDouble()).put("f", v.f.toDouble())
+                .put("cx", v.cx.toDouble()).put("cy", v.cy.toDouble()).put("fit", v.fitted))
             Snap(d.id, j, ls, todo, masks, d.w, d.h)
         } ?: return false
         val dir = File(root, snap.id).also { it.mkdirs() }
@@ -220,7 +225,11 @@ class Store(private val ctx: Context) {
                         if (o.has("extra")) o.getString("extra") else null, o.optBoolean("locked"))
                     onGl(rt) { e -> e.appendLayer(ll, saved = px != null) }
                 }
-                onGl(rt) { e -> e.finishDoc(j.optInt("cur", 0)) }
+                val v = j.optJSONObject("view")?.let { o ->
+                    View.Saved(o.optDouble("s", 1.0).toFloat(), o.optDouble("r", 0.0).toFloat(), o.optDouble("f", 1.0).toFloat(),
+                        o.optDouble("cx", w / 2.0).toFloat(), o.optDouble("cy", h / 2.0).toFloat(), o.optBoolean("fit", true))
+                }
+                onGl(rt) { e -> e.finishDoc(j.optInt("cur", 0)); v?.let { e.restoreView(it) } }
                 ok = true
             } catch (e: Exception) { android.util.Log.e("Trazo", "abrir", e) }
             done(ok)

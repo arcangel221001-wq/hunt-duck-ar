@@ -106,7 +106,7 @@ fun App(m: AppModel, act: Actions) {
     val s = m.studio
     LaunchedEffect(s.hideUi, s.rightHand) {
         val d = m.dp; val hide = s.hideUi; val right = s.rightHand
-        m.engine { e -> e.view.insetT = if (hide) 0f else 50 * d; e.view.insetL = if (!hide && !right) 58 * d else 0f; e.view.insetR = if (!hide && right) 58 * d else 0f }
+        m.engine { e -> if (e.view.setInsets(if (!hide && !right) 58 * d else 0f, if (hide) 0f else 50 * d, if (!hide && right) 58 * d else 0f, 0f)) e.viewChanged() }
     }
     Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)
