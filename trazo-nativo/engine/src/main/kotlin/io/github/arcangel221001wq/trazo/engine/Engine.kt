@@ -338,6 +338,9 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val d = dirty
         if (d != null) {
             dirty = null
+            // con un trazo pendiente, la capa se compone desde «live»: antes hay que ponerlo al día en esa zona (si no, al
+            // cambiar una forma queda la versión anterior, un fantasma)
+            if (stroke.active) stroke.syncLive(d)
             comp.recomposite(doc, d, ll, lt)
             mipDirty = d.clip(doc.w, doc.h).union(mipDirty)
         }

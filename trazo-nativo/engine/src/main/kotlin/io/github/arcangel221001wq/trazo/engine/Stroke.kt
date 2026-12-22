@@ -223,6 +223,21 @@ class StrokeRenderer(private val g: Gfx) {
         return rr
     }
 
+    /**
+     * Pone «live» al día en [r0] (la capa más el trazo de ahora). Hace falta antes de volver a componer una zona que el
+     * trazo no tocó en este cuadro: «live» solo se renueva donde pinta el trazo, y en el resto puede quedar lo de antes
+     * (la versión anterior de una forma que cambió, o un trazo que se deshizo), que se vería como un fantasma.
+     */
+    fun syncLive(r0: IRect) {
+        val l = layer ?: return
+        val r = r0.clip(w, h)
+        if (r.empty) return
+        // el dedo trabaja sobre «live»: solo se copian de la capa los mosaicos que todavía no tocó
+        if (kind == BrushKind.SMUDGE) { ensureLive(r); return }
+        g.copyRect(l.tex, live!!, r)
+        paintInto(live!!, r, predUsed != null)
+    }
+
     /** Termina: pinta lo que falta, guarda cómo estaba la capa y aplica el trazo. */
     fun end(): StrokeResult? {
         val l = layer ?: return null

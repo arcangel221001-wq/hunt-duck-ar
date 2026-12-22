@@ -121,7 +121,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 else -> {
                     ActRow("Gestos y atajos", "help") { close(); m.dialog = "help" }
                     ActRow("Acerca de Trazo", "info") { close(); m.dialog = "about" }
-                    Txt("Trazo 2.1 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
+                    Txt("Trazo 2.1.1 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
                 }
             }
         }

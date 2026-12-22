@@ -207,7 +207,7 @@ fun HelpDialog(close: () -> Unit) {
 fun AboutDialog(close: () -> Unit) {
     Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
         Wordmark(34.dp, fontSize = 28.sp)
-        Txt("Trazo 2.1 (nativo)", weight = FontWeight.SemiBold)
+        Txt("Trazo 2.1.1 (nativo)", weight = FontWeight.SemiBold)
         Txt("Versión nativa de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
         Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web, y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
     }

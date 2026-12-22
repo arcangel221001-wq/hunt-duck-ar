@@ -176,6 +176,85 @@ class ShapesTest {
         assertEquals(0, px(e.readLayer(e.doc.curLayer), 400, 200, 60)[3])
     }
 
+    /** Lo que se ve en la pantalla: la composición guardada (no una nueva, que siempre sale bien). */
+    private fun screen(e: Engine): ByteBuffer { e.flushComposite(); return e.comp.comp!!.read() }
+
+    private fun paper(b: ByteBuffer, w: Int, x: Int, y: Int) = px(b, w, x, y).toList() == listOf(255, 255, 255, 255)
+
+    @Test fun moverUnVerticeNoDejaFantasma() {
+        // como en Vértices: la forma se vuelve a pintar cada vez que se mueve un punto
+        val e = engine(400, 400)
+        e.color = 0x101010
+        assertTrue(e.shapeStroke(listOf(P2(40.0, 60.0), P2(360.0, 60.0)), .8f, "pluma"))
+        var c = screen(e)
+        assertTrue("se ve la línea", !paper(c, 400, 300, 60))
+        // el punto se arrastra hacia abajo: la línea gira y deja libre donde estaba
+        for (k in 1..6) {
+            val a = k * 15.0 * PI / 180
+            val q = P2(40.0 + 320 * cos(a), 60.0 + 320 * sin(a))
+            assertTrue(e.shapeStroke(listOf(P2(40.0, 60.0), q), .8f, "pluma"))
+            c = screen(e)
+        }
+        // donde estuvieron las líneas de antes se ve el papel (no un fantasma) y la última sí se ve
+        for (x in listOf(200, 300, 350)) assertTrue("fantasma en ($x, 60): ${px(c, 400, x, 60).toList()}", paper(c, 400, x, 60))
+        assertTrue("fantasma a 30°", paper(c, 400, (40 + 280 * cos(PI / 6)).toInt(), (60 + 280 * sin(PI / 6)).toInt()))
+        val q = P2(40.0 + 200 * cos(PI / 2), 60.0 + 200 * sin(PI / 2))
+        assertTrue("se ve la última", !paper(c, 400, q.x.toInt(), q.y.toInt()))
+        // al aplicarla queda solo la última, también en la pantalla
+        e.strokeEnd()
+        c = screen(e)
+        assertTrue(paper(c, 400, 300, 60))
+        assertTrue(!paper(c, 400, q.x.toInt(), q.y.toInt()))
+        TestGL.savePng("vertices-sin-fantasma", 400, 400, c, flip = false)
+    }
+
+    @Test fun verticesEnPantallaConElLienzoLejos() {
+        // lo mismo, pero dibujando cuadros de verdad con el lienzo alejado (la pantalla usa los mipmaps): al terminar, la
+        // pantalla tiene que quedar igual que si se compusiera todo de nuevo
+        val e = engine(1200, 1200)
+        e.color = 0x101010
+        val sw = 500; val sh = 500
+        val screen = Tex(gl, sw, sh)
+        e.view.setScreen(sw, sh); e.view.fit(1200, 1200)
+        e.frame(sw, sh, screen.fbo())
+        for (k in 0..8) {
+            val a = k * 10.0 * PI / 180
+            assertTrue(e.shapeStroke(listOf(P2(100.0, 150.0), P2(100.0 + 900 * cos(a), 150.0 + 900 * sin(a))), .8f, "pluma"))
+            e.frame(sw, sh, screen.fbo())
+        }
+        val got = screen.read()
+        TestGL.savePng("vertices-lejos", sw, sh, got)
+        // aplicada, la capa tiene solo la última línea: compuesta toda de nuevo es lo que se tenía que ver
+        e.strokeEnd(); e.invalidate(); e.frame(sw, sh, screen.fbo())
+        val want = screen.read()
+        var bad = 0
+        for (i in 0 until sw * sh) {
+            var d = 0
+            for (c in 0 until 3) d = maxOf(d, abs((got.get(i * 4 + c).toInt() and 255) - (want.get(i * 4 + c).toInt() and 255)))
+            if (d > 48) bad++
+        }
+        screen.release()
+        assertEquals("píxeles con fantasma en la pantalla", 0, bad)
+    }
+
+    @Test fun formaPendienteNoRevivePixelesViejos() {
+        // un trazo que se deshace y después una forma pendiente en otra parte: si se recompone todo el lienzo (por ejemplo
+        // al cambiar el papel), el trazo deshecho no debe volver a verse
+        val e = engine(400, 300)
+        e.color = 0x101010
+        assertTrue(e.strokeBegin(40f, 250f, 1f, 0L, "rotulador"))
+        for (i in 1..30) e.strokeMove(40f + i * 10f, 250f, 1f, i * 8L)
+        e.strokeEnd(); e.flushComposite()
+        e.undo()
+        assertTrue(paper(screen(e), 400, 200, 250))
+        assertTrue(e.shapeStroke(listOf(P2(40.0, 40.0), P2(360.0, 40.0)), .8f, "pluma"))
+        e.invalidate()
+        val c = screen(e)
+        assertTrue("el trazo deshecho volvió: ${px(c, 400, 200, 250).toList()}", paper(c, 400, 200, 250))
+        assertTrue(!paper(c, 400, 200, 40))
+        e.strokeCancel()
+    }
+
     @Test fun formaRellena() {
         val e = engine(300, 300)
         e.color = 0x2040A0

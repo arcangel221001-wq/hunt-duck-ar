@@ -6,11 +6,21 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.1 se instala **encima de la 2.0** (misma firma) y conserva los dibujos.
+- La 2.1.1 se instala **encima de la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
-> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 38 pruebas;
+> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 41 pruebas;
 > - capturas de todas las pantallas de la interfaz con Robolectric.
+
+## 2.1.1: arreglo del «fantasma» al dibujar con Vértices
+
+- **Qué pasaba:** al mover un vértice (o al cambiar una forma antes de aplicarla), en la pantalla quedaban restos de las
+  posiciones anteriores de la línea, como un fantasma. En la capa no quedaban: era solo la pantalla.
+- **Por qué:** mientras se edita, la forma es un trazo pendiente que se vuelve a pintar en cada cambio. Al borrar la versión
+  anterior, el motor volvía a componer esa zona con una copia de la capa que no estaba al día, y la línea vieja seguía ahí.
+- **Arreglo:** antes de volver a componer una zona con un trazo pendiente, esa copia se pone al día (`StrokeRenderer.syncLive`).
+- También afectaba a las **formas rápidas** y a las herramientas **Rectángulo, Elipse, Línea y Polígono**, y podía hacer
+  reaparecer en la pantalla un trazo deshecho. Hay tres pruebas nuevas del motor para esto.
 
 ## Novedades de la 2.1: interfaz de estudio
 
