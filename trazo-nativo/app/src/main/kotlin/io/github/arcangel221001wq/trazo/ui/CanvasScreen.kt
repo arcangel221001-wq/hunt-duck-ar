@@ -90,6 +90,11 @@ interface Actions {
     fun applyFullscreen(on: Boolean)
     fun exportPsd()
     fun takePhoto()
+    /** Elegir una imagen como punta del pincel [brushId] ([invert]: la última imagen, al revés). */
+    fun importTip(brushId: String, invert: Boolean = false)
+    /** Agregar un pincel desde un archivo .trazopincel. */
+    fun importBrush()
+    fun shareBrush(id: String)
 }
 
 /** Dónde está el lienzo en la ventana (para abrir la rueda donde se tocó). */
@@ -439,7 +444,10 @@ fun ZoomChip(m: AppModel, modifier: Modifier = Modifier) {
     }.padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = Th.mu) }
 }
 
-/** Barra de la forma en edición: tipo, versión perfecta, curva, cerrar, deshacer, descartar y aplicar. */
+/**
+ * Barra de la forma en edición: tipo, versión perfecta, deshacer, descartar y aplicar; debajo, cada vértice en punta o
+ * en curva, quitar un vértice, los extremos (redondos o en punta) y cerrar o abrir la figura.
+ */
 @Composable
 fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
     val sh = m.shapes
@@ -448,25 +456,57 @@ fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
         val geo = sh.geo ?: return@AnimatedVisibility
         val vtx = sh.mode == "vtx"
         val kind = geo.kind
-        Row(Modifier.padding(top = 10.dp).shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn)
-            .border(1.dp, Th.ln, RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(if (vtx) "vtx" else "k_$kind", size = 20.dp, color = Th.ac)
-            Txt(if (vtx) "Vértices" else geo.name, Modifier.padding(horizontal = 4.dp), weight = FontWeight.Bold)
-            if (!vtx) {
+        val panel = Modifier.shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn)
+            .border(1.dp, Th.ln, RoundedCornerShape(16.dp))
+        Column(Modifier.padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(panel.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(if (vtx) "vtx" else "k_$kind", size = 20.dp, color = Th.ac)
+                Txt(if (vtx) "Vértices" else geo.name, Modifier.padding(horizontal = 4.dp), weight = FontWeight.Bold)
+                if (!vtx) {
+                    Sep()
+                    for (k in Shapes.family(kind)) IconBtn("k_$k", on = k == kind, size = 38.dp) { sh.convert(k) }
+                    Btn("Perfecta") { sh.perfect() }
+                }
                 Sep()
-                for (k in Shapes.family(kind)) IconBtn("k_$k", on = k == kind, size = 38.dp) { sh.convert(k) }
-                Btn("Perfecta") { sh.perfect() }
+                IconBtn("undo", size = 38.dp, enabled = sh.canUndo) { sh.undo() }
+                IconBtn("close", size = 38.dp) { sh.discard() }
+                Btn("Listo", icon = "check", pri = true) { sh.commit() }
             }
-            if (geo.vertexKind && geo.p.size >= 3) {
-                Sep()
-                Toggle("Curva", geo.sm, icon = "vcurve") { sh.toggleCurve() }
-                if (vtx) Btn(if (geo.t == "poly") "Abrir" else "Cerrar", icon = if (geo.t == "poly") "vopen" else "vclose") { sh.toggleClosed() }
+            val si = sh.sel
+            val showVtx = geo.vertexKind && (vtx || geo.p.indices.any { geo.bends(it) })
+            val showClose = geo.vertexKind && geo.p.size >= 3
+            if (showVtx || geo.open || showClose) {
+                Row(panel.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    var first = true
+                    if (showVtx) {
+                        first = false
+                        // el vértice elegido (el último que se tocó) o, si no hay uno, todos
+                        val one = si in geo.p.indices && (vtx || geo.bends(si))
+                        Txt(if (one) "Vértice" else "Todos", Modifier.padding(horizontal = 4.dp), size = 13.sp, color = Th.mu)
+                        val cur = when {
+                            one -> geo.curveAt(si)
+                            geo.p.indices.any { geo.bends(it) } -> geo.allCurve
+                            vtx -> m.vtxCurve
+                            else -> null
+                        }
+                        Seg(listOf("p" to "Punta", "c" to "Curva"), when (cur) { true -> "c"; false -> "p"; null -> "" }) { sh.setCurve(it == "c") }
+                        if (one && geo.p.size >= 3) Btn("A todos") { sh.curveAll() }
+                        if (sh.canRemove) Btn("Quitar", icon = "vdel") { sh.removeVertex() }
+                    }
+                    if (geo.open) {
+                        if (!first) Sep()
+                        first = false
+                        Txt("Extremos", Modifier.padding(horizontal = 4.dp), size = 13.sp, color = Th.mu)
+                        Seg(listOf("r" to "Redondos", "p" to "En punta"), if (m.shPointed) "p" else "r") { sh.setPointed(it == "p") }
+                    }
+                    if (showClose) {
+                        if (!first) Sep()
+                        Btn(if (geo.t == "poly") "Abrir" else "Cerrar", icon = if (geo.t == "poly") "vopen" else "vclose") { sh.toggleClosed() }
+                    }
+                }
             }
-            Sep()
-            IconBtn("undo", size = 38.dp, enabled = sh.canUndo) { sh.undo() }
-            IconBtn("close", size = 38.dp) { sh.discard() }
-            Btn("Listo", icon = "check", pri = true) { sh.commit() }
         }
     }
 }

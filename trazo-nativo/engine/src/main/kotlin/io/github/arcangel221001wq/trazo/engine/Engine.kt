@@ -227,7 +227,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val bs = brushes[toolId] ?: def.defaults
         stroke.sel = sel.mask
         if (bs.grain > 0f) stroke.grain = g.grain
-        stroke.begin(l, kind ?: def.kind, bs, color, symmetry, gamma, docPoint(sx, sy, p, t))
+        stroke.begin(l, kind ?: def.kind, bs, color, symmetry, gamma, docPoint(sx, sy, p, t), tip = tipTexture(bs.tip))
         strokeTool = toolId; strokeLabel = null
         needsFrame = true; stateDirty = true
         return true
@@ -269,19 +269,29 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
      * Pinta una forma como trazo pendiente: se ve, pero no entra a la capa ni al historial hasta [strokeEnd] (o se
      * descarta con [strokeCancel]). Si ya había un trazo pendiente lo reemplaza, en la misma capa.
      * [pts]: el contorno (px del documento), pintado con el pincel [toolId] (o con [settings]) a presión fija.
+     * Extremos: con [pointed] terminan en punta (con el afilado del pincel, o uno según el tamaño si el pincel no lo
+     * tiene); si no, redondos. Una figura cerrada no tiene extremos.
      */
     fun shapeStroke(pts: List<P2>, pressure: Float, toolId: String, settings: BrushSettings? = null, label: String = "Forma",
-                    seed: Long = 1L): Boolean {
+                    seed: Long = 1L, pointed: Boolean = false): Boolean {
         val l = stroke.layer ?: doc.curLayer
         stroke.cancel()?.let { dirtyRect(it) }
         if (pts.isEmpty() || !l.visible || l.locked) { publish(); return false }
         stroke.sel = sel.mask
         commitProps()
         val def = Brushes.def(toolId)
-        val s = (settings ?: brushes[toolId] ?: def.defaults).copy(smoothing = 0f)
+        var s = (settings ?: brushes[toolId] ?: def.defaults).copy(smoothing = 0f)
         val k = if (def.kind == BrushKind.SMUDGE) BrushKind.PAINT else def.kind
         val p = pressure.coerceIn(.01f, 1f)
-        stroke.begin(l, k, s, color, symmetry, gamma, PenPoint(pts[0].x.toFloat(), pts[0].y.toFloat(), p, 0L), seed)
+        var total = 0.0
+        for (i in 1 until pts.size) total += kotlin.math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+        val closed = pts.size > 2 && kotlin.math.hypot(pts[0].x - pts.last().x, pts[0].y - pts.last().y) < 1.0
+        var ends = 0f
+        if (closed || !pointed) s = s.copy(taperIn = 0f, taperOut = 0f)
+        else ends = minOf(total.toFloat() * .4f, maxOf(24f, s.size * 5f))
+        if (s.grain > 0f) stroke.grain = g.grain
+        stroke.begin(l, k, s, color, symmetry, gamma, PenPoint(pts[0].x.toFloat(), pts[0].y.toFloat(), p, 0L), seed,
+            tip = tipTexture(s.tip), total = if (closed) -1f else total.toFloat(), ends = ends)
         for (i in 1 until pts.size) stroke.move(PenPoint(pts[i].x.toFloat(), pts[i].y.toFloat(), p, i.toLong()))
         strokeTool = toolId; strokeLabel = label
         needsFrame = true; stateDirty = true
@@ -373,7 +383,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         drawGuides(m, sw, sh)
         // contorno del pincel bajo el lápiz que flota
         if (!hoverX.isNaN() && Brushes.isBrush(tool) && !stroke.active) {
-            val b = brushes[tool]!!
+            val b = brushes[tool] ?: Brushes.def(tool).defaults
             val r = maxOf(b.size / 2f * view.s, 1.5f)
             ov.begin(sw, sh)
             ov.ring(hoverX, hoverY, r, 3f, 0f, 0f, 0f, .5f)
@@ -742,6 +752,99 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     fun toast(msg: String) { listener?.onToast(msg) }
 
+    // ---------- puntas y muestras de pinceles ----------
+
+    private val tipTex = HashMap<String, Tex>()
+    private val tipImg = HashMap<String, Pair<Int, ByteArray>>()
+
+    /** La app sube una punta importada: alfa [n] × [n], fila 0 arriba. */
+    fun setTipImage(key: String, n: Int, alpha: ByteArray) {
+        require(alpha.size >= n * n)
+        tipTex.remove(key)?.release()
+        tipImg[key] = n to alpha
+    }
+
+    fun dropTip(key: String) { tipTex.remove(key)?.release(); tipImg.remove(key) }
+
+    /** La textura de la punta [key] (con mipmaps), o null si es la redonda o no se conoce (entonces se pinta redonda). */
+    fun tipTexture(key: String): Tex? {
+        if (key.isEmpty()) return null
+        tipTex[key]?.let { return it }
+        val (n, a) = tipImg[key] ?: Tips.make(key)?.let { Tips.N to it } ?: return null
+        val buf = ByteBuffer.allocateDirect(n * n).order(ByteOrder.nativeOrder())
+        buf.put(a, 0, n * n); buf.flip()
+        val t = Tex(gl, n, n, TexFmt.R8)
+        t.write(IRect(0, 0, n, n), buf)
+        t.useMips(true)
+        tipTex[key] = t
+        return t
+    }
+
+    private val samplers = LinkedHashMap<Long, StrokeRenderer>()
+
+    /**
+     * Una muestra del pincel para la interfaz: los trazos [strokes] (px de la imagen) o, si no hay, una curva de ejemplo
+     * con la presión subiendo y bajando, pintados con [s] en una imagen [w] × [h] con la tinta [rgb]. El borrador se ve
+     * sobre una franja de tinta y el dedo sobre franjas de colores. Devuelve RGBA premultiplicado (fila 0 arriba).
+     * [boost]: en un pincel muy tenue (que se usa a pasadas), la muestra se refuerza para que se vea su forma.
+     */
+    fun brushSample(s0: BrushSettings, kind: BrushKind, w: Int, h: Int, rgb: Int, strokes: List<List<PenPoint>>? = null,
+                    seed: Long = 3L, boost: Boolean = false): ByteBuffer {
+        val key = w.toLong() shl 20 or h.toLong()
+        val sr = samplers.remove(key) ?: StrokeRenderer(g)
+        samplers[key] = sr
+        while (samplers.size > 3) { val k0 = samplers.keys.first(); samplers.remove(k0)?.release() }
+        sr.ensure(w, h)
+        // en una muestra el pincel no puede ser más grande que el dibujo
+        val s = s0.copy(size = s0.size.coerceAtMost(h * .5f))
+        val tex = Tex(gl, w, h)
+        val ir = ((rgb shr 16) and 255) / 255f; val ig = ((rgb shr 8) and 255) / 255f; val ib = (rgb and 255) / 255f
+        when (kind) {
+            BrushKind.PAINT -> tex.clear()
+            BrushKind.ERASE -> { tex.clear(); tex.clear(IRect(0, h / 5, w, h - h / 5), ir, ig, ib, 1f) }
+            BrushKind.SMUDGE -> {
+                tex.clear()
+                val cols = listOf(floatArrayOf(1f, .353f, .212f), floatArrayOf(.231f, .522f, 1f), floatArrayOf(ir, ig, ib), floatArrayOf(.98f, .78f, .2f))
+                val n = 8
+                for (i in 0 until n) { val c = cols[i % cols.size]; tex.clear(IRect(i * w / n, h / 5, (i + 1) * w / n, h - h / 5), c[0], c[1], c[2], 1f) }
+            }
+        }
+        val layer = Layer(-7, "muestra", tex)
+        val paths = strokes ?: listOf(samplePath(w, h))
+        for (path in paths) {
+            if (path.isEmpty()) continue
+            sr.sel = null
+            sr.grain = if (s.grain > 0f) g.grain else null
+            sr.begin(layer, kind, s, rgb, Symmetry.OFF, gamma, path[0], seed, tip = tipTexture(s.tip))
+            for (i in 1 until path.size) sr.move(path[i])
+            sr.end()?.before?.release()
+        }
+        val px = tex.read()
+        tex.release()
+        gl.bindFramebuffer(GL.FRAMEBUFFER, 0)
+        if (boost && kind == BrushKind.PAINT) {
+            var mx = 0
+            for (i in 0 until w * h) mx = maxOf(mx, px.get(i * 4 + 3).toInt() and 255)
+            if (mx in 1 until 140) {
+                val k = minOf(140f / mx, 40f)
+                for (i in 0 until w * h * 4) px.put(i, minOf(255f, (px.get(i).toInt() and 255) * k + .5f).toInt().toByte())
+            }
+        }
+        return px
+    }
+
+    /** La curva de ejemplo de las muestras: una ese, con la presión subiendo y bajando. */
+    private fun samplePath(w: Int, h: Int): List<PenPoint> {
+        val n = 90
+        return List(n + 1) { i ->
+            val u = i / n.toFloat()
+            val x = w * (.07f + .86f * u)
+            val y = h / 2f + kotlin.math.sin(u * Math.PI * 2).toFloat() * h * .2f
+            val p = (.25f + .75f * kotlin.math.sin(u * Math.PI).toFloat()).coerceIn(.05f, 1f)
+            PenPoint(x, y, p, i * 8L)
+        }
+    }
+
     fun release() {
         if (xf.active) xf.end(false)
         if (adj.active) adj.end(false)
@@ -751,6 +854,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         sel.reset(0, 0); fx.release()
         clipboard?.release(); clipboard = null
         covTex?.release(); covTex = null
+        tipTex.values.forEach { it.release() }; tipTex.clear()
+        samplers.values.forEach { it.release() }; samplers.clear()
     }
 
     companion object {
@@ -784,6 +889,14 @@ class Overlay(private val e: Engine) {
         if (g.dots.count > 0) flushDots()
         if (g.lines.full()) flushLines()
         g.lines.put(x0, y0, x1, y1, width, dash, phase, 0f, cr * ca, cg * ca, cb * ca, ca)
+    }
+
+    /** Cuadrado relleno de lado 2·[half], girado [rot] radianes (con π/4, un rombo). */
+    fun square(x: Float, y: Float, half: Float, rot: Float, cr: Float, cg: Float, cb: Float, ca: Float) {
+        if (g.dots.count > 0) flushDots()
+        if (g.lines.full()) flushLines()
+        val c = kotlin.math.cos(rot) * half; val s = kotlin.math.sin(rot) * half
+        g.lines.put(x - c, y - s, x + c, y + s, half * 2f, 0f, 0f, 1f, cr * ca, cg * ca, cb * ca, ca)
     }
 
     /** Pasa de documento a pantalla. */

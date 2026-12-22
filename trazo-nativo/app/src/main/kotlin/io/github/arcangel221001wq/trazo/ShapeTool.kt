@@ -1,6 +1,7 @@
 package io.github.arcangel221001wq.trazo
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.arcangel221001wq.trazo.engine.Affine
@@ -48,7 +49,11 @@ class ShapeTool(private val m: AppModel) {
     private val past = ArrayList<Geo>()
     /** Lo que está pintado ahora (la forma en edición, sostenida o en creación). */
     private var live: Geo? = null
-    private var sel = -1
+    /** El nodo elegido (el último que se tocó o se puso), o −1. */
+    var sel by mutableIntStateOf(-1)
+        private set
+    private var lastTapI = -1
+    private var lastTapT = 0L
 
     // mantener el lápiz después de reconocer
     private var holding = false
@@ -70,7 +75,8 @@ class ShapeTool(private val m: AppModel) {
 
     // ---------- pintar en el motor ----------
 
-    private class Job(val g: Geo, val brush: String, val settings: BrushSettings?, val p: Float, val seed: Long, val fill: Boolean)
+    private class Job(val g: Geo, val brush: String, val settings: BrushSettings?, val p: Float, val seed: Long, val fill: Boolean,
+                      val pointed: Boolean)
 
     private var seq = 0L
     @Volatile private var latest = 0L
@@ -81,7 +87,7 @@ class ShapeTool(private val m: AppModel) {
         val tool = mode == "tool"
         val fill = tool && m.shFill && !g.open
         val st = if (tool) BrushSettings(m.shWidth.coerceIn(1f, 200f), 1f, .96f, 1f, 0f, false, false, 1f, .05f) else null
-        return Job(g, if (tool) "pluma" else brushId, st, if (tool) 1f else pressure, seed, fill)
+        return Job(g, if (tool) "pluma" else brushId, st, if (tool) 1f else pressure, seed, fill, g.open && m.shPointed)
     }
 
     /** Vuelve a pintar la forma (si llegan muchos cambios en un cuadro, solo se pinta el último). */
@@ -99,7 +105,7 @@ class ShapeTool(private val m: AppModel) {
     private fun draw(e: Engine, j: Job) {
         drawn = j
         val pts = Shapes.outline(j.g)
-        val ok = if (j.fill) e.shapeFill(pts) else e.shapeStroke(pts, j.p, j.brush, j.settings, seed = j.seed)
+        val ok = if (j.fill) e.shapeFill(pts) else e.shapeStroke(pts, j.p, j.brush, j.settings, seed = j.seed, pointed = j.pointed)
         if (!ok && !e.doc.curLayer.visible) e.toast("Esta capa está oculta: actívala para trabajar en ella")
     }
 
@@ -198,11 +204,61 @@ class ShapeTool(private val m: AppModel) {
     // ---------- edición ----------
 
     private fun push(g: Geo) { past.add(g); if (past.size > 80) past.removeAt(0); canUndo = true }
-    private fun set(g: Geo) { geo = g; render(g) }
+    private fun set(g: Geo) {
+        if (sel >= Shapes.handles(g).size) sel = -1
+        geo = g; render(g)
+    }
 
-    fun convert(k: String) { val g = geo ?: return; val n = Shapes.convert(g, k, m.shSides) ?: return; push(g); set(n) }
+    fun convert(k: String) { val g = geo ?: return; val n = Shapes.convert(g, k, m.shSides) ?: return; push(g); sel = -1; set(n) }
     fun perfect() { val g = geo ?: return; val n = perfectOf(g); if (n == g) return; push(g); set(n) }
-    fun toggleCurve() { val g = geo ?: return; if (!g.vertexKind || g.p.size < 3) return; push(g); set(g.copy(sm = !g.sm)) }
+
+    /**
+     * Curva o punta: el vértice elegido o, si no hay uno elegido, todos (y al dibujar con Vértices, también los que se
+     * pongan después).
+     */
+    fun setCurve(on: Boolean) {
+        val g = geo ?: return
+        val i = sel
+        val one = g.vertexKind && i in g.p.indices
+        if (!one && mode == "vtx" && m.vtxCurve != on) { m.vtxCurve = on; m.setPref("vtxCv", on) }
+        val n = if (one) g.withCurve(i, on) else g.withAllCurves(on)
+        if (n == g) { overlay(); return }
+        push(g); set(n)
+    }
+
+    /** Todos los vértices como el elegido. */
+    fun curveAll() {
+        val g = geo ?: return
+        val i = sel
+        if (i !in g.p.indices) return
+        val n = g.withAllCurves(g.curveAt(i))
+        if (n == g) return
+        push(g); set(n)
+    }
+
+    /** Se puede quitar el vértice elegido (quedan al menos 2 puntos, o 3 en una figura cerrada). */
+    val canRemove: Boolean get() {
+        val g = geo ?: return false
+        return g.vertexKind && sel in g.p.indices && g.p.size > (if (g.t == "poly") 3 else 2)
+    }
+
+    fun removeVertex() {
+        val g = geo ?: return
+        if (!canRemove) return
+        val i = sel
+        push(g)
+        val p = g.p.toMutableList().apply { removeAt(i) }
+        val cv = MutableList(g.p.size) { g.curveAt(it) }.apply { removeAt(i) }
+        sel = -1
+        set(g.copy(p = p, cv = cv, k = ""))
+    }
+
+    /** Extremos de una forma abierta: redondos o en punta (queda para las formas siguientes). */
+    fun setPointed(on: Boolean) {
+        if (m.shPointed == on) return
+        m.shPointed = on; m.setPref("shPt", on)
+        geo?.let { render(it) }
+    }
     fun toggleClosed() {
         val g = geo ?: return
         if (g.p.size < 3 || !g.vertexKind) return
@@ -279,13 +335,22 @@ class ShapeTool(private val m: AppModel) {
         }
 
         override fun up(x: Float, y: Float, t: Long) {
-            sel = -1
             val g = geo
-            // en Vértices, tocar el primer punto cierra la figura
-            if (!moved && inserted == null && mode == "vtx" && g != null && i == 0 && g.t == "pl" && g.p.size >= 3) {
-                push(g); set(g.copy(t = "poly", k = ""))
-                return
-            }
+            sel = i
+            if (!moved && inserted == null && g != null) {
+                // doble toque en un vértice: curva ↔ punta
+                if (g.vertexKind && i == lastTapI && t - lastTapT in 0..400) {
+                    lastTapI = -1
+                    if (mode == "vtx" || g.bends(i)) { push(g); set(g.withCurve(i, !g.curveAt(i))) }
+                    return
+                }
+                lastTapI = i; lastTapT = t
+                // en Vértices, tocar el primer punto cierra la figura
+                if (mode == "vtx" && i == 0 && g.t == "pl" && g.p.size >= 3) {
+                    push(g); set(g.copy(t = "poly", k = ""))
+                    return
+                }
+            } else lastTapI = -1
             overlay()
         }
 
@@ -301,10 +366,16 @@ class ShapeTool(private val m: AppModel) {
         override fun down(x: Float, y: Float, p: Float, t: Long) {
             val g = geo ?: return
             push(g)
-            val a = g.p[j]; val b = g.p[(j + 1) % g.p.size]
+            val n = g.p.size; val j1 = (j + 1) % n
+            val a = g.p[j]; val b = g.p[j1]
             val pts = g.p.toMutableList().apply { add(j + 1, P2((a.x + b.x) / 2, (a.y + b.y) / 2)) }
+            // curva entre dos curvas, punta entre dos puntas; si no, lo que se usa para los vértices nuevos
+            val na = if (g.bends(j)) g.curveAt(j) else null
+            val nb = if (g.bends(j1)) g.curveAt(j1) else null
+            val nv = when { na != null && nb != null && na == nb -> na; na != null && nb == null -> na; nb != null && na == null -> nb; else -> m.vtxCurve }
+            val cv = MutableList(n) { g.curveAt(it) }.apply { add(j + 1, nv) }
             val t2 = if (g.t == "line") "pl" else g.t
-            set(g.copy(t = t2, p = pts, k = ""))
+            set(g.copy(t = t2, p = pts, k = "", cv = cv))
             drag = NodeDrag(j + 1, g).also { it.down(x, y, p, t) }
         }
         override fun move(pts: List<PenPoint>, pred: List<PenPoint>?) { drag?.move(pts, pred) }
@@ -350,7 +421,8 @@ class ShapeTool(private val m: AppModel) {
             pressures.add(p)
             pressure = pressures.sorted()[pressures.size / 2].coerceAtLeast(.3f)
             val q = toDoc(x, y)
-            val n = Geo("pl", (g?.p ?: emptyList()) + q, sm = g?.sm ?: false)
+            val cv = (g?.let { o -> List(o.p.size) { o.curveAt(it) } } ?: emptyList()) + m.vtxCurve
+            val n = Geo("pl", (g?.p ?: emptyList()) + q, cv = cv)
             g0 = n; idx = n.p.size - 1
             sel = idx
             set(n)
@@ -362,7 +434,8 @@ class ShapeTool(private val m: AppModel) {
             set(Shapes.moveHandle(g, idx, toDoc(q.x, q.y)))
         }
 
-        override fun up(x: Float, y: Float, t: Long) { sel = -1; overlay() }
+        // al dibujar no queda ningún vértice elegido: «Curva» o «Punta» cambian todos (tocar uno lo elige)
+        override fun up(x: Float, y: Float, t: Long) { sel = -1; lastTapI = -1; overlay() }
         override fun cancel() { sel = -1; if (past.isNotEmpty()) set(past.removeAt(past.size - 1)) else discard() }
     }
 
@@ -412,12 +485,12 @@ class ShapeTool(private val m: AppModel) {
 
     // ---------- nodos en pantalla ----------
 
-    private class Ov(val g: Geo, val sel: Int)
+    private class Ov(val g: Geo, val sel: Int, val vtx: Boolean)
     @Volatile private var ov: Ov? = null
 
     private fun overlay() {
         val g = geo
-        ov = if (g == null || holding) null else Ov(g, sel)
+        ov = if (g == null || holding) null else Ov(g, sel, mode == "vtx")
         m.rt.post { it.redraw() }
     }
 
@@ -435,7 +508,7 @@ class ShapeTool(private val m: AppModel) {
         when {
             g.t == "ell" -> { val h = Shapes.handles(g); guide(h[0], h[2]); guide(h[1], h[3]) }
             g.t == "arc" -> { guide(g.p[0], g.p[1]); guide(g.p[1], g.p[2]) }
-            g.sm && g.p.size > 2 -> {
+            g.curved -> {
                 for (i in 0 until g.p.size - 1) guide(g.p[i], g.p[i + 1])
                 if (g.t == "poly") guide(g.p.last(), g.p[0])
             }
@@ -454,8 +527,21 @@ class ShapeTool(private val m: AppModel) {
                 o.line(mx, my - 3.2f * dp, mx, my + 3.2f * dp, 1.7f * dp, blue[0], blue[1], blue[2], 1f)
             }
         }
+        val rh = (PI / 4).toFloat()
         for ((i, h) in Shapes.handles(g).withIndex()) {
             val x = sx(h); val y = sy(h)
+            // un vértice en punta se ve como rombo; uno en curva (y los nodos de elipses y arcos), como círculo
+            val sharp = g.vertexKind && !g.curveAt(i) && (g.bends(i) || (s.vtx && g.t == "pl"))
+            if (sharp) {
+                o.square(x, y, 8.6f * dp, rh, 0f, 0f, 0f, .25f)
+                o.square(x, y, 7.2f * dp, rh, 1f, 1f, 1f, 1f)
+                if (i == s.sel) o.square(x, y, 5.2f * dp, rh, blue[0], blue[1], blue[2], 1f)
+                else {
+                    o.square(x, y, 6.2f * dp, rh, blue[0], blue[1], blue[2], 1f)
+                    o.square(x, y, 4.2f * dp, rh, 1f, 1f, 1f, 1f)
+                }
+                continue
+            }
             o.dot(x, y, 10.5f * dp, 0f, 0f, 0f, .25f)
             o.dot(x, y, 8.5f * dp, 1f, 1f, 1f, 1f)
             if (i == s.sel) o.dot(x, y, 6f * dp, blue[0], blue[1], blue[2], 1f)

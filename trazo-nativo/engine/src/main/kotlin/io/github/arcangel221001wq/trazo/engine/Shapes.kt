@@ -22,15 +22,35 @@ data class P2(val x: Double, val y: Double)
 /**
  * Una forma editable, como en la versión web: t = "line", "arc" (3 puntos), "pl" (polilínea), "poly" (polígono
  * cerrado) o "ell" (elipse: centro, radios y giro). k es el tipo detallado (line, arc, pl, ell, circ, tri, eq, quad,
- * rect, sq, poly, reg); sm une los vértices con una curva suave.
+ * rect, sq, poly, reg). [cv]: por cada vértice, si la línea pasa por él en curva (true) o hace una punta (false; los que
+ * faltan son punta).
  */
 data class Geo(
     val t: String, val p: List<P2> = emptyList(), val c: P2 = P2(0.0, 0.0), val rx: Double = 0.0, val ry: Double = 0.0,
-    val rot: Double = 0.0, val k: String = "", val sm: Boolean = false,
+    val rot: Double = 0.0, val k: String = "", val cv: List<Boolean> = emptyList(),
 ) {
     val open get() = t == "line" || t == "pl" || t == "arc"
     val vertexKind get() = t == "line" || t == "pl" || t == "poly"
-    val name: String get() = if (sm && (t == "pl" || t == "poly") && p.size > 2) (if (t == "pl") "Curva" else "Curva cerrada") else Shapes.NAME[kind] ?: "Forma"
+    /** El vértice i es curvo. */
+    fun curveAt(i: Int) = cv.getOrElse(i) { false }
+    /** El vértice i cambia la forma según sea curva o punta (los extremos de una línea abierta, no). */
+    fun bends(i: Int) = (t == "pl" || t == "poly") && p.size > 2 && i in p.indices && (t == "poly" || (i > 0 && i < p.size - 1))
+    /** Algún vértice es curvo. */
+    val curved: Boolean get() = p.indices.any { bends(it) && curveAt(it) }
+    /** Todos los vértices que cuentan son curvos (null si hay de los dos). */
+    val allCurve: Boolean? get() {
+        val ks = p.indices.filter { bends(it) }.map { curveAt(it) }.distinct()
+        return if (ks.size == 1) ks[0] else null
+    }
+    /** El vértice i en curva o en punta. */
+    fun withCurve(i: Int, on: Boolean) = copy(cv = List(p.size) { if (it == i) on else curveAt(it) })
+    /** Todos los vértices en curva o en punta. */
+    fun withAllCurves(on: Boolean) = copy(cv = List(p.size) { on })
+    val name: String get() = when {
+        curved && allCurve == true -> if (t == "pl") "Curva" else "Curva cerrada"
+        curved -> if (t == "pl") "Trazado" else "Trazado cerrado"
+        else -> Shapes.NAME[kind] ?: "Forma"
+    }
     val kind: String get() = Shapes.kindOf(this)
 }
 
@@ -464,7 +484,7 @@ object Shapes {
                 }
             }
         }
-        return r.copy(k = k, sm = false)
+        return r.copy(k = k, cv = emptyList())
     }
 
     /** La versión perfecta: círculo, cuadrado, equilátero, polígono regular; cada tramo de una polilínea en pasos de 15°. */
@@ -512,15 +532,22 @@ object Shapes {
 
     // ---------- contorno ----------
 
-    /** Curva suave por todos los vértices (Catmull-Rom llevada a Bézier). */
-    fun curve(p: List<P2>, closed: Boolean): List<Array<P2>> {
+    /**
+     * Tramos Bézier por los vértices: en un vértice curvo la línea pasa suave (Catmull-Rom); en uno en punta llega
+     * derecha y hace esquina. [cv]: el tipo de cada vértice (null = todos curvos).
+     */
+    fun curve(p: List<P2>, closed: Boolean, cv: List<Boolean>? = null): List<Array<P2>> {
         val n = p.size; val c = ArrayList<Array<P2>>()
         if (n < 2) return c
+        fun curvy(i: Int) = cv?.getOrElse(i) { false } ?: true
         for (i in 0 until (if (closed) n else n - 1)) {
-            val p1 = p[i]; val p2 = p[(i + 1) % n]
+            val j = (i + 1) % n
+            val p1 = p[i]; val p2 = p[j]
             val p0 = if (closed) p[(i - 1 + n) % n] else p.getOrElse(i - 1) { p1 }
             val p3 = if (closed) p[(i + 2) % n] else p.getOrElse(i + 2) { p2 }
-            c.add(arrayOf(p1, P2(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6), P2(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6), p2))
+            val c1 = if (curvy(i)) P2(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6) else P2(p1.x + (p2.x - p1.x) / 3, p1.y + (p2.y - p1.y) / 3)
+            val c2 = if (curvy(j)) P2(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6) else P2(p2.x - (p2.x - p1.x) / 3, p2.y - (p2.y - p1.y) / 3)
+            c.add(arrayOf(p1, c1, c2, p2))
         }
         return c
     }
@@ -532,8 +559,8 @@ object Shapes {
 
     /** Puntos del contorno, para pintarlo con el pincel. */
     fun outline(g: Geo): List<P2> {
-        if (g.sm && (g.t == "pl" || g.t == "poly") && g.p.size > 2) {
-            val C = curve(g.p, g.t == "poly"); val P = arrayListOf(C[0][0])
+        if (g.curved) {
+            val C = curve(g.p, g.t == "poly", List(g.p.size) { g.curveAt(it) }); val P = arrayListOf(C[0][0])
             for (s in C) {
                 val L = d(s[0], s[1]) + d(s[1], s[2]) + d(s[2], s[3]); val m = ceil(L / 3).toInt().coerceIn(4, 400)
                 for (i in 1..m) P.add(bez(s, i.toDouble() / m))

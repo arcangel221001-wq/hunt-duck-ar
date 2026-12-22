@@ -9,11 +9,11 @@ class Gfx(val gl: GL) {
     val layer = Program(gl, Shaders.QUAD_VS, Shaders.LAYER_FS)
     val mip = Program(gl, Shaders.QUAD_VS, Shaders.MIP_FS)
     val paint = Program(gl, Shaders.QUAD_VS, Shaders.PAINT_FS)
-    val dab = Program(gl, Shaders.DAB_VS, Shaders.DAB_FS, listOf("a_p", "a_d"))
+    val dab = Program(gl, Shaders.DAB_VS, Shaders.DAB_FS, listOf("a_p", "a_d", "a_m"))
     val smudge = Program(gl, Shaders.SMUDGE_VS, Shaders.SMUDGE_FS)
     val dot = Program(gl, Shaders.DOT_VS, Shaders.DOT_FS, listOf("a_p", "a_d", "a_c"))
     val line = Program(gl, Shaders.LINE_VS, Shaders.LINE_FS, listOf("a_p", "a_s", "a_w", "a_c"))
-    val dabs = quad.instanced(4, 4096)
+    val dabs = quad.instanced(8, 4096)
     val dots = quad.instanced(8, 1024)
     val lines = quad.instanced(12, 2048)
 

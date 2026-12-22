@@ -33,6 +33,10 @@ class MainActivity : ComponentActivity(), Actions {
     private val pickProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onProject(uri) }
     private val createProject = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) onSaveProject(uri) }
     private val createPsd = registerForActivityResult(ActivityResultContracts.CreateDocument("image/vnd.adobe.photoshop")) { uri -> if (uri != null) onSavePsd(uri) }
+    private val pickTip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onTip(uri, tipFor, false) }
+    private val pickBrushFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onBrushFile(uri) }
+    private var tipFor = ""
+
     private var photoUri: Uri? = null
     private val takePic = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> val u = photoUri; if (ok && u != null) onImage(u, true) }
 
@@ -69,12 +73,15 @@ class MainActivity : ComponentActivity(), Actions {
         handleIntent(intent)
     }
 
-    /** Una imagen compartida desde otra app se abre como dibujo nuevo. */
+    /** Una imagen compartida desde otra app se abre como dibujo nuevo; un .trazopincel se agrega a «Mis pinceles». */
     private fun handleIntent(i: Intent?) {
-        if (i?.action != Intent.ACTION_SEND || i.type?.startsWith("image/") != true) return
+        if (i == null) return
+        if (i.action == Intent.ACTION_VIEW) { i.data?.let { onBrushFile(it) }; return }
+        if (i.action != Intent.ACTION_SEND) return
         val uri = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         else @Suppress("DEPRECATION") (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
-        if (uri != null) onImage(uri, false)
+        if (uri == null) return
+        if (i.type?.startsWith("image/") == true) onImage(uri, false) else onBrushFile(uri)
     }
 
     override fun onStop() {
@@ -146,6 +153,29 @@ class MainActivity : ComponentActivity(), Actions {
         launch { takePic.launch(uri) }
     }
 
+    override fun importTip(brushId: String, invert: Boolean) {
+        val last = m.tipUri
+        if (invert && last != null) { onTip(last, brushId, !m.tipInverted); return }
+        tipFor = brushId
+        launch { pickTip.launch(arrayOf("image/*")) }
+    }
+
+    override fun importBrush() = launch { pickBrushFile.launch(arrayOf("*/*")) }
+
+    override fun shareBrush(id: String) {
+        m.busy = "Preparando el pincel…"
+        m.exportBrush(id) { f ->
+            m.busy = null
+            if (f == null) { m.say("No se pudo preparar el pincel"); return@exportBrush }
+            runCatching {
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                val send = Intent(Intent.ACTION_SEND).setType("application/octet-stream").putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, "Compartir pincel"))
+            }.onFailure { m.say("No hay apps para compartir") }
+        }
+    }
+
     override fun applyFullscreen(on: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
@@ -171,6 +201,45 @@ class MainActivity : ComponentActivity(), Actions {
         } else {
             val name = displayName(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Imagen"
             m.importDoc("Abriendo la imagen…") { done -> m.store.importImage(input, name, m.rt, done) }
+        }
+    }
+
+    /** Una imagen como punta del pincel [id] (en el hilo de archivos: se lee, se recorta y se lleva a 256 px). */
+    private fun onTip(uri: Uri, id: String, invert: Boolean) {
+        if (id.isEmpty()) return
+        m.busy = "Preparando la punta…"
+        m.store.io.execute {
+            val res = runCatching {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+                var sample = 1
+                while (maxOf(o.outWidth, o.outHeight) / sample > 2800) sample *= 2
+                val bm = contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                } ?: return@runCatching null
+                TipImport.fromBitmap(bm, invert).also { bm.recycle() }
+            }.getOrNull()
+            m.main.post {
+                m.busy = null
+                if (res == null) { m.say("No se pudo usar esa imagen como punta"); return@post }
+                m.tipUri = uri; m.tipInverted = invert
+                m.setTipImage(id, res.first, res.second)
+            }
+        }
+    }
+
+    /** Un .trazopincel queda en «Mis pinceles»; si llega un proyecto .trazo por el mismo camino, se abre. */
+    private fun onBrushFile(uri: Uri) {
+        m.store.io.execute {
+            val b = runCatching { contentResolver.openInputStream(uri)?.use { m.brushLib.readBrushFile(it) } }.getOrNull()
+            val project = b == null && displayName(uri)?.lowercase()?.endsWith(".trazo") == true
+            m.main.post {
+                when {
+                    b != null -> m.importBrush(b)
+                    project -> onProject(uri)
+                    else -> m.say("Ese archivo no es un pincel de Trazo")
+                }
+            }
         }
     }
 

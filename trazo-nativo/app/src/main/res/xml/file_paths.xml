@@ -4,4 +4,6 @@
     <cache-path name="share" path="share/" />
     <!-- fotos de la cámara para colocar como capa -->
     <cache-path name="camera" path="camera/" />
+    <!-- pinceles (.trazopincel) que se preparan para compartir -->
+    <cache-path name="pinceles" path="pinceles/" />
 </paths>

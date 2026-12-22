@@ -89,7 +89,7 @@ fun Popovers(m: AppModel, act: Actions) {
         Box(Modifier.shadow(18.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn).border(1.dp, Th.ln, RoundedCornerShape(16.dp))
             .pointerInput(Unit) { detectTapGestures { } }) {
             when (p) {
-                "brushes" -> BrushLibrary(m)
+                "brushes" -> BrushLibrary(m, act)
                 "layers" -> LayersPanel(m)
                 "colors" -> ColorsPanel(m)
                 "actions" -> ActionsPanel(m, act)
@@ -122,7 +122,7 @@ private fun ClipMenu(m: AppModel) {
 }
 
 @Composable
-private fun Header(title: String, trailing: @Composable () -> Unit = {}) {
+internal fun Header(title: String, trailing: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, Modifier.weight(1f), size = 17.sp, weight = FontWeight.Bold)
         trailing()
@@ -130,41 +130,6 @@ private fun Header(title: String, trailing: @Composable () -> Unit = {}) {
 }
 
 // ---------- pinceles ----------
-
-@Composable
-fun BrushLibrary(m: AppModel) {
-    val tool = m.tool.takeIf { it in setOf("paint", "smudge", "erase") } ?: "paint"
-    val cur = m.brushId(tool)
-    var set by remember { mutableIntStateOf(Brushes.sets.indexOfFirst { cur in it.second }.coerceAtLeast(0)) }
-    var edit by remember { mutableStateOf(false) }
-    Column(Modifier.width(470.dp).heightIn(max = 580.dp)) {
-        Header(when (tool) { "smudge" -> "Difuminar con"; "erase" -> "Borrar con"; else -> "Pinceles" }) {
-            Btn(if (edit) "Biblioteca" else "Ajustes del pincel", icon = if (edit) "back" else "tune", on = false) { edit = !edit }
-        }
-        if (edit) { BrushSettingsPanel(m, cur); return@Column }
-        Row(Modifier.weight(1f, fill = false)) {
-            Column(Modifier.width(158.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp)) {
-                Brushes.sets.forEachIndexed { i, (name, _) ->
-                    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (i == set) Th.hi else Color.Transparent)
-                        .tap { set = i }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        Txt(name, color = if (i == set) Th.ac else Th.ink, weight = if (i == set) FontWeight.SemiBold else FontWeight.Normal)
-                    }
-                }
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (id in Brushes.sets[set].second) {
-                    val on = id == cur
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .18f) else Th.bg)
-                        .border(1.5.dp, if (on) Th.ac else Color.Transparent, RoundedCornerShape(10.dp))
-                        .tap { if (on) edit = true else m.pickBrush(tool, id) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Txt(Brushes.def(id).name, size = 13.sp, color = if (on) Th.ac else Th.mu, weight = FontWeight.SemiBold)
-                        BrushPreview(m, id, Modifier.fillMaxWidth().height(40.dp))
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** Muestra del pincel: una curva con su grosor, su dureza, su grano y su punta. */
 @Composable
@@ -201,12 +166,16 @@ fun BrushPreview(m: AppModel, id: String, modifier: Modifier) {
     }
 }
 
+/** Los ajustes de siempre, rápidos, dentro de la biblioteca (el editor de pinceles tiene todos). */
 @Composable
-private fun BrushSettingsPanel(m: AppModel, id: String) {
+internal fun BrushSettingsPanel(m: AppModel, id: String) {
     val b = m.brush[id] ?: return
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Txt(Brushes.def(id).name, color = Th.ac, weight = FontWeight.Bold)
-        BrushPreview(m, id, Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(8.dp)).background(Th.bg))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(Brushes.def(id).name, Modifier.weight(1f), color = Th.ac, weight = FontWeight.Bold)
+            Btn("Editor de pinceles", icon = "brush") { m.openEditor(id) }
+        }
+        BrushSample(m, id, Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(8.dp)).background(Th.bg))
         fun pct(v: Float) = "${(v * 100).roundToInt()} %"
         Row2("Tamaño", sizeToV(b.size), fmtSize(b.size)) { v -> m.setBrush(id) { it.size = vToSize(v) } }
         Row2("Opacidad", b.opacity, pct(b.opacity)) { v -> m.setBrush(id) { it.opacity = v } }
@@ -223,7 +192,7 @@ private fun BrushSettingsPanel(m: AppModel, id: String) {
             Toggle("Presión → tamaño", b.pressureSize) { v -> m.setBrush(id) { it.pressureSize = v } }
             Toggle("Presión → opacidad", b.pressureOpacity) { v -> m.setBrush(id) { it.pressureOpacity = v } }
         }
-        Btn("Restablecer pincel", icon = "reset") { m.resetBrush(id) }
+        if (!m.brushLib.isMine(id)) Btn("Restablecer pincel", icon = "reset") { m.resetBrush(id) }
         Gap(h = 8.dp)
     }
 }

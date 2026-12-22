@@ -254,6 +254,9 @@ class Quad(private val gl: GL) {
         fun full() = count >= max
         fun put(vararg v: Float) { data.put(v); count++ }
         fun put4(a: Float, b: Float, c: Float, d: Float) { data.put(a); data.put(b); data.put(c); data.put(d); count++ }
+        fun put8(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, g: Float, h: Float) {
+            data.put(a); data.put(b); data.put(c); data.put(d); data.put(e); data.put(f); data.put(g); data.put(h); count++
+        }
         fun draw() {
             if (count == 0) return
             data.flip()

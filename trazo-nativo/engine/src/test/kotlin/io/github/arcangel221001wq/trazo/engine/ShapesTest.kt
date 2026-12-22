@@ -296,4 +296,54 @@ class ShapesTest {
         assertNotNull(Shapes.recognize(pts, 4.0))
         assertTrue(abs(hypot(1.0, 1.0) - Shapes.d(P2(0.0, 0.0), P2(1.0, 1.0))) < 1e-12)
     }
+
+    /** Ángulo (grados) entre la dirección con que el contorno llega al punto más cercano a [v] y con la que sale. */
+    private fun turnAt(pts: List<P2>, v: P2): Double {
+        val i = pts.indices.minByOrNull { Shapes.d(pts[it], v) }!!
+        val a = pts[maxOf(0, i - 1)]; val b = pts[i]; val c = pts[minOf(pts.size - 1, i + 1)]
+        val a1 = kotlin.math.atan2(b.y - a.y, b.x - a.x); val a2 = kotlin.math.atan2(c.y - b.y, c.x - b.x)
+        var d = Math.toDegrees(a2 - a1)
+        while (d > 180) d -= 360; while (d < -180) d += 360
+        return abs(d)
+    }
+
+    @Test fun verticesEnCurvaYEnPunta() {
+        val p = listOf(P2(0.0, 0.0), P2(100.0, 0.0), P2(150.0, 80.0), P2(250.0, 80.0), P2(300.0, 0.0))
+        // todos en punta: una polilínea
+        val plain = Geo("pl", p)
+        assertEquals(p, Shapes.outline(plain))
+        assertEquals("Polilínea", plain.name)
+        // todos en curva: la curva suave de siempre, que pasa por todos los vértices sin esquinas
+        val all = plain.withAllCurves(true)
+        assertEquals("Curva", all.name)
+        val ca = Shapes.outline(all)
+        for (v in p.subList(1, 4)) {
+            assertTrue("pasa por el vértice", ca.minOf { Shapes.d(it, v) } < 1e-6)
+            assertTrue("sin esquina en $v: ${turnAt(ca, v)}", turnAt(ca, v) < 8)
+        }
+        // mezcla: curva en el vértice 1 y punta en el 2 (y en el 3 curva otra vez)
+        val mix = plain.withCurve(1, true).withCurve(3, true)
+        assertEquals("Trazado", mix.name)
+        assertEquals(null, mix.allCurve)
+        val cm = Shapes.outline(mix)
+        assertTrue("curva en el 1: ${turnAt(cm, p[1])}", turnAt(cm, p[1]) < 8)
+        assertTrue("punta en el 2: ${turnAt(cm, p[2])}", turnAt(cm, p[2]) > 35)
+        assertTrue("curva en el 3: ${turnAt(cm, p[3])}", turnAt(cm, p[3]) < 8)
+        // los extremos de una línea abierta no cambian nada
+        assertTrue(!plain.withCurve(0, true).curved && !plain.bends(0) && !plain.bends(4) && plain.bends(2))
+        // un tramo entre dos puntas es recto: de 100,0 a 150,80 todos los puntos están sobre la recta
+        val seg = Geo("pl", p).withCurve(3, true)
+        val c2 = Shapes.outline(seg).filter { it.x in 100.0..150.0 && it.y in 0.0..80.0 }
+        for (q in c2) assertTrue("recto entre puntas", Shapes.ps(q, p[1], p[2]) < 1e-6)
+        // cerrada: todos los vértices cuentan
+        val poly = Geo("poly", listOf(P2(0.0, 0.0), P2(100.0, 0.0), P2(100.0, 100.0), P2(0.0, 100.0))).withCurve(0, true)
+        assertTrue(poly.bends(0) && poly.curved && poly.name == "Trazado cerrado")
+        val cp = Shapes.outline(poly)
+        assertTrue("la figura curva cierra", Shapes.d(cp.first(), cp.last()) < 1e-9)
+        assertTrue("curva en la esquina 0: ${turnAt(cp.drop(1) + cp.drop(1).take(3), P2(0.0, 0.0))}", turnAt(cp.drop(1) + cp.drop(1).take(3), P2(0.0, 0.0)) < 8)
+        assertTrue("punta en la esquina 2: ${turnAt(cp, P2(100.0, 100.0))}", turnAt(cp, P2(100.0, 100.0)) > 45)
+        // convertir la forma la deja sin curvas
+        assertTrue(Shapes.convert(all, "line")!!.cv.isEmpty())
+    }
+
 }

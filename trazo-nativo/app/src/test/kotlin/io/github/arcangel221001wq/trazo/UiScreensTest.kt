@@ -56,6 +56,9 @@ class UiScreensTest {
         override fun applyFullscreen(on: Boolean) {}
         override fun exportPsd() {}
         override fun takePhoto() {}
+        override fun importTip(brushId: String, invert: Boolean) {}
+        override fun importBrush() {}
+        override fun shareBrush(id: String) {}
     }
 
     /** Las ventanas abiertas (la actividad, diálogos y menús), en orden. */
@@ -139,8 +142,28 @@ class UiScreensTest {
         m.studio.pop = "actions"
         for (t in listOf("Lienzo", "Compartir", "Preferencias", "Ayuda", "Añadir")) { rule.onNodeWithText(t).performClick(); shot("05-acciones-$t") }
         m.studio.pop = "brushes"
-        rule.onNodeWithText("Ajustes del pincel").performClick()
+        rule.onNodeWithText("Ajustes").performClick()
         shot("06-ajustes-pincel")
+        m.studio.pop = null; rule.waitForIdle()
+        // «Mis pinceles» vacío, crear uno y su editor (cada pestaña)
+        m.studio.pop = "brushes"; rule.waitForIdle()
+        rule.onNodeWithText("Mis pinceles").performClick()
+        shot("06b-mis-pinceles-vacio")
+        rule.onNodeWithText("Crear pincel").performClick()
+        rule.waitForIdle()
+        shot("06c-editor-forma", 2)
+        for (t in listOf("Trazo", "Afilado", "Grano", "Presión", "General")) { rule.onNodeWithText(t).performClick(); shot("06d-editor-${t.lowercase()}", 2) }
+        val mine = m.editBrush!!
+        m.setBrush(mine) { it.tip = "hoja"; it.scatter = .5f; it.count = 3; it.rotJitter = .5f }
+        rule.onNodeWithText("Forma").performClick()
+        shot("06e-editor-hoja", 2)
+        m.dialog = null; rule.waitForIdle()
+        m.studio.pop = "brushes"; rule.waitForIdle()
+        shot("06f-mis-pinceles")
+        m.studio.pop = null; rule.waitForIdle()
+        m.dialog = "renameBrush"; shot("06g-renombrar", 2); m.dialog = null; rule.waitForIdle()
+        m.dialog = "deleteBrush"; m.brushDelBack = false; shot("06h-eliminar", 2); m.dialog = null; rule.waitForIdle()
+        m.selectTool("paint")
         m.studio.pop = "layers"
         rule.onAllNodesWithText("N", useUnmergedTree = true).onFirst().performClick()
         shot("07-capa-fusion")
@@ -167,6 +190,20 @@ class UiScreensTest {
         m.shapes.fromStroke("pluma", pts); m.shapes.strokeUp()
         shot("20-forma")
         m.shapes.discard()
+
+        // Vértices: cuatro puntos; el último queda elegido y la barra deja elegir punta o curva y los extremos
+        m.selectTool("vertices")
+        val vh = m.shapes.handler("vertices")
+        var t = 0L
+        for ((x, y) in listOf(380f to 320f, 560f to 240f, 740f to 430f, 920f to 300f)) { vh.down(x, y, .6f, t); vh.up(x, y, t + 20); t += 400 }
+        shot("20b-vertices")
+        m.shapes.setCurve(true)
+        shot("20c-vertices-curva")
+        m.shapes.setPointed(true)
+        shot("20d-vertices-extremos")
+        m.shapes.setPointed(false)
+        m.shapes.discard()
+        m.selectTool("paint")
 
         m.studio.hideUi = true; shot("21-sin-interfaz"); m.studio.hideUi = false
         Th.light = true; m.studio.pop = "layers"; shot("22-claro"); m.studio.pop = null; Th.light = false
@@ -197,6 +234,49 @@ class UiScreensTest {
         rule.mainClock.advanceTimeBy(1500)
         shot("16-rueda")
         rule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun pincelesPropios() {
+        val m = model()
+        m.createBrush()
+        val id = m.editBrush!!
+        assertTrue(io.github.arcangel221001wq.trazo.engine.Brushes.isBrush(id) && m.brushLib.isMine(id) && m.paintId == id)
+        m.setBrush(id) { it.size = 77f; it.tip = "hoja"; it.scatter = .4f; it.count = 3; it.taperOut = .5f; it.follow = true }
+        m.renameBrush(id, "Hojas")
+        m.store.io.submit {}.get()
+        // otra vez la app: el pincel sigue ahí, con su nombre y sus ajustes
+        val m2 = model()
+        val b = m2.brush[id]!!
+        assertTrue("guardado: ${m2.brushLib.get(id)} $b", m2.brushLib.get(id)?.name == "Hojas" && b.size == 77f && b.tip == "hoja" &&
+            b.scatter == .4f && b.count == 3 && b.taperOut == .5f && b.follow)
+        // una imagen como punta: un círculo negro sobre blanco
+        val src = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888)
+        Canvas(src).apply { drawColor(Color.WHITE); drawCircle(150f, 100f, 60f, android.graphics.Paint().apply { color = Color.BLACK; isAntiAlias = true }) }
+        val (n, a) = TipImport.fromBitmap(src)!!
+        assertTrue(n == io.github.arcangel221001wq.trazo.engine.Tips.IMPORT)
+        assertTrue("centro con tinta", (a[n / 2 * n + n / 2].toInt() and 255) > 240)
+        assertTrue("esquina vacía", (a[3 * n + 3].toInt() and 255) == 0)
+        // la forma ocupa casi todo el cuadrado (se recorta a ella)
+        assertTrue("recortada", (a[n / 2 * n + 20].toInt() and 255) > 200)
+        m2.setTipImage(id, n, a)
+        val key = m2.brush[id]!!.tip
+        assertTrue(key.startsWith("img:") && key in m2.brushLib.tips)
+        // compartir y volver a importar: el mismo pincel, con su punta
+        val f = File(RuntimeEnvironment.getApplication().cacheDir, "prueba.trazopincel")
+        m2.brushLib.export(m2.brushLib.get(id), "Hojas", io.github.arcangel221001wq.trazo.engine.BrushKind.PAINT, m2.brush[id]!!, f)
+        val imp = f.inputStream().use { m2.brushLib.readBrushFile(it) }!!
+        assertTrue(imp.name == "Hojas" && imp.s.scatter == .4f && imp.s.count == 3 && imp.tip != null && imp.tip!!.first == n)
+        m2.importBrush(imp)
+        val id2 = m2.paintId
+        assertTrue(id2 != id && m2.brushLib.get(id2)?.name == "Hojas 2" && m2.brush[id2]!!.tip.startsWith("img:"))
+        // un archivo que no es un pincel
+        assertTrue(m2.brushLib.readBrushFile(java.io.ByteArrayInputStream("hola".toByteArray())) == null)
+        // eliminar: deja de existir y se vuelve a un pincel de siempre
+        m2.deleteBrush(id2); m2.deleteBrush(id)
+        assertTrue(!io.github.arcangel221001wq.trazo.engine.Brushes.isBrush(id) && m2.paintId == "pluma" && m2.brushLib.list.isEmpty())
+        m2.store.io.submit {}.get()
+        assertTrue("sin puntas sueltas", m2.brushLib.tips.isEmpty())
     }
 
     @Test

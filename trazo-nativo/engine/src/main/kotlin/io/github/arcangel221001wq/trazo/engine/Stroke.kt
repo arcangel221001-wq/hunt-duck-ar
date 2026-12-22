@@ -53,13 +53,20 @@ class StrokeRenderer(private val g: Gfx) {
     var sel: Tex? = null
     /** Textura de grano (la pone el motor). */
     var grain: Tex? = null
+    /** Imagen de la punta del trazo (null = redonda) y cuánto más grande que el radio es su cuadro. */
+    private var tipTex: Tex? = null
+    private var ext = 1f
+    /** Copias de la simetría: por cada una, la matriz L (a, b, c, d) que lleva el punto relativo al centro a la copia. */
+    private var symL = FloatArray(0)
+    private var symN = 0
     private var gen: StrokeGen? = null
     private var bbox: IRect? = null
     private var dirty: IRect? = null
-    private var buf = FloatArray(4 * 512)
+    /** Estampas pendientes: x, y, radio, tinta y la matriz de la punta (4 números). */
+    private var buf = FloatArray(8 * 512)
     private var n = 0
     private var predPts: List<PenPoint>? = null
-    private var predBuf = FloatArray(4 * 256)
+    private var predBuf = FloatArray(8 * 256)
     private var predN = 0
     private var predRect: IRect? = null
     private var carryN = 0
@@ -85,50 +92,74 @@ class StrokeRenderer(private val g: Gfx) {
         validList.clear()
     }
 
-    private val sink = DabSink { x, y, r, t ->
-        put(x, y, r, t)
-        if (sym.on && kind != BrushKind.SMUDGE) images(x, y) { ix, iy -> put(ix, iy, r, t) }
+    private val sink = DabSink { x, y, r, t, rot ->
+        val c = kotlin.math.cos(rot); val sn = kotlin.math.sin(rot)
+        put(x, y, r, t, c, sn, -sn, c)
+        if (symN > 0 && kind != BrushKind.SMUDGE) images(x, y, c, sn, r, t, false)
     }
 
-    /** Copias de un punto según la simetría (sin el punto original). */
-    private inline fun images(x: Float, y: Float, emit: (Float, Float) -> Unit) {
+    /**
+     * Copias de una estampa según la simetría (sin la original). La punta de cada copia es la original girada o reflejada
+     * igual que su posición: si L lleva la posición, la matriz de la punta pasa de M a M·Lᵀ.
+     */
+    private fun images(x: Float, y: Float, c: Float, sn: Float, r: Float, t: Float, pred: Boolean) {
         val cx = w / 2f; val cy = h / 2f
         val dx = x - cx; val dy = y - cy
-        val rot = sym.rotational
-        when (sym.mode) {
-            1 -> if (rot) emit(cx - dx, cy - dy) else emit(cx - dx, y)
-            2 -> if (rot) emit(cx - dx, cy - dy) else emit(x, cy - dy)
-            3 -> if (rot) { emit(cx - dy, cy + dx); emit(cx - dx, cy - dy); emit(cx + dy, cy - dx) }
-                 else { emit(cx - dx, y); emit(x, cy - dy); emit(cx - dx, cy - dy) }
-            4 -> if (rot) {
-                for (k in 1 until 8) { val c = RC[k]; val sn = RS[k]; emit(cx + dx * c - dy * sn, cy + dx * sn + dy * c) }
-            } else {
-                // 4 giros de 90° del punto y de su reflejo: 8 copias, una por cada octavo
-                emit(cx - dy, cy + dx); emit(cx - dx, cy - dy); emit(cx + dy, cy - dx)
-                emit(cx - dx, y); emit(cx - dy, cy - dx); emit(cx + dx, cy - dy); emit(cx + dy, cy + dx)
-            }
+        val L = symL
+        for (k in 0 until symN) {
+            val a = L[k * 4]; val b = L[k * 4 + 1]; val cc = L[k * 4 + 2]; val d = L[k * 4 + 3]
+            val ix = cx + a * dx + b * dy; val iy = cy + cc * dx + d * dy
+            val m0 = c * a + sn * b; val m1 = c * cc + sn * d; val m2 = -sn * a + c * b; val m3 = -sn * cc + c * d
+            if (pred) putPred(ix, iy, r, t, m0, m1, m2, m3) else put(ix, iy, r, t, m0, m1, m2, m3)
         }
     }
 
-    private fun put(x: Float, y: Float, r: Float, t: Float) {
-        if (n * 4 + 4 > buf.size) buf = buf.copyOf(buf.size * 2)
-        buf[n * 4] = x; buf[n * 4 + 1] = y; buf[n * 4 + 2] = r; buf[n * 4 + 3] = t; n++
+    /** Las matrices de las copias para la simetría [s] (como la versión web: centro en el medio del lienzo). */
+    private fun symmetryMaps(s: Symmetry): FloatArray {
+        val out = ArrayList<Float>()
+        fun m(a: Float, b: Float, c: Float, d: Float) { out.add(a); out.add(b); out.add(c); out.add(d) }
+        val rot = s.rotational
+        when (s.mode) {
+            1 -> if (rot) m(-1f, 0f, 0f, -1f) else m(-1f, 0f, 0f, 1f)
+            2 -> if (rot) m(-1f, 0f, 0f, -1f) else m(1f, 0f, 0f, -1f)
+            3 -> if (rot) { m(0f, -1f, 1f, 0f); m(-1f, 0f, 0f, -1f); m(0f, 1f, -1f, 0f) }
+                 else { m(-1f, 0f, 0f, 1f); m(1f, 0f, 0f, -1f); m(-1f, 0f, 0f, -1f) }
+            4 -> if (rot) {
+                for (k in 1 until 8) m(RC[k], -RS[k], RS[k], RC[k])
+            } else {
+                // 4 giros de 90° del punto y de su reflejo: 8 copias, una por cada octavo
+                m(0f, -1f, 1f, 0f); m(-1f, 0f, 0f, -1f); m(0f, 1f, -1f, 0f)
+                m(-1f, 0f, 0f, 1f); m(0f, -1f, -1f, 0f); m(1f, 0f, 0f, -1f); m(0f, 1f, 1f, 0f)
+            }
+        }
+        return out.toFloatArray()
+    }
+
+    private fun put(x: Float, y: Float, r: Float, t: Float, m0: Float, m1: Float, m2: Float, m3: Float) {
+        if (n * 8 + 8 > buf.size) buf = buf.copyOf(buf.size * 2)
+        val o = n * 8
+        buf[o] = x; buf[o + 1] = y; buf[o + 2] = r; buf[o + 3] = t; buf[o + 4] = m0; buf[o + 5] = m1; buf[o + 6] = m2; buf[o + 7] = m3; n++
+        val e = r * ext + 2f
         val rr = (if (kind == BrushKind.SMUDGE) IRect(floor(x).toInt() - ceil(r).toInt() - 1, floor(y).toInt() - ceil(r).toInt() - 1,
             floor(x).toInt() + ceil(r).toInt() + 2, floor(y).toInt() + ceil(r).toInt() + 2)
-        else IRect.ofF(x - r - 2f, y - r - 2f, x + r + 2f, y + r + 2f)).clip(w, h)
+        else IRect.ofF(x - e, y - e, x + e, y + e)).clip(w, h)
         if (rr.empty) return
         bbox = rr.union(bbox); dirty = rr.union(dirty)
     }
 
-    private val predSink = DabSink { x, y, r, t ->
-        putPred(x, y, r, t)
-        if (sym.on) images(x, y) { ix, iy -> putPred(ix, iy, r, t) }
+    private val predSink = DabSink { x, y, r, t, rot ->
+        val c = kotlin.math.cos(rot); val sn = kotlin.math.sin(rot)
+        putPred(x, y, r, t, c, sn, -sn, c)
+        if (symN > 0) images(x, y, c, sn, r, t, true)
     }
 
-    private fun putPred(x: Float, y: Float, r: Float, t: Float) {
-        if (predN * 4 + 4 > predBuf.size) predBuf = predBuf.copyOf(predBuf.size * 2)
-        predBuf[predN * 4] = x; predBuf[predN * 4 + 1] = y; predBuf[predN * 4 + 2] = r; predBuf[predN * 4 + 3] = t; predN++
-        val rr = IRect.ofF(x - r - 2f, y - r - 2f, x + r + 2f, y + r + 2f).clip(w, h)
+    private fun putPred(x: Float, y: Float, r: Float, t: Float, m0: Float, m1: Float, m2: Float, m3: Float) {
+        if (predN * 8 + 8 > predBuf.size) predBuf = predBuf.copyOf(predBuf.size * 2)
+        val o = predN * 8
+        predBuf[o] = x; predBuf[o + 1] = y; predBuf[o + 2] = r; predBuf[o + 3] = t
+        predBuf[o + 4] = m0; predBuf[o + 5] = m1; predBuf[o + 6] = m2; predBuf[o + 7] = m3; predN++
+        val e = r * ext + 2f
+        val rr = IRect.ofF(x - e, y - e, x + e, y + e).clip(w, h)
         if (!rr.empty) predRect = rr.union(predRect)
     }
 
@@ -136,9 +167,12 @@ class StrokeRenderer(private val g: Gfx) {
      * Empieza un trazo en la capa [l]. [rgb]: color (0xRRGGBB). [symmetry]: copias en espejo o giradas.
      */
     fun begin(l: Layer, k: BrushKind, settings: BrushSettings, rgb: Int, symmetry: Symmetry, gamma: Float, p0: PenPoint,
-              seed: Long = System.nanoTime()) {
+              seed: Long = System.nanoTime(), tip: Tex? = null, total: Float = -1f, ends: Float = 0f) {
         reset(l, k, settings, rgb, symmetry)
-        val sg = StrokeGen(bs, gamma, seed)
+        tipTex = if (k == BrushKind.SMUDGE || settings.tip.isEmpty()) null else tip
+        ext = if (tipTex != null) 1.42f else 1f
+        // [total]: el largo del camino si ya se conoce (formas: se afilan los dos extremos)
+        val sg = StrokeGen(bs, gamma, seed, total, ends, tail = k != BrushKind.SMUDGE)
         gen = sg
         if (k == BrushKind.SMUDGE) startCarry(p0, sg)
         sg.start(p0.x, p0.y, p0.p, p0.t, sink)
@@ -146,6 +180,8 @@ class StrokeRenderer(private val g: Gfx) {
 
     private fun reset(l: Layer, k: BrushKind, settings: BrushSettings, rgb: Int, symmetry: Symmetry) {
         layer = l; kind = k; bs = settings.copy(); sym = symmetry
+        symL = symmetryMaps(symmetry); symN = symL.size / 4
+        tipTex = null; ext = 1f
         cr = ((rgb shr 16) and 255) / 255f; cg = ((rgb shr 8) and 255) / 255f; cb = (rgb and 255) / 255f
         lock = l.lockAlpha && k == BrushKind.PAINT
         bbox = null; dirty = null; n = 0; predPts = null; predN = 0; predRect = null; gen = null
@@ -191,7 +227,7 @@ class StrokeRenderer(private val g: Gfx) {
         val l = layer ?: return null
         val lv = live!!
         if (kind == BrushKind.SMUDGE) {
-            for (i in 0 until n) smudgeDab(buf[i * 4], buf[i * 4 + 1], buf[i * 4 + 2], buf[i * 4 + 3])
+            for (i in 0 until n) smudgeDab(buf[i * 8], buf[i * 8 + 1], buf[i * 8 + 2], buf[i * 8 + 3])
             n = 0
             val d = dirty; dirty = null
             return d
@@ -199,17 +235,20 @@ class StrokeRenderer(private val g: Gfx) {
         if (n > 0) { drawDabs(mask!!, buf, n); n = 0 }
         var r = dirty
         dirty = null
-        // predicción: se borra la anterior y se dibuja la nueva
+        // lo provisional: la predicción y, con afilado al final, el último tramo (se pinta de verdad al soltar).
+        // Se borra lo del cuadro anterior y se dibuja de nuevo.
         val pp = predPts
         predPts = null
-        if (pp != null || predUsed != null) {
+        val sg = gen
+        val tail = sg?.hasHeld == true
+        if (pp != null || predUsed != null || tail) {
             predUsed?.let { pred!!.clear(it); r = it.union(r) }
             predUsed = null
-            val sg = gen
-            if (!pp.isNullOrEmpty() && sg != null) {
+            if (sg != null && (tail || !pp.isNullOrEmpty())) {
                 predN = 0; predRect = null
                 val c = sg.copy()
-                for (q in pp) c.add(q.x, q.y, q.p, q.t, predSink)
+                c.walkHeld(predSink)
+                if (pp != null) for (q in pp) c.add(q.x, q.y, q.p, q.t, predSink)
                 if (predN > 0) {
                     drawDabs(pred!!, predBuf, predN)
                     predUsed = predRect
@@ -275,13 +314,19 @@ class StrokeRenderer(private val g: Gfx) {
         g.blendCover()
         val p = g.dab.use()
         p.m("u_m", Affine.pxToClip(w, h)); p.f("u_hard", bs.hardness)
-        val ang = Math.toRadians(bs.angle.toDouble())
-        p.f2("u_rot", kotlin.math.cos(ang).toFloat(), kotlin.math.sin(ang).toFloat())
         p.f("u_round", bs.roundness.coerceIn(.05f, 1f))
+        val tt = tipTex
+        if (tt != null) { tt.bind(0); p.i("u_img", 1) } else p.i("u_img", 0)
+        p.i("u_tip", 0); p.f("u_ext", ext)
         val d = g.dabs
         d.reset()
+        // la punta redonda acumula igual con cualquier separación; con una imagen (que puede tener huecos y detalles
+        // finos), el flujo es la tinta de cada estampa
+        val img = tt != null
         for (i in 0 until count) {
-            d.put4(b[i * 4], b[i * 4 + 1], b[i * 4 + 2], dabAlpha(b[i * 4 + 3], bs.spacing))
+            val o = i * 8
+            val a = if (img) min(b[o + 3], 1f) else dabAlpha(b[o + 3], bs.spacing)
+            d.put8(b[o], b[o + 1], b[o + 2], a, b[o + 4], b[o + 5], b[o + 6], b[o + 7])
             if (d.full()) d.draw()
         }
         d.draw()

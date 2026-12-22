@@ -56,6 +56,8 @@ enum class Screen { GALLERY, CANVAS }
 class AppModel(val ctx: Context) : EngineListener {
     val main = Handler(Looper.getMainLooper())
     private val prefs = ctx.getSharedPreferences("trazo", Context.MODE_PRIVATE)
+    /** Pinceles propios (se cargan antes que todo lo demás: el pincel elegido puede ser uno de ellos). */
+    val brushLib = BrushLib(ctx)
     val store = Store(ctx)
     fun pref(k: String, d: String) = prefs.getString(k, d) ?: d
     fun prefF(k: String, d: Float) = prefs.getFloat(k, d)
@@ -127,6 +129,10 @@ class AppModel(val ctx: Context) : EngineListener {
     var shFill by mutableStateOf(prefs.getBoolean("shFill", false))
     var shWidth by mutableFloatStateOf(prefs.getFloat("shW", 8f))
     var shSides by mutableIntStateOf(prefs.getInt("shSides", 6))
+    /** Extremos de las formas abiertas en punta (si no, redondos). */
+    var shPointed by mutableStateOf(prefs.getBoolean("shPt", false))
+    /** Vértices: los nuevos pasan en curva (si no, hacen punta). */
+    var vtxCurve by mutableStateOf(prefs.getBoolean("vtxCv", false))
     /** Rueda de color: tamaño (%) y herramientas del anillo. */
     var wheelSize by mutableIntStateOf(prefs.getInt("cwS", 100))
     val wheelTools = mutableStateListOf<String>()
@@ -138,6 +144,12 @@ class AppModel(val ctx: Context) : EngineListener {
 
     init {
         for (b in Brushes.all) brush[b.id] = loadBrush(b.id, b.defaults)
+        for (c in brushLib.list) brush[c.id] = brushLib.loaded[c.id]?.copy() ?: BrushLib.BASE.copy()
+        // un pincel propio que ya no existe: de vuelta a los de siempre
+        if (!Brushes.isBrush(paintId)) paintId = "pluma"
+        if (!Brushes.isBrush(smudgeId)) smudgeId = "dedo"
+        if (!Brushes.isBrush(eraseId)) eraseId = "borrador"
+        if (!Brushes.isBrush(lastBrush)) lastBrush = "pluma"
         prefs.getString("recent", null)?.let { s -> runCatching { val a = JSONArray(s); for (i in 0 until minOf(a.length(), 24)) recent.add(a.getInt(i)) } }
         val wt = prefs.getString("cwT", null)
         if (wt != null) runCatching { val a = JSONArray(wt); for (i in 0 until a.length()) wheelTools.add(a.getString(i)) }
@@ -151,6 +163,7 @@ class AppModel(val ctx: Context) : EngineListener {
         e.tool = brushId(); e.color = color; e.gamma = gamma; e.workspace = 0x17181B
         e.symmetry = studio.sym; e.guide = studio.guide
         for ((k, v) in brush) e.brushes[k] = v.copy()
+        for ((k, v) in brushLib.tips) e.setTipImage(k, v.first, v.second)
         e.overlay = { ov -> shapes.drawOverlay(e, ov) }
     }
 
@@ -258,8 +271,8 @@ class AppModel(val ctx: Context) : EngineListener {
     fun setBrush(id: String, f: (BrushSettings) -> Unit) {
         val b = brush[id]?.copy() ?: return
         f(b)
-        b.size = b.size.coerceIn(1f, 500f); b.opacity = b.opacity.coerceIn(0f, 1f); b.hardness = b.hardness.coerceIn(0f, 1f)
-        b.flow = b.flow.coerceIn(.01f, 1f); b.smoothing = b.smoothing.coerceIn(0f, 100f); b.spacing = b.spacing.coerceIn(.01f, 2f)
+        BrushJson.clamp(b)
+        if (b == brush[id]) return
         brush[id] = b
         val c = b.copy()
         rt.post { it.brushes[id] = c; it.redraw() }
@@ -267,28 +280,203 @@ class AppModel(val ctx: Context) : EngineListener {
         shapes.refresh()
     }
 
-    fun resetBrush(id: String) { val d = Brushes.def(id).defaults.copy(); brush[id] = d; rt.post { it.brushes[id] = d.copy() }; saveBrush(id, d) }
+    fun resetBrush(id: String) {
+        if (brushLib.isMine(id)) return
+        val d = Brushes.def(id).defaults.copy(); brush[id] = d; rt.post { it.brushes[id] = d.copy(); it.redraw() }; saveBrush(id, d)
+        shapes.refresh()
+    }
 
     private fun saveBrush(id: String, b: BrushSettings) {
-        val o = JSONObject()
-        o.put("size", b.size.toDouble()); o.put("op", b.opacity.toDouble()); o.put("hard", b.hardness.toDouble()); o.put("flow", b.flow.toDouble())
-        o.put("smooth", b.smoothing.toDouble()); o.put("pS", b.pressureSize); o.put("pO", b.pressureOpacity); o.put("min", b.minSize.toDouble())
-        o.put("sp", b.spacing.toDouble()); o.put("jit", b.jitter.toDouble())
-        o.put("gr", b.grain.toDouble()); o.put("grS", b.grainScale.toDouble()); o.put("rnd", b.roundness.toDouble()); o.put("ang", b.angle.toDouble())
-        prefs.edit().putString("br.$id", o.toString()).apply()
+        if (brushLib.isMine(id)) { saveMine(); return }
+        prefs.edit().putString("br.$id", BrushJson.toJson(b).toString()).apply()
     }
 
     private fun loadBrush(id: String, d: BrushSettings): BrushSettings {
         val s = prefs.getString("br.$id", null) ?: return d.copy()
-        return runCatching {
-            val o = JSONObject(s)
-            BrushSettings(o.optDouble("size", d.size.toDouble()).toFloat(), o.optDouble("op", d.opacity.toDouble()).toFloat(),
-                o.optDouble("hard", d.hardness.toDouble()).toFloat(), o.optDouble("flow", d.flow.toDouble()).toFloat(),
-                o.optDouble("smooth", d.smoothing.toDouble()).toFloat(), o.optBoolean("pS", d.pressureSize), o.optBoolean("pO", d.pressureOpacity),
-                o.optDouble("min", d.minSize.toDouble()).toFloat(), o.optDouble("sp", d.spacing.toDouble()).toFloat(), o.optDouble("jit", d.jitter.toDouble()).toFloat(),
-                o.optDouble("gr", d.grain.toDouble()).toFloat(), o.optDouble("grS", d.grainScale.toDouble()).toFloat(),
-                o.optDouble("rnd", d.roundness.toDouble()).toFloat(), o.optDouble("ang", d.angle.toDouble()).toFloat())
-        }.getOrElse { d.copy() }
+        return runCatching { BrushJson.fromJson(JSONObject(s), d) }.getOrElse { d.copy() }
+    }
+
+    // ---------- pinceles propios ----------
+
+    /** El pincel que se está editando en el editor de pinceles. */
+    var editBrush by mutableStateOf<String?>(null)
+    /** Al cancelar «Eliminar», se vuelve al editor (si se abrió desde ahí). */
+    var brushDelBack = false
+    /** La última imagen elegida como punta (para «Invertir») y si se usó al revés. */
+    var tipUri by mutableStateOf<android.net.Uri?>(null)
+    var tipInverted by mutableStateOf(false)
+    /** La punta que salió de [tipUri]: «Invertir» solo se ofrece en el pincel que la usa. */
+    var tipKey by mutableStateOf<String?>(null)
+
+    /** Guarda la lista de pinceles propios (en el hilo de archivos, con los ajustes de ahora). */
+    private fun saveMine() {
+        val snap = brushLib.list.map { it to (brush[it.id] ?: BrushLib.BASE).copy() }
+        store.io.execute { runCatching { brushLib.save(snap) } }
+    }
+
+    private fun addMine(name: String, kind: BrushKind, s: BrushSettings, select: Boolean): String {
+        val id = brushLib.newId()
+        val b = MyBrush(id, brushLib.freeName(name), kind)
+        val st = BrushJson.clamp(s.copy())
+        brushLib.add(b, st)
+        brush[id] = st
+        val c = st.copy()
+        rt.post { it.brushes[id] = c }
+        saveMine()
+        if (select) pickBrush(toolFor(kind), id)
+        return id
+    }
+
+    private fun toolFor(k: BrushKind) = when (k) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; else -> "paint" }
+
+    /** «Crear pincel»: uno redondo y sencillo, para la herramienta de ahora, y se abre el editor. */
+    fun createBrush() {
+        val k = when (tool) { "erase" -> BrushKind.ERASE; "smudge" -> BrushKind.SMUDGE; else -> BrushKind.PAINT }
+        val id = addMine("Mi pincel", k, BrushLib.BASE, true)
+        openEditor(id)
+    }
+
+    /** Una copia propia del pincel [id] (queda elegida); devuelve su id. */
+    fun duplicateBrush(id: String): String {
+        val d = Brushes.def(id)
+        val nid = addMine("Copia de ${d.name}", d.kind, brush[id] ?: d.defaults, true)
+        if (editBrush == id) editBrush = nid
+        say("Pincel duplicado: ${Brushes.def(nid).name}")
+        return nid
+    }
+
+    fun renameBrush(id: String, name: String) {
+        if (!brushLib.isMine(id)) return
+        brushLib.rename(id, name.trim().ifEmpty { "Mi pincel" })
+        saveMine()
+    }
+
+    fun setBrushKind(id: String, k: BrushKind) {
+        if (!brushLib.isMine(id) || brushLib.get(id)?.kind == k) return
+        brushLib.setKind(id, k)
+        saveMine()
+        shapes.refresh()
+    }
+
+    fun deleteBrush(id: String) {
+        if (!brushLib.isMine(id)) return
+        val name = Brushes.def(id).name
+        if (editBrush == id) { editBrush = null; if (dialog == "brush") dialog = null }
+        brushLib.remove(id)
+        brush.remove(id)
+        if (paintId == id) { paintId = "pluma"; setPref("pid", paintId) }
+        if (eraseId == id) { eraseId = "borrador"; setPref("eid", eraseId) }
+        if (smudgeId == id) { smudgeId = "dedo"; setPref("sid", smudgeId) }
+        if (lastBrush == id) { lastBrush = "pluma"; setPref("lastBrush", lastBrush) }
+        val gone = brushLib.dropUnusedTips(brush.values.map { it.tip }.toSet())
+        val cur = brushId()
+        rt.post { e -> e.brushes.remove(id); gone.forEach { e.dropTip(it) }; e.tool = cur; e.redraw() }
+        saveMine()
+        shapes.refresh()
+        say("Pincel «$name» eliminado")
+    }
+
+    fun openEditor(id: String) { editBrush = id; dialog = "brush" }
+
+    /** Una imagen como punta del pincel [id] (si es de fábrica, se crea una copia propia con esa punta). */
+    fun setTipImage(id: String, n: Int, a: ByteArray) {
+        val key = brushLib.addTip(n, a)
+        rt.post { it.setTipImage(key, n, a) }
+        val target = if (brushLib.isMine(id)) id else {
+            val d = Brushes.def(id)
+            addMine("Copia de ${d.name}", d.kind, brush[id] ?: d.defaults, true).also { editBrush = it }
+        }
+        setBrush(target) { it.tip = key }
+        tipKey = key
+        val gone = brushLib.dropUnusedTips(brush.values.map { it.tip }.toSet())
+        if (gone.isNotEmpty()) rt.post { e -> gone.forEach { e.dropTip(it) } }
+    }
+
+    /** Un pincel leído de un .trazopincel: queda en «Mis pinceles» y elegido. */
+    fun importBrush(b: BrushLib.Imported) {
+        val s = b.s.copy()
+        b.tip?.let { (n, a) -> val key = brushLib.addTip(n, a); rt.post { it.setTipImage(key, n, a) }; s.tip = key }
+        val id = addMine(b.name, b.kind, s, true)
+        say("Pincel «${Brushes.def(id).name}» importado")
+    }
+
+    /** Arma el .trazopincel del pincel [id] (en el hilo de archivos) y lo entrega a [done]. */
+    fun exportBrush(id: String, done: (java.io.File?) -> Unit) {
+        val d = Brushes.def(id)
+        val s = (brush[id] ?: d.defaults).copy()
+        val mine = brushLib.get(id)
+        store.io.execute {
+            val f = runCatching {
+                val dir = java.io.File(ctx.cacheDir, "pinceles").also { it.mkdirs(); it.listFiles()?.forEach { x -> x.delete() } }
+                val out = java.io.File(dir, Store.safeName(d.name) + ".trazopincel")
+                brushLib.export(mine, d.name, d.kind, s, out)
+                out
+            }.getOrNull()
+            main.post { done(f) }
+        }
+    }
+
+    // ---------- muestras de pinceles ----------
+
+    /** Una muestra hecha con el motor y los ajustes con que se hizo. */
+    class Sample(val key: String, val img: ImageBitmap)
+    /** Muestras por pincel, tamaño y color («id|w|h|rgb»). */
+    val samples = mutableStateMapOf<String, Sample>()
+    private val sampling = HashMap<String, String>()
+    private val sampleAgain = HashSet<String>()
+
+    private fun sampleKey(id: String): String {
+        val b = brush[id] ?: Brushes.def(id).defaults
+        return "${b.hashCode()}|${Brushes.def(id).kind}|${b}"
+    }
+
+    /**
+     * Pide la muestra del pincel [id] con sus ajustes de ahora. Mientras se hace, se sigue viendo la anterior; si los
+     * ajustes cambian mientras tanto, se hace otra con los últimos.
+     */
+    fun sample(id: String, w: Int, h: Int, rgb: Int) {
+        if (w < 8 || h < 8 || !Brushes.isBrush(id)) return
+        val pre = "$id|$w|$h|$rgb"
+        val key = sampleKey(id)
+        if (samples[pre]?.key == key) return
+        if (pre in sampling) { sampleAgain.add(pre); return }
+        sampling[pre] = key
+        val s = (brush[id] ?: Brushes.def(id).defaults).copy()
+        val kind = Brushes.def(id).kind
+        rt.post { e ->
+            // si falla, se deja de esperar (queda el dibujo aproximado) y se puede volver a pedir
+            val ib = try {
+                val px = e.brushSample(s, kind, w, h, rgb, boost = true)
+                val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                px.position(0); bm.copyPixelsFromBuffer(px)
+                bm.asImageBitmap()
+            } catch (t: Throwable) { android.util.Log.e("Trazo", "muestra del pincel", t); null }
+            main.post {
+                sampling.remove(pre)
+                if (ib != null) samples[pre] = Sample(key, ib)
+                if (sampleAgain.remove(pre) && ib != null) sample(id, w, h, rgb)
+            }
+        }
+    }
+
+    /**
+     * La zona de prueba del editor: los trazos [strokes] (px de la zona) con el pincel [id]. [done] llega siempre, en el
+     * hilo principal: con la imagen o, si no se pudo dibujar, con null.
+     */
+    fun padSample(id: String, w: Int, h: Int, rgb: Int, strokes: List<List<PenPoint>>, done: (ImageBitmap?) -> Unit) {
+        if (w < 8 || h < 8 || !Brushes.isBrush(id) || rt.failed != null) { main.post { done(null) }; return }
+        val s = (brush[id] ?: Brushes.def(id).defaults).copy()
+        val kind = Brushes.def(id).kind
+        val st = strokes.map { it.toList() }
+        rt.post { e ->
+            val ib = try {
+                val px = e.brushSample(s, kind, w, h, rgb, st.ifEmpty { null }, seed = 5L)
+                val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                px.position(0); bm.copyPixelsFromBuffer(px)
+                bm.asImageBitmap()
+            } catch (t: Throwable) { android.util.Log.e("Trazo", "zona de prueba", t); null }
+            main.post { done(ib) }
+        }
     }
 
     fun setPref(k: String, v: Any) {

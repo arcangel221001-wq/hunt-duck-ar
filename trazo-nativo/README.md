@@ -6,11 +6,52 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.1.1 se instala **encima de la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
+- La 2.2 se instala **encima de la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
-> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 41 pruebas;
-> - capturas de todas las pantallas de la interfaz con Robolectric.
+> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 50 pruebas;
+> - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
+>   pinceles propios.
+
+## Novedades de la 2.2: pinceles propios y vértices en curva o en punta
+
+### Pinceles propios
+
+- **Crear pincel:** en Pinceles, «Crear» hace uno nuevo y abre el **Editor de pinceles**. Los tuyos quedan en
+  **Mis pinceles**, el primer grupo de la biblioteca.
+- **Menú de cada pincel:** mantenlo apretado (o toca «⋯») para Editar, Duplicar, Compartir, Cambiar nombre y Eliminar. En
+  los de fábrica, Restablecer.
+- **Editor de pinceles:**
+  - arriba hay una **zona para probar** el pincel con el lápiz o el dedo; la pinta el motor, igual que en el lienzo;
+  - **Forma:** la punta (Redonda, Cuadrada, Tiza, Carbón, Salpicadura, Cerdas, Hoja, Estrella o **una imagen tuya**),
+    dureza, redondez, ángulo, giro al azar y **seguir el trazo** (la punta gira con la línea);
+  - **Trazo:** espaciado, dispersión, cantidad de estampas, variación de tamaño y de tinta, estabilización;
+  - **Afilado:** al empezar y al terminar el trazo;
+  - **Grano:** la textura del papel y su escala;
+  - **Presión:** tamaño y opacidad con la presión, tamaño mínimo;
+  - **General:** tamaño, opacidad y flujo.
+- **Una imagen como punta:** se recorta a la forma y lo oscuro (o lo opaco) es la tinta. «Invertir» la da vuelta.
+- **Compartir e importar:** «Compartir» manda el pincel como archivo **.trazopincel**, con su punta. Para agregarlo a «Mis
+  pinceles» en otra tableta, ábrelo con Trazo 2 o usa «Importar» en la biblioteca.
+- **Pinceles de fábrica:** también se ajustan en el editor. «Restablecer» los deja como venían y «Duplicar» crea una copia
+  tuya.
+- **Muestras reales:** la biblioteca muestra cada pincel dibujado por el motor, con sus ajustes de ahora.
+- **Pinceles nuevos de fábrica:**
+  - Pluma afilada (Entintado);
+  - Pincel seco y Tiza gruesa (Texturas);
+  - el grupo **Efectos**: Follaje, Salpicaduras y Estrellas.
+
+### Vértices: curva o punta
+
+- **Cada vértice** puede ser **Punta** (la línea hace una esquina) o **Curva** (la línea pasa suave).
+- **En la barra:**
+  - sin un vértice elegido, «Punta | Curva» cambia todos, y también los que pongas después;
+  - toca un vértice para cambiar **solo ese**, o tócalo dos veces seguidas;
+  - «A todos» copia su tipo a los demás y «Quitar» lo borra.
+- **Extremos:** el inicio y el final de una línea abierta quedan **Redondos** o **En punta** (afilados). Si el pincel tiene su
+  propio afilado y es más largo, se usa ese.
+- **En la pantalla:** las puntas se ven como rombos y las curvas como círculos.
+- **Formas rápidas:** lo mismo sirve para la polilínea y el polígono.
 
 ## 2.1.1: arreglo del «fantasma» al dibujar con Vértices
 
@@ -115,7 +156,7 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 
 - grabar el proceso (video del dibujo) y animación;
 - licuar, clonar y corregir;
-- importar pinceles;
+- importar pinceles hechos en otras apps (por ahora, solo archivos .trazopincel);
 - texto que se pueda editar después (ahora se vuelve imagen al ponerlo);
 - histograma en Curvas;
 - estilos de capa y 3D (se conservan al abrir y guardar un .trazo, pero no se ven ni se editan).

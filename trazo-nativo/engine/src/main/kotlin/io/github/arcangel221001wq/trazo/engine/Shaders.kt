@@ -39,20 +39,26 @@ void main(){
   o = mod(c.x + c.y, 2.0) < 1.0 ? u_a : u_b;
 }"""
 
-    /** Estampas del pincel, muchas por llamada: (x, y, radio, alfa) por instancia. */
+    /**
+     * Estampas del pincel, muchas por llamada: (x, y, radio, alfa) y la matriz 2 × 2 de la punta (su giro, y el reflejo en
+     * las copias de la simetría). [u_ext]: cuánto más grande es el cuadro que el radio (1,42 con una imagen girada).
+     */
     const val DAB_VS = """#version 300 es
 layout(location=0) in vec2 a_p;
 layout(location=1) in vec4 a_d;
+layout(location=2) in vec4 a_m;
 uniform mat3 u_m;
+uniform float u_ext;
 out vec2 v_q;
 out float v_a;
 out float v_r;
+out vec4 v_m;
 void main(){
-  float R = a_d.z + 1.0;
+  float R = a_d.z * u_ext + 1.0;
   vec2 q = (a_p * 2.0 - 1.0) * R;
   vec3 c = u_m * vec3(a_d.xy + q, 1.0);
   gl_Position = vec4(c.xy, 0.0, 1.0);
-  v_q = q; v_a = a_d.w; v_r = a_d.z;
+  v_q = q; v_a = a_d.w; v_r = a_d.z; v_m = a_m;
 }"""
 
     /** Punta redonda: dura con borde suavizado de 1 px, o degradado como la versión web (paradas 1 · 0,72 · 0,3 · 0). */
@@ -77,14 +83,23 @@ $TIP_FN
 in vec2 v_q;
 in float v_a;
 in float v_r;
+in vec4 v_m;
 out vec4 o;
-uniform vec2 u_rot;
 uniform float u_round;
+uniform int u_img;
+uniform sampler2D u_tip;
 void main(){
-  // punta elíptica (caligrafía): se gira y se aplasta la posición antes de medir la distancia
-  vec2 q = vec2(u_rot.x * v_q.x + u_rot.y * v_q.y, -u_rot.y * v_q.x + u_rot.x * v_q.y);
+  // la punta se gira (y se refleja en las copias de la simetría) y se aplasta antes de medir
+  vec2 q = vec2(v_m.x * v_q.x + v_m.y * v_q.y, v_m.z * v_q.x + v_m.w * v_q.y);
   q.y /= u_round;
-  float a = tip(length(q), v_r) * v_a;
+  float a;
+  if (u_img == 1) {
+    // una imagen: el cuadrado de la estampa es la imagen entera; fuera de ella no hay tinta
+    vec2 uv = q / (2.0 * v_r) + 0.5;
+    float t = texture(u_tip, clamp(uv, 0.0, 1.0)).r;
+    a = t * step(0.0, uv.x) * step(0.0, uv.y) * step(uv.x, 1.0) * step(uv.y, 1.0);
+  } else a = tip(length(q), v_r);
+  a *= v_a;
   o = vec4(a, a, a, a);
 }"""
 
@@ -105,7 +120,8 @@ in vec2 v_t;
 out vec4 o;
 void main(){
   float m = texture(u_mask, v_t).r;
-  if (u_hasPred > 0.5) m = max(m, texture(u_pred, v_t).r);
+  // lo provisional (predicción y la cola del afilado) se suma como otra estampa: c = m + p·(1 − m)
+  if (u_hasPred > 0.5) { float pr = texture(u_pred, v_t).r; m = m + pr - m * pr; }
   float a = clamp(m, 0.0, 1.0) * u_op;
   if (u_grainAmt > 0.0) {
     float gr = texture(u_grain, v_t * u_grainK).r;
@@ -303,9 +319,16 @@ in vec4 v_w;
 in vec4 v_c;
 out vec4 o;
 void main(){
-  float u = clamp(v_q.x, 0.0, v_len);
-  float d = length(vec2(v_q.x - u, v_q.y));
-  float a = clamp(v_w.x * 0.5 - d + 0.5, 0.0, 1.0);
+  float a;
+  if (v_w.w > 0.5) {
+    // sin puntas redondas: un rectángulo (los nodos en punta son cuadrados girados)
+    float ex = min(v_q.x, v_len - v_q.x);
+    a = clamp(v_w.x * 0.5 - abs(v_q.y) + 0.5, 0.0, 1.0) * clamp(ex + 0.5, 0.0, 1.0);
+  } else {
+    float u = clamp(v_q.x, 0.0, v_len);
+    float d = length(vec2(v_q.x - u, v_q.y));
+    a = clamp(v_w.x * 0.5 - d + 0.5, 0.0, 1.0);
+  }
   if (v_w.y > 0.0 && mod(v_q.x + v_w.z, v_w.y * 2.0) > v_w.y) a = 0.0;
   o = v_c * a;
 }"""
