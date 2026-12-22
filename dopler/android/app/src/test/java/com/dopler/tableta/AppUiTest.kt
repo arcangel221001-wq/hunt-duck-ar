@@ -32,7 +32,9 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.time.Duration
@@ -316,24 +318,38 @@ class AppUiTest {
         }
     }
 
-    /** Conectada «por Wi-Fi»; al enchufar el cable se pasa sola a él (menos retraso). */
+    /**
+     * Conectada por la red (con PIN, como por Wi-Fi); al enchufar el cable se
+     * pasa sola a él (menos retraso).
+     */
     @Test
     fun pluggingTheCableSwitchesFromWifi() {
         assumeTrue("el puerto ${Wire.DEFAULT_PORT} está ocupado", runCatching { ServerSocket(Wire.DEFAULT_PORT).close() }.isSuccess)
+        // Una IP de esta máquina en la red (no 127.x): la PC la trata como Wi-Fi.
+        val lan = NetworkInterface.getNetworkInterfaces().asSequence()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.asSequence() }
+            .firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            ?.hostAddress
+        assumeTrue("esta máquina no tiene una IP de red", lan != null)
         val port = startServer(Wire.DEFAULT_PORT)
         val ctx = ApplicationProvider.getApplicationContext<DoplerApp>()
-        // 0.0.0.0 llega a esta misma PC, pero la app no lo toma por el cable: hace de Wi-Fi.
-        launch(TabletActivity::class.java, TabletActivity.intent(ctx, "0.0.0.0", port, "PC de prueba")) { ctl ->
+        launch(TabletActivity::class.java, TabletActivity.intent(ctx, lan!!, port, "PC de prueba")) { ctl ->
             val a = ctl.get()
-            waitUntil(10_000, "no se conectó por «Wi-Fi»") { a.ui.connected }
-            assertEquals("0.0.0.0", a.currentHost)
+            // Por la red la PC pide el PIN que muestra en su ventana.
+            waitUntil(10_000, "no pidió el PIN por la red") { a.ui.pin != null }
+            val pin = waitLine(Regex("PIN en la tableta:\\s+(\\d{3}) (\\d{3})"))
+            a.submitPin(pin.groupValues[1] + pin.groupValues[2])
+            waitUntil(10_000, "no se conectó por la red") { a.ui.connected }
+            waitLine(Regex("Conectada «.+» por Wi-Fi/red"))
+            assertEquals(lan, a.currentHost)
             val mark = lines.size
             // Android avisa que se conectó el cable USB.
             @Suppress("DEPRECATION")
             ctx.sendStickyBroadcast(Intent(UsbCable.ACTION_USB_STATE).putExtra(UsbCable.EXTRA_CONNECTED, true))
             waitUntil(10_000, "no se pasó al cable") { a.currentHost == "127.0.0.1" && a.ui.connected }
             waitLine(Regex("Desconectada «.+»"), from = mark)
-            waitLine(Regex("Conectada «.+»"), from = mark)
+            waitLine(Regex("Conectada «.+» por cable USB"), from = mark)
         }
     }
 

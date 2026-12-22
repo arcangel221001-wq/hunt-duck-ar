@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -411,16 +412,35 @@ func TestADBReportsMissingAppAndReverseErrors(t *testing.T) {
 
 // Contra el adb de verdad (si DOPLER_REAL_ADB apunta a uno): el saludo, la
 // lista que avisa y el error de una tableta que no existe.
+// TestRealADBProtocol usa el adb de verdad (DOPLER_REAL_ADB = ruta de adb, o
+// «descargar» para bajarlo como la primera vez). Inicia su servidor en un
+// puerto aparte, como Dopler cuando adb no está corriendo, y habla con él.
 func TestRealADBProtocol(t *testing.T) {
 	path := os.Getenv("DOPLER_REAL_ADB")
 	if path == "" {
 		t.Skip("DOPLER_REAL_ADB no está definido")
 	}
-	a := &ADB{Path: path, Port: 47800, Logf: t.Logf}
 	ctx := context.Background()
+	if path == "descargar" {
+		var err error
+		if path, err = InstallADB(ctx, filepath.Join(t.TempDir(), "platform-tools"), t.Logf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if os.Getenv("ANDROID_ADB_SERVER_PORT") == "" {
+		t.Setenv("ANDROID_ADB_SERVER_PORT", "5199")
+	}
+	a := &ADB{Path: path, Port: 47800, Logf: t.Logf}
+	t.Cleanup(func() {
+		out, err := a.run(context.Background(), "kill-server")
+		t.Logf("adb kill-server: %v %s", err, strings.TrimSpace(out))
+		time.Sleep(500 * time.Millisecond) // que suelte sus archivos antes de borrarlos
+	})
+	start := time.Now()
 	if err := a.startServer(ctx); err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("adb start-server tardó %v", time.Since(start).Round(time.Millisecond))
 	c, r, err := a.openTrack(ctx)
 	if err != nil {
 		t.Fatal(err)

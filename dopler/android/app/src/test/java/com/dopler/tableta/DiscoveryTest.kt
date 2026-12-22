@@ -5,7 +5,6 @@ import com.dopler.tableta.net.FoundPc
 import com.dopler.tableta.net.Frames
 import com.dopler.tableta.net.Wire
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -38,9 +37,9 @@ class DiscoveryTest {
         val end = System.currentTimeMillis() + timeoutMs
         while (true) {
             val left = end - System.currentTimeMillis()
-            if (left <= 0) fail(what)
-            val list = q.poll(left, TimeUnit.MILLISECONDS) ?: fail(what)
-            if (ok(list as List<FoundPc>)) return
+            if (left <= 0) throw AssertionError(what)
+            val list = q.poll(left, TimeUnit.MILLISECONDS) ?: throw AssertionError(what)
+            if (ok(list)) return
         }
     }
 

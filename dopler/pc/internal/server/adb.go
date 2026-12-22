@@ -120,6 +120,9 @@ func (a *ADB) run(ctx context.Context, args ...string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, a.Path, args...)
 	hideWindow(cmd)
+	// Si algún proceso que adb deja corriendo se queda con la salida, no
+	// esperar por ella más de un momento tras el límite.
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -205,11 +208,31 @@ func (a *ADB) startServer(ctx context.Context) error {
 	if a.Path == "" {
 		return errors.New("no se encontró adb")
 	}
-	out, err := a.run(ctx, "start-server")
-	if err != nil && strings.TrimSpace(out) != "" {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(out))
+	// La salida va a un archivo y no a una tubería: en Windows, el servidor
+	// de adb que queda corriendo hereda lo que tenía abierto la orden, y si
+	// fuera una tubería, «adb start-server» no terminaría nunca para Dopler.
+	f, err := os.CreateTemp("", "dopler-adb-*.txt")
+	if err != nil {
+		return err
 	}
-	return err
+	defer os.Remove(f.Name())
+	defer f.Close()
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, a.Path, "start-server")
+	hideWindow(cmd)
+	cmd.Stdout, cmd.Stderr = f, f
+	if err := cmd.Run(); err != nil {
+		var out []byte
+		if _, serr := f.Seek(0, io.SeekStart); serr == nil {
+			out, _ = io.ReadAll(io.LimitReader(f, 4096))
+		}
+		if msg := strings.TrimSpace(string(out)); msg != "" {
+			return fmt.Errorf("%v: %s", err, msg)
+		}
+		return err
+	}
+	return nil
 }
 
 // track sigue la lista de tabletas hasta que se corte la conexión con adb.
