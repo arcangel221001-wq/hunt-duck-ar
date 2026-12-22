@@ -68,6 +68,7 @@ private enum class Kind(val label: String) {
     ERASER("Borrador sí/no"),
     TOUCH("Tacto sí/no"),
     MONITOR("Cambiar monitor"),
+    MIRROR("Pantalla de la PC sí/no"),
     SETTINGS("Ajustes"),
     DISCONNECT("Desconectar"),
 }
@@ -80,6 +81,7 @@ private fun kindOf(a: Action) = when (a) {
     Action.EraserToggle -> Kind.ERASER
     Action.TouchToggle -> Kind.TOUCH
     Action.NextMonitor -> Kind.MONITOR
+    Action.MirrorToggle -> Kind.MIRROR
     Action.OpenSettings -> Kind.SETTINGS
     Action.Disconnect -> Kind.DISCONNECT
     Action.Menu, Action.None -> Kind.KEYS
@@ -231,6 +233,7 @@ private fun ItemDialog(initial: MenuItem?, onDismiss: () -> Unit, onSave: (MenuI
                         Kind.ERASER -> Action.EraserToggle
                         Kind.TOUCH -> Action.TouchToggle
                         Kind.MONITOR -> Action.NextMonitor
+                        Kind.MIRROR -> Action.MirrorToggle
                         Kind.SETTINGS -> Action.OpenSettings
                         Kind.DISCONNECT -> Action.Disconnect
                     }

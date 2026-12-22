@@ -49,6 +49,7 @@ import com.dopler.tableta.settings.Action
 import com.dopler.tableta.settings.AreaMode
 import com.dopler.tableta.settings.Corner
 import com.dopler.tableta.settings.KeyChord
+import com.dopler.tableta.settings.MirrorQuality
 import com.dopler.tableta.settings.Orientation
 import com.dopler.tableta.settings.Presets
 import com.dopler.tableta.settings.SideButton
@@ -193,6 +194,8 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
     var side by remember { mutableStateOf(s.sideButton) }
     var tilt by remember { mutableStateOf(s.tiltEnabled) }
     var areaMode by remember { mutableStateOf(s.areaMode) }
+    var mirror by remember { mutableStateOf(s.mirrorScreen) }
+    var mirrorQuality by remember { mutableStateOf(s.mirrorQuality) }
     var orientation by remember { mutableStateOf(s.orientation) }
     var corner by remember { mutableStateOf(s.menuCorner) }
     var showInk by remember { mutableStateOf(s.showInk) }
@@ -302,12 +305,32 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
                 Hint("En Samsung, si el botón abre «Air command», desactiva en Ajustes → S Pen la opción de abrirlo con el botón.")
             }
 
+            Section("Pantalla de la PC") {
+                SwitchRow(
+                    "Ver la pantalla de la PC en la tableta",
+                    mirror,
+                    "Dibuja viendo la imagen ahí mismo, como en un monitor de dibujo. El trazo aparece al instante en la tableta y la imagen de la PC lo alcanza enseguida.",
+                ) {
+                    mirror = it
+                    s.mirrorScreen = it
+                }
+                if (mirror) {
+                    Text("Calidad de la imagen", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                    ChoiceList(MirrorQuality.entries, mirrorQuality, { it.label }, { it.description }) {
+                        mirrorQuality = it
+                        s.mirrorQuality = it
+                    }
+                    Hint("Por cable USB hay menos retraso que por Wi-Fi. La PC necesita Dopler 1.1 en Windows.")
+                }
+            }
+
             Section("Pantalla de la tableta") {
                 Text("Zona activa", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 ChoiceList(AreaMode.entries, areaMode, { it.label }, { it.description }) {
                     areaMode = it
                     s.areaMode = it
                 }
+                if (mirror) Hint("Con la pantalla de la PC, la zona siempre tiene la forma del monitor: así el lápiz cae justo donde ves.")
                 Text("Orientación", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
                 ChoiceList(Orientation.entries, orientation, { it.label }) {
                     orientation = it

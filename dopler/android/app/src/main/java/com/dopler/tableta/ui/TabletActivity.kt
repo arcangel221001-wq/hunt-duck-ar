@@ -32,14 +32,18 @@ import com.dopler.tableta.net.Connection
 import com.dopler.tableta.net.Monitor
 import com.dopler.tableta.net.MouseMsg
 import com.dopler.tableta.net.PenSample
+import com.dopler.tableta.net.ScreenStartMsg
 import com.dopler.tableta.net.SessionInfo
 import com.dopler.tableta.net.TouchFrame
 import com.dopler.tableta.net.Wire
+import com.dopler.tableta.screen.ScreenMirror
 import com.dopler.tableta.settings.Action
+import com.dopler.tableta.settings.AreaMode
 import com.dopler.tableta.settings.Corner
 import com.dopler.tableta.settings.KeyChord
 import com.dopler.tableta.settings.MenuItem
 import com.dopler.tableta.settings.TouchMode
+import kotlin.math.roundToInt
 
 /** Estado de la capa de Compose (menú, PIN, errores). */
 class TabletUi {
@@ -55,6 +59,10 @@ class TabletUi {
     var items by mutableStateOf(emptyList<MenuItem>())
     var os by mutableIntStateOf(Wire.OS_OTHER)
     var connected by mutableStateOf(false)
+    /** Se está mostrando la pantalla de la PC. */
+    var mirror by mutableStateOf(false)
+    /** La PC conectada puede mandar su pantalla. */
+    var mirrorAvailable by mutableStateOf(false)
 }
 
 data class PinRequest(val server: String, val attempts: Int, val error: String?, val serial: Int)
@@ -64,6 +72,7 @@ interface OverlayCallbacks {
     fun runItem(item: MenuItem)
     fun toggleEraser()
     fun toggleTouch()
+    fun toggleMirror()
     fun nextMonitor()
     fun openSettings()
     fun editMenu()
@@ -95,7 +104,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
     private lateinit var controller: InputController
     private lateinit var wifi: WifiKeeper
 
-    private var conn: Connection? = null
+    @Volatile private var conn: Connection? = null
     private var session: SessionInfo? = null
     private var refreshHz = 60f
     private var started = false
@@ -104,6 +113,13 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
     private var monitorIndex = 0
     private var pinSerial = 0
     private val held = LinkedHashSet<String>()
+
+    /** La pantalla de la PC (se dibuja debajo de la tinta). */
+    private val mirror = ScreenMirror()
+    private var mirrorOn = false
+    private var lastScreenStart: String? = null
+    private var mirrorStatusShown = false
+    private var lastResyncMs = 0L
 
     private val interactive: Boolean get() = ui.menuOpen || ui.pin != null || ui.fatal != null
     private val reconnectTask = Runnable { if (started && conn == null) connect() }
@@ -133,6 +149,21 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         enterImmersive(root)
 
         controller = InputController(surface, area, penConfig, touchConfig, this)
+        mirror.callbacks = object : ScreenMirror.Callbacks {
+            override fun ack(frame: Int) {
+                conn?.ackScreen(frame) // desde el hilo de dibujo: el envío no bloquea
+            }
+
+            override fun redraw() = surface.requestRender()
+
+            override fun status(code: Int, message: String) {
+                main.post { onMirrorStatus(code, message) }
+            }
+
+            override fun resync() {
+                main.post { resyncMirror() }
+            }
+        }
         applySettings()
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
             if (r - l != orr - ol || b - t != ob - ot) updateGeometry()
@@ -171,7 +202,13 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         session = null
         ui.connected = false
         ui.pin = null
+        resetMirror()
         wifi.release()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        mirror.close()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -256,7 +293,10 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         val w = root.width
         val h = root.height
         if (w <= 0 || h <= 0) return
-        area.update(w, h, settings.areaMode, targetAspect())
+        // Con la pantalla de la PC, la zona tiene la forma del monitor: el lápiz
+        // cae exactamente donde se ve.
+        val mode = if (mirrorWanted()) AreaMode.KEEP_ASPECT else settings.areaMode
+        area.update(w, h, mode, targetAspect())
         ink.area = RectF(area.left, area.top, area.left + area.width, area.top + area.height)
         controller.setGeometry(w, h, resources.displayMetrics.xdpi / 25.4f)
         val d = resources.displayMetrics.density
@@ -273,6 +313,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         controller.touch.menuButton = rect?.let { floatArrayOf(it.left, it.top, it.right, it.bottom) }
         ink.areaLabel = monitorText()
         ui.monitorLabel = monitorText()
+        updateMirror()
         surface.requestRender()
     }
 
@@ -294,6 +335,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         main.removeCallbacks(reconnectTask)
         ui.fatal = null
         val c = Connection(host, port, deviceInfo(refreshHz), app.tokens, this, connectionOptions(this, settings.useUdp))
+        c.screenSink = mirror
         conn = c
         ink.setStatus("Conectando con $label…", Color.rgb(200, 200, 220), sticky = true)
         surface.requestRender()
@@ -340,6 +382,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
             is Connection.Status.Connected -> {
                 val info = s.session
                 session = info
+                resetMirror()
                 retryDelayMs = 0
                 ui.pin = null
                 ui.fatal = null
@@ -354,14 +397,17 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
                 if (!info.local) settings.lastHost = host
                 pcTouch = info.touch
                 limitTouchToPc()
+                ui.mirrorAvailable = info.screen
                 var warn = if (!info.nativePressure) " · sin presión (modo mouse)" else ""
                 if (!info.touch) warn += " · sin táctil en esta PC"
+                if (settings.mirrorScreen && !info.screen) warn += " · sin imagen de la PC"
                 ink.setStatus("✓ Conectado a ${info.serverName}$warn", Color.rgb(105, 240, 174), sticky = false)
                 haptic()
             }
             is Connection.Status.Closed -> {
                 if (conn === c) conn = null
                 session = null
+                resetMirror()
                 ui.connected = false
                 ui.pin = null
                 held.clear()
@@ -423,6 +469,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
             Action.EraserToggle -> toggleEraser()
             Action.TouchToggle -> toggleTouch()
             Action.NextMonitor -> nextMonitor()
+            Action.MirrorToggle -> toggleMirror()
             Action.OpenSettings -> openSettings()
             Action.Disconnect -> disconnect()
         }
@@ -490,6 +537,87 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         ui.touchOn = on
         if (!on) controller.touch.releaseAll(android.os.SystemClock.uptimeMillis() * 1_000_000L)
         feedback(if (on) "Tacto en la PC: sí" else "Tacto en la PC: no (los gestos siguen)")
+    }
+
+    // ------------------------------------------------------------------
+    // Pantalla de la PC
+
+    /** La PC manda su pantalla y el usuario la quiere ver. */
+    private fun mirrorWanted(): Boolean = settings.mirrorScreen && session?.screen == true
+
+    /**
+     * Pide (o deja de pedir) la pantalla de la PC con el tamaño en que se va a
+     * mostrar. Se vuelve a pedir si cambia la zona (giro, otro monitor) o la
+     * calidad; [force] la pide aunque nada cambió (imagen completa de nuevo).
+     */
+    private fun updateMirror(force: Boolean = false) {
+        val c = conn ?: return
+        if (session == null || !started) return
+        if (!mirrorWanted()) {
+            if (mirrorOn) c.stopScreen()
+            resetMirror()
+            return
+        }
+        val q = settings.mirrorQuality
+        val w = (area.width * q.scale).roundToInt().coerceIn(1, 65535)
+        val h = (area.height * q.scale).roundToInt().coerceIn(1, 65535)
+        val fps = refreshHz.roundToInt().coerceIn(1, 255)
+        val key = "${w}x$h@$fps/${q.jpeg}"
+        ink.mirror = mirror
+        ink.inkFadeMs = MIRROR_INK_FADE_MS
+        ui.mirror = true
+        if (!force && mirrorOn && key == lastScreenStart) return
+        c.startScreen(ScreenStartMsg(w, h, fps, q.jpeg))
+        mirrorOn = true
+        lastScreenStart = key
+    }
+
+    /** Olvida la transmisión (sin avisar a la PC: la sesión ya terminó o empieza). */
+    private fun resetMirror() {
+        mirrorOn = false
+        lastScreenStart = null
+        mirror.clear()
+        ink.mirror = null
+        ink.inkFadeMs = INK_FADE_MS
+        ui.mirror = false
+        if (mirrorStatusShown) {
+            mirrorStatusShown = false
+            ink.setStatus("", Color.WHITE, sticky = false)
+        }
+    }
+
+    private fun onMirrorStatus(code: Int, message: String) {
+        if (!mirrorOn) return
+        if (code == Wire.SCREEN_OK) {
+            if (mirrorStatusShown) {
+                mirrorStatusShown = false
+                ink.setStatus("", Color.WHITE, sticky = false)
+            }
+        } else {
+            mirrorStatusShown = true
+            // Pausa (pantalla bloqueada, aviso de Windows): queda hasta que vuelve.
+            ink.setStatus("Pantalla de la PC: $message", Color.rgb(255, 213, 79), sticky = code == Wire.SCREEN_PAUSED)
+        }
+        surface.requestRender()
+    }
+
+    /** Algo llegó mal: pedir la imagen completa otra vez (como mucho una vez por segundo). */
+    private fun resyncMirror() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!mirrorOn || now - lastResyncMs < 1000) return
+        lastResyncMs = now
+        updateMirror(force = true)
+    }
+
+    override fun toggleMirror() {
+        val s = session
+        if (s != null && !s.screen) {
+            feedback("Esta PC no envía su pantalla (necesita Dopler 1.1 en Windows)")
+            return
+        }
+        settings.mirrorScreen = !settings.mirrorScreen
+        updateGeometry()
+        feedback(if (settings.mirrorScreen) "Pantalla de la PC: sí" else "Pantalla de la PC: no")
     }
 
     override fun nextMonitor() {
@@ -584,6 +712,10 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
     }
 
     companion object {
+        /** Estela de tinta normal y con la pantalla de la PC (la imagen real la alcanza enseguida). */
+        const val INK_FADE_MS = 1200L
+        const val MIRROR_INK_FADE_MS = 350L
+
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
         const val EXTRA_NAME = "name"

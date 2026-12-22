@@ -99,6 +99,7 @@ private fun QuickMenu(ui: TabletUi, cb: OverlayCallbacks) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilterChip(selected = ui.eraser, onClick = cb::toggleEraser, label = { Text("Borrador") })
                     FilterChip(selected = ui.touchOn, onClick = cb::toggleTouch, label = { Text("Tacto en la PC") })
+                    if (ui.mirrorAvailable) FilterChip(selected = ui.mirror, onClick = cb::toggleMirror, label = { Text("Pantalla de la PC") })
                     FilterChip(selected = false, onClick = cb::nextMonitor, label = { Text("Monitor ▸") })
                     FilterChip(selected = false, onClick = cb::editMenu, label = { Text("Editar menú") })
                     FilterChip(selected = false, onClick = cb::openSettings, label = { Text("Ajustes") })
@@ -127,7 +128,8 @@ private fun QuickMenu(ui: TabletUi, cb: OverlayCallbacks) {
 @Composable
 private fun Tile(item: MenuItem, ui: TabletUi, cb: OverlayCallbacks) {
     val a = item.action
-    val active = (a is Action.Hold && a.chord in ui.held) || (a == Action.EraserToggle && ui.eraser) || (a == Action.TouchToggle && !ui.touchOn)
+    val active = (a is Action.Hold && a.chord in ui.held) || (a == Action.EraserToggle && ui.eraser) || (a == Action.TouchToggle && !ui.touchOn) ||
+        (a == Action.MirrorToggle && ui.mirror)
     val detail = when (a) {
         is Action.Keys -> KeyChord.pretty(a.chord, ui.os)
         is Action.Hold -> "mantener " + KeyChord.pretty(a.chord, ui.os)
@@ -136,6 +138,7 @@ private fun Tile(item: MenuItem, ui: TabletUi, cb: OverlayCallbacks) {
         Action.EraserToggle -> "borrador"
         Action.TouchToggle -> "tacto"
         Action.NextMonitor -> "monitor"
+        Action.MirrorToggle -> "pantalla de la PC"
         Action.OpenSettings -> "ajustes"
         Action.Disconnect -> "desconectar"
         Action.Menu, Action.None -> ""

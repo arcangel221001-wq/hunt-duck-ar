@@ -71,7 +71,7 @@ class SettingsLogicTest {
     fun actionsRoundTrip() {
         val all = listOf(
             Action.Undo, Action.Redo, Action.Menu, Action.None, Action.Keys("mod+s"), Action.Hold("espacio"),
-            Action.EraserToggle, Action.TouchToggle, Action.NextMonitor, Action.OpenSettings, Action.Disconnect,
+            Action.EraserToggle, Action.TouchToggle, Action.NextMonitor, Action.MirrorToggle, Action.OpenSettings, Action.Disconnect,
         )
         for (a in all) assertEquals(a, Action.decode(a.encode()))
         assertEquals(Action.None, Action.decode("basura"))

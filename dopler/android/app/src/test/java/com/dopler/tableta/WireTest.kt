@@ -14,13 +14,20 @@ import com.dopler.tableta.net.PairFail
 import com.dopler.tableta.net.PenSample
 import com.dopler.tableta.net.PingMsg
 import com.dopler.tableta.net.ProtocolException
+import com.dopler.tableta.net.ScreenFormat
+import com.dopler.tableta.net.ScreenFrameMsg
+import com.dopler.tableta.net.ScreenStartMsg
+import com.dopler.tableta.net.ScreenStatus
+import com.dopler.tableta.net.ScreenTile
 import com.dopler.tableta.net.Screens
 import com.dopler.tableta.net.ServerHello
 import com.dopler.tableta.net.Str
 import com.dopler.tableta.net.TouchContact
 import com.dopler.tableta.net.TouchFrame
+import com.dopler.tableta.net.U32
 import com.dopler.tableta.net.Udp
 import com.dopler.tableta.net.Welcome
+import com.dopler.tableta.net.Wire
 import com.dopler.tableta.net.hexToBytes
 import com.dopler.tableta.net.toHex
 import org.json.JSONArray
@@ -68,6 +75,7 @@ class WireTest {
         val checked = setOf(
             "server_hello", "hello", "welcome", "screens", "pen_batch", "touch_frame", "keys", "mouse",
             "config", "ping", "udp", "announce", "discovery_query", "pair_fail", "error", "str", "frame",
+            "screen_start", "screen_ack", "screen_format", "screen_tile", "screen_frame", "screen_status",
         )
         for (v in vectors) assertTrue("tipo sin prueba: ${v.getString("kind")}", v.getString("kind") in checked)
     }
@@ -230,6 +238,71 @@ class WireTest {
     }
 
     @Test
+    fun screenMessages() {
+        vec("pantalla_pedir").let { v ->
+            val f = v.getJSONObject("fields")
+            val m = ScreenStartMsg(f.getInt("maxW"), f.getInt("maxH"), f.getInt("fps"), f.getInt("quality"), f.getInt("flags"))
+            assertEquals(v.getString("hex"), m.encode().toHex())
+            val back = ScreenStartMsg.decode(v.getString("hex").hexToBytes())
+            assertEquals(2560, back.maxW)
+            assertEquals(80, back.quality)
+        }
+        vec("pantalla_acuse").let { v ->
+            val frame = v.getJSONObject("fields").getLong("frame")
+            assertEquals(v.getString("hex"), U32.encode(frame.toInt()).toHex())
+        }
+        vec("pantalla_formato").let { v ->
+            val f = v.getJSONObject("fields")
+            val m = ScreenFormat.decode(v.getString("hex").hexToBytes())
+            assertEquals(f.getInt("stream"), m.stream)
+            assertEquals(f.getInt("w"), m.w)
+            assertEquals(f.getInt("h"), m.h)
+            assertEquals(f.getInt("tile"), m.tile)
+            assertEquals(f.getInt("scale"), m.scale)
+            assertEquals(f.getInt("method"), m.method)
+            assertEquals(f.getInt("srcX"), m.srcX)
+            assertEquals(f.getInt("srcY"), m.srcY)
+            assertEquals(f.getInt("srcW"), m.srcW)
+            assertEquals(f.getInt("srcH"), m.srcH)
+            assertEquals(v.getString("hex"), m.encode().toHex())
+        }
+        for (name in listOf("pantalla_mosaico_jpeg", "pantalla_mosaico_solido")) {
+            val v = vec(name)
+            val f = v.getJSONObject("fields")
+            val m = ScreenTile.decode(v.getString("hex").hexToBytes())
+            assertEquals(f.getInt("stream"), m.stream)
+            assertEquals(f.getInt("frame"), m.frame)
+            assertEquals(f.getInt("x"), m.x)
+            assertEquals(f.getInt("y"), m.y)
+            assertEquals(f.getInt("w"), m.w)
+            assertEquals(f.getInt("h"), m.h)
+            assertEquals(f.getInt("kind"), m.kind)
+            assertEquals(f.getString("data"), m.data().toHex())
+            assertEquals(v.getString("hex"), m.encode().toHex())
+            if (m.kind == Wire.TILE_SOLID) assertEquals(0xFF336699.toInt(), m.solidColor)
+        }
+        vec("pantalla_cuadro").let { v ->
+            val f = v.getJSONObject("fields")
+            val m = ScreenFrameMsg.decode(v.getString("hex").hexToBytes())
+            assertEquals(f.getInt("stream"), m.stream)
+            assertEquals(f.getInt("frame"), m.frame)
+            assertEquals(f.getInt("tiles"), m.tiles)
+            assertEquals(f.getInt("cursorX"), m.cursorX)
+            assertEquals(f.getInt("cursorY"), m.cursorY)
+            assertEquals(f.getInt("flags"), m.flags)
+            assertTrue(m.cursorVisible)
+            assertEquals(v.getString("hex"), m.encode().toHex())
+        }
+        vec("pantalla_estado").let { v ->
+            val f = v.getJSONObject("fields")
+            val m = ScreenStatus.decode(v.getString("hex").hexToBytes())
+            assertEquals(f.getInt("code"), m.code)
+            assertEquals(f.getString("message"), m.message)
+            assertEquals(v.getString("hex"), m.encode().toHex())
+        }
+    }
+
+    @Test
     fun rejectsMalformed() {
         val bad = listOf(
             { ServerHello.decode("44504c5201".hexToBytes()) },
@@ -241,6 +314,12 @@ class WireTest {
             { Announce.decode("44504c440101".hexToBytes()) },
             { MessageReader(ByteArrayInputStream("00000000".hexToBytes() + byteArrayOf(0))).read() },
             { MessageReader(ByteArrayInputStream("ffffff7f20".hexToBytes())).read() },
+            // pantalla: formato sin tamaño, mosaico vacío, sólido sin color, JPEG sin datos, cuadro corto
+            { ScreenFormat.decode(ScreenFormat(1, 0, 10, 256, 1, 0, 0, 0, 10, 10).encode()) },
+            { ScreenTile.decode(ScreenTile.of(1, 1, 0, 0, 0, 16, Wire.TILE_JPEG, byteArrayOf(1)).encode()) },
+            { ScreenTile.decode(ScreenTile.of(1, 1, 0, 0, 16, 16, Wire.TILE_SOLID, byteArrayOf(1, 2, 3)).encode()) },
+            { ScreenTile.decode(ScreenTile.of(1, 1, 0, 0, 16, 16, Wire.TILE_JPEG, ByteArray(0)).encode()) },
+            { ScreenFrameMsg.decode("0100000002000000".hexToBytes()) },
         )
         for ((i, f) in bad.withIndex()) {
             try {

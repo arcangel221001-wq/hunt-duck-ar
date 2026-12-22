@@ -15,6 +15,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.dopler.tableta.input.FingerView
+import com.dopler.tableta.screen.ScreenMirror
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,6 +54,8 @@ class InkState {
     @Volatile var showTouches = false
     /** Cuánto dura la estela de tinta en la tableta. */
     @Volatile var inkFadeMs = 1200L
+    /** La pantalla de la PC, que se dibuja debajo de todo (null: no se muestra). */
+    @Volatile var mirror: ScreenMirror? = null
 
     fun addPoint(x: Float, y: Float, width: Float) {
         synchronized(lock) {
@@ -198,6 +201,13 @@ class TabletSurface(context: Context, val ink: InkState) : SurfaceView(context),
             strokeWidth = 1.5f * density
             color = Color.argb(200, 255, 255, 255)
         }
+        /** Contorno oscuro: el cursor se ve sobre un lienzo blanco de la PC. */
+        private val cursorEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f * density
+            color = Color.argb(150, 0, 0, 0)
+        }
+        private val dotEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 0, 0, 0) }
         private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val finger = Paint(Paint.ANTI_ALIAS_FLAG)
         private val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(200, 30, 30, 44) }
@@ -252,9 +262,12 @@ class TabletSurface(context: Context, val ink: InkState) : SurfaceView(context),
             } ?: return false
             val now = SystemClock.uptimeMillis()
             var animating = false
+            val mirror = ink.mirror
+            var shown = ScreenMirror.NONE
             try {
                 c.drawColor(bg)
                 val a = ink.area
+                if (mirror != null) shown = mirror.render(c, a, ink.showCursor && !ink.penInRange, density)
                 val w = c.width.toFloat()
                 val h = c.height.toFloat()
                 if (a.width() > 0f && (a.left > 0.5f || a.top > 0.5f || a.right < w - 0.5f || a.bottom < h - 0.5f)) {
@@ -264,7 +277,7 @@ class TabletSurface(context: Context, val ink: InkState) : SurfaceView(context),
                     c.drawRect(a.right, a.top, w, a.bottom, outside)
                     c.drawRect(a, border)
                 }
-                if (ink.areaLabel.isNotEmpty()) {
+                if (ink.areaLabel.isNotEmpty() && mirror?.hasImage != true) {
                     c.drawText(ink.areaLabel, a.left + 12f * density, a.bottom - 12f * density, label)
                 }
 
@@ -282,10 +295,13 @@ class TabletSurface(context: Context, val ink: InkState) : SurfaceView(context),
 
                 if (ink.showCursor && ink.penInRange) {
                     if (ink.penContact) {
+                        c.drawCircle(ink.penX, ink.penY, 3.5f * density, dotEdge)
                         c.drawCircle(ink.penX, ink.penY, 2.5f * density, dot)
                     } else {
-                        cursor.color = if (ink.penEraser) Color.argb(220, 255, 120, 120) else Color.argb(200, 255, 255, 255)
+                        cursor.color = if (ink.penEraser) Color.argb(220, 255, 120, 120) else Color.argb(220, 255, 255, 255)
+                        c.drawCircle(ink.penX, ink.penY, 7f * density, cursorEdge)
                         c.drawCircle(ink.penX, ink.penY, 7f * density, cursor)
+                        c.drawCircle(ink.penX, ink.penY, 2.5f * density, dotEdge)
                         c.drawCircle(ink.penX, ink.penY, 1.5f * density, dot)
                     }
                 }
@@ -307,6 +323,8 @@ class TabletSurface(context: Context, val ink: InkState) : SurfaceView(context),
             } finally {
                 runCatching { holder.unlockCanvasAndPost(c) }
             }
+            // Ya en pantalla: acuse a la PC (que entonces manda el siguiente).
+            mirror?.afterDraw(shown)
             return animating
         }
 

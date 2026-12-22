@@ -33,6 +33,13 @@ enum class AreaMode(val label: String, val description: String) {
     KEEP_ASPECT("Misma proporción que el monitor", "Usa solo la parte de la tableta con la proporción del monitor: los círculos salen redondos."),
 }
 
+/** Cómo se manda la pantalla de la PC a la tableta. */
+enum class MirrorQuality(val label: String, val description: String, val scale: Float, val jpeg: Int) {
+    FAST("Rápida", "Menos datos: lo más ágil por Wi-Fi (se ve un poco más suave).", 0.75f, 65),
+    BALANCED("Equilibrada", "La nitidez de la tableta con muy poco retraso. Recomendada.", 1f, 80),
+    SHARP("Nítida", "Más detalle en monitores 4K; mejor por cable USB o con Wi-Fi de 5 GHz.", 1.5f, 90),
+}
+
 enum class Orientation(val label: String, val androidValue: Int) {
     AUTO("Automática", -1),             // SCREEN_ORIENTATION_UNSPECIFIED
     LANDSCAPE("Horizontal", 0),          // SCREEN_ORIENTATION_LANDSCAPE
@@ -60,6 +67,7 @@ sealed class Action {
     object EraserToggle : Action()
     object TouchToggle : Action()
     object NextMonitor : Action()
+    object MirrorToggle : Action()
     object OpenSettings : Action()
     object Disconnect : Action()
 
@@ -74,6 +82,7 @@ sealed class Action {
         EraserToggle -> "eraser"
         TouchToggle -> "touch"
         NextMonitor -> "monitor"
+        MirrorToggle -> "mirror"
         OpenSettings -> "settings"
         Disconnect -> "disconnect"
     }
@@ -87,6 +96,7 @@ sealed class Action {
             s == "eraser" -> EraserToggle
             s == "touch" -> TouchToggle
             s == "monitor" -> NextMonitor
+            s == "mirror" -> MirrorToggle
             s == "settings" -> OpenSettings
             s == "disconnect" -> Disconnect
             s.startsWith("keys:") && s.length > 5 -> Keys(s.substring(5))

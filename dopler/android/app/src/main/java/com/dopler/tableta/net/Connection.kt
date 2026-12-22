@@ -51,6 +51,8 @@ class SessionInfo(
     val udpOffered: Boolean,
     val nativePressure: Boolean,
     val touch: Boolean,
+    /** La PC puede mandar su pantalla. */
+    val screen: Boolean,
     monitors: List<Monitor>,
     selected: Int,
 ) {
@@ -88,6 +90,17 @@ class Connection(
         class Connected(val session: SessionInfo) : Status()
         class Closed(val reason: String, val retry: Boolean, val userInitiated: Boolean) : Status()
     }
+
+    /** Recibe la pantalla de la PC (se llama desde el hilo de red). */
+    interface ScreenSink {
+        fun onScreenFormat(f: ScreenFormat)
+        fun onScreenTile(t: ScreenTile)
+        fun onScreenFrame(f: ScreenFrameMsg)
+        fun onScreenStatus(s: ScreenStatus)
+    }
+
+    /** A quién se entregan los mensajes de pantalla (null: se ignoran). */
+    @Volatile var screenSink: ScreenSink? = null
 
     interface Listener {
         fun onStatus(conn: Connection, status: Status)
@@ -154,6 +167,20 @@ class Connection(
 
     fun sendConfig(c: ConfigMsg) {
         if (acceptInput) queue.offer(Out.Raw(Wire.MSG_CONFIG, c.encode()))
+    }
+
+    /** Pide la pantalla de la PC (o cambia el tamaño o la calidad). */
+    fun startScreen(m: ScreenStartMsg) {
+        if (acceptInput) queue.offer(Out.Raw(Wire.MSG_SCREEN_START, m.encode()))
+    }
+
+    fun stopScreen() {
+        if (acceptInput) queue.offer(Out.Raw(Wire.MSG_SCREEN_STOP, Frames.EMPTY))
+    }
+
+    /** El cuadro [frame] ya está en pantalla: la PC puede mandar más. */
+    fun ackScreen(frame: Int) {
+        if (acceptInput) queue.offer(Out.Raw(Wire.MSG_SCREEN_ACK, U32.encode(frame)))
     }
 
     /** Envía el PIN que el usuario escribió (durante el emparejamiento). */
@@ -299,6 +326,7 @@ class Connection(
                 udpOffered = w.udpPort != 0,
                 nativePressure = w.nativePressure,
                 touch = w.touch,
+                screen = w.screen,
                 monitors = w.monitors,
                 selected = w.selected,
             )
@@ -377,6 +405,10 @@ class Connection(
                     }
                     listener.onScreens(this, sc.selected, sc.monitors)
                 }
+                Wire.MSG_SCREEN_TILE -> screenSink?.onScreenTile(ScreenTile.decode(m.payload))
+                Wire.MSG_SCREEN_FRAME -> screenSink?.onScreenFrame(ScreenFrameMsg.decode(m.payload))
+                Wire.MSG_SCREEN_FORMAT -> screenSink?.onScreenFormat(ScreenFormat.decode(m.payload))
+                Wire.MSG_SCREEN_STATUS -> screenSink?.onScreenStatus(ScreenStatus.decode(m.payload))
                 Wire.MSG_NOTICE -> {
                     val msg = Str.decode(m.payload)
                     lastNotice = msg

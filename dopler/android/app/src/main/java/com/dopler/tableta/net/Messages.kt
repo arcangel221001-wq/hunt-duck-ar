@@ -129,6 +129,7 @@ class Welcome(
     val local: Boolean get() = flags and Wire.WELCOME_LOCAL != 0
     val nativePressure: Boolean get() = flags and Wire.WELCOME_NATIVE_PRESSURE != 0
     val touch: Boolean get() = flags and Wire.WELCOME_TOUCH != 0
+    val screen: Boolean get() = flags and Wire.WELCOME_SCREEN != 0
 
     fun encode(): ByteArray {
         val e = Enc(64)
@@ -348,6 +349,143 @@ class ConfigMsg(
 
 class PingMsg(val seq: Int, val lastRttUs: Int) {
     fun encode(): ByteArray = Enc(8).u32(seq).u32(lastRttUs).bytes()
+}
+
+/** Pide la pantalla de la PC con el tamaño en que se va a mostrar. */
+class ScreenStartMsg(val maxW: Int, val maxH: Int, val fps: Int, val quality: Int, val flags: Int = 0) {
+    fun encode(): ByteArray = Enc(8).u16(maxW).u16(maxH).u8(fps).u8(quality).u8(flags).u8(0).bytes()
+
+    companion object {
+        fun decode(p: ByteArray): ScreenStartMsg {
+            val d = Dec(p)
+            val m = ScreenStartMsg(d.u16(), d.u16(), d.u8(), d.u8(), d.u8())
+            d.u8()
+            d.check()
+            return m
+        }
+    }
+}
+
+/** Anuncia una transmisión nueva de la pantalla de la PC. */
+class ScreenFormat(
+    val stream: Int,
+    val w: Int,
+    val h: Int,
+    val tile: Int,
+    val scale: Int,
+    val method: Int,
+    val srcX: Int,
+    val srcY: Int,
+    val srcW: Int,
+    val srcH: Int,
+) {
+    fun encode(): ByteArray = Enc(28).u32(stream).u16(w).u16(h).u16(tile).u8(scale).u8(method)
+        .i32(srcX).i32(srcY).i32(srcW).i32(srcH).bytes()
+
+    companion object {
+        fun decode(p: ByteArray): ScreenFormat {
+            val d = Dec(p)
+            val m = ScreenFormat(d.i32(), d.u16(), d.u16(), d.u16(), d.u8(), d.u8(), d.i32(), d.i32(), d.i32(), d.i32())
+            d.check()
+            if (m.w == 0 || m.h == 0 || m.tile == 0 || m.scale == 0) throw ProtocolException("formato de pantalla inválido")
+            return m
+        }
+    }
+}
+
+/**
+ * Un rectángulo de la imagen. Los datos no se copian: están en [payload]
+ * desde [dataOff].
+ */
+class ScreenTile(
+    val stream: Int,
+    val frame: Int,
+    val x: Int,
+    val y: Int,
+    val w: Int,
+    val h: Int,
+    val kind: Int,
+    val payload: ByteArray,
+    val dataOff: Int = Wire.SCREEN_TILE_HEADER,
+    val dataLen: Int = payload.size - dataOff,
+) {
+    /** Color de un mosaico sólido, como 0xAARRGGBB. */
+    val solidColor: Int
+        get() = (payload[dataOff].toInt() and 0xFF) or
+            ((payload[dataOff + 1].toInt() and 0xFF) shl 8) or
+            ((payload[dataOff + 2].toInt() and 0xFF) shl 16) or
+            ((payload[dataOff + 3].toInt() and 0xFF) shl 24)
+
+    fun data(): ByteArray = payload.copyOfRange(dataOff, dataOff + dataLen)
+
+    fun encode(): ByteArray = Enc(Wire.SCREEN_TILE_HEADER + dataLen).u32(stream).u32(frame)
+        .u16(x).u16(y).u16(w).u16(h).u8(kind).raw(payload, dataOff, dataLen).bytes()
+
+    companion object {
+        fun decode(p: ByteArray): ScreenTile {
+            val d = Dec(p)
+            val stream = d.i32()
+            val frame = d.i32()
+            val x = d.u16()
+            val y = d.u16()
+            val w = d.u16()
+            val h = d.u16()
+            val kind = d.u8()
+            d.check()
+            val n = p.size - Wire.SCREEN_TILE_HEADER
+            when {
+                w == 0 || h == 0 -> throw ProtocolException("mosaico vacío")
+                kind == Wire.TILE_SOLID && n != 4 -> throw ProtocolException("mosaico de color sólido inválido")
+                kind == Wire.TILE_JPEG && n == 0 -> throw ProtocolException("mosaico sin imagen")
+            }
+            return ScreenTile(stream, frame, x, y, w, h, kind, p)
+        }
+
+        /** Para pruebas: un mosaico con sus datos aparte. */
+        fun of(stream: Int, frame: Int, x: Int, y: Int, w: Int, h: Int, kind: Int, data: ByteArray): ScreenTile {
+            val p = Enc(Wire.SCREEN_TILE_HEADER + data.size).u32(stream).u32(frame)
+                .u16(x).u16(y).u16(w).u16(h).u8(kind).raw(data).bytes()
+            return ScreenTile(stream, frame, x, y, w, h, kind, p)
+        }
+    }
+}
+
+/** Cierra un cuadro: ya llegaron sus mosaicos. Trae el cursor de la PC. */
+class ScreenFrameMsg(
+    val stream: Int,
+    val frame: Int,
+    val tiles: Int,
+    val cursorX: Int,
+    val cursorY: Int,
+    val flags: Int,
+) {
+    val cursorVisible: Boolean get() = flags and Wire.FRAME_CURSOR_VISIBLE != 0
+
+    fun encode(): ByteArray = Enc(20).u32(stream).u32(frame).u16(tiles).i32(cursorX).i32(cursorY).u8(flags).u8(0).bytes()
+
+    companion object {
+        fun decode(p: ByteArray): ScreenFrameMsg {
+            val d = Dec(p)
+            val m = ScreenFrameMsg(d.i32(), d.i32(), d.u16(), d.i32(), d.i32(), d.u8())
+            d.u8()
+            d.check()
+            return m
+        }
+    }
+}
+
+/** Por qué no llega la pantalla (o que ya volvió, con SCREEN_OK). */
+class ScreenStatus(val code: Int, val message: String) {
+    fun encode(): ByteArray = Enc(4 + message.length).u8(code).str(message).bytes()
+
+    companion object {
+        fun decode(p: ByteArray): ScreenStatus {
+            val d = Dec(p)
+            val m = ScreenStatus(d.u8(), d.str())
+            d.check()
+            return m
+        }
+    }
 }
 
 object U32 {

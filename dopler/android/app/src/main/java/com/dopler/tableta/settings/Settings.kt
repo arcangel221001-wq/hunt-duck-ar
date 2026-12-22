@@ -159,6 +159,17 @@ class Settings(private val p: SharedPreferences) {
         get() = p.getBoolean("haptics", true)
         set(v) = put { putBoolean("haptics", v) }
 
+    // --- Pantalla de la PC -------------------------------------------------
+
+    /** Ver en la tableta la pantalla de la PC (si la PC puede enviarla). */
+    var mirrorScreen: Boolean
+        get() = p.getBoolean("mirror", true)
+        set(v) = put { putBoolean("mirror", v) }
+
+    var mirrorQuality: MirrorQuality
+        get() = enumPref("mirror_quality", MirrorQuality.BALANCED)
+        set(v) = put { putString("mirror_quality", v.name) }
+
     // --- Red -----------------------------------------------------------------
 
     var useUdp: Boolean

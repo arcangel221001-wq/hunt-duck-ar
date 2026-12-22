@@ -30,6 +30,9 @@ object Wire {
     const val MSG_KEYS = 0x12
     const val MSG_MOUSE = 0x13
     const val MSG_CONFIG = 0x14
+    const val MSG_SCREEN_START = 0x15
+    const val MSG_SCREEN_STOP = 0x16
+    const val MSG_SCREEN_ACK = 0x17
     const val MSG_PING = 0x20
     const val MSG_BYE = 0x30
 
@@ -41,6 +44,10 @@ object Wire {
     const val MSG_WELCOME = 0x85
     const val MSG_SCREENS = 0x86
     const val MSG_UDP_OK = 0x87
+    const val MSG_SCREEN_FORMAT = 0x88
+    const val MSG_SCREEN_TILE = 0x89
+    const val MSG_SCREEN_FRAME = 0x8A
+    const val MSG_SCREEN_STATUS = 0x8B
     const val MSG_PONG = 0xA0
     const val MSG_NOTICE = 0xA2
     const val MSG_ERROR = 0xFF
@@ -65,6 +72,20 @@ object Wire {
     const val WELCOME_LOCAL = 0x01
     const val WELCOME_NATIVE_PRESSURE = 0x02
     const val WELCOME_TOUCH = 0x04
+    const val WELCOME_SCREEN = 0x08
+
+    // Pantalla de la PC
+    const val TILE_JPEG = 1
+    const val TILE_SOLID = 2
+    const val SCREEN_TILE_HEADER = 17
+    const val FRAME_CURSOR_VISIBLE = 0x01
+    const val SCREEN_OK = 0
+    const val SCREEN_UNSUPPORTED = 1
+    const val SCREEN_PAUSED = 2
+    const val SCREEN_FAILED = 3
+    const val METHOD_SIMULATED = 0
+    const val METHOD_DXGI = 1
+    const val METHOD_GDI = 2
 
     // Acciones de KEYS
     const val KEYS_TAP = 0
