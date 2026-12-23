@@ -16,8 +16,10 @@ import io.github.arcangel221001wq.trazo.engine.Blend
 import io.github.arcangel221001wq.trazo.engine.Engine
 import io.github.arcangel221001wq.trazo.engine.Layer
 import io.github.arcangel221001wq.trazo.engine.LoadedLayer
+import io.github.arcangel221001wq.trazo.engine.PendingRead
 import io.github.arcangel221001wq.trazo.engine.Psd
 import io.github.arcangel221001wq.trazo.engine.PsdLayer
+import io.github.arcangel221001wq.trazo.engine.Thumb
 import io.github.arcangel221001wq.trazo.engine.View
 import io.github.arcangel221001wq.trazo.gl.RenderThread
 import org.json.JSONArray
@@ -89,12 +91,33 @@ class Store(private val ctx: Context) {
      * Guarda el documento abierto. Las capas se leen de a una en el hilo de dibujo y se comprimen aquí, así nunca
      * hay más de una capa extra en memoria. Llama [done] en el hilo de disco (true si guardó).
      */
-    fun save(rt: RenderThread, done: (Boolean) -> Unit = {}) {
+    fun save(rt: RenderThread, fast: Boolean = false, done: (Boolean) -> Unit = {}) {
         io.execute {
             var ok = false
-            try { ok = saveNow(rt) } catch (e: Exception) { android.util.Log.e("Trazo", "guardar", e) }
+            try { ok = saveNow(rt, fast) } catch (e: Exception) { android.util.Log.e("Trazo", "guardar", e) }
             done(ok)
         }
+    }
+
+    /**
+     * Aceleración por hardware: lee de la GPU sin frenar el dibujo. [start] pide la copia (en el hilo de dibujo);
+     * mientras la GPU copia, el hilo de dibujo sigue con sus cuadros, y [use] lee los píxeles aquí, en el hilo de disco.
+     * false si no se pudo (entonces se lee como siempre).
+     */
+    private fun gpuRead(rt: RenderThread, start: (Engine) -> PendingRead?, use: (ByteBuffer) -> Unit): Boolean {
+        val r = onGl(rt, start) ?: return false
+        try {
+            waitRead(rt, r)
+            val px = onGl(rt) { r.map() } ?: return false
+            use(px)
+            return true
+        } finally { onGl(rt) { r.release() } }
+    }
+
+    /** Espera a que la GPU termine de copiar [r], mirando cada poco (cada vistazo es un instante en el hilo de dibujo). */
+    private fun waitRead(rt: RenderThread, r: PendingRead) {
+        val t0 = System.nanoTime()
+        while (onGl(rt) { r.ready() } == false && System.nanoTime() - t0 < 4_000_000_000L) Thread.sleep(2)
     }
 
     private fun <T> onGl(rt: RenderThread, f: (Engine) -> T): T? {
@@ -105,7 +128,7 @@ class Store(private val ctx: Context) {
         return out
     }
 
-    private fun saveNow(rt: RenderThread): Boolean {
+    private fun saveNow(rt: RenderThread, fast: Boolean): Boolean {
         // 1) qué hay que guardar (rápido, en el hilo de dibujo)
         class Snap(val id: String, val json: JSONObject, val layers: List<LayerMeta>, val todo: List<Int>, val masks: List<Int>, val w: Int, val h: Int)
         val snap = onGl(rt) { e ->
@@ -128,6 +151,10 @@ class Store(private val ctx: Context) {
         val dir = File(root, snap.id).also { it.mkdirs() }
         // 2) capas que cambiaron, de a una
         for (lid in snap.todo) {
+            val f = File(dir, "L$lid.bin")
+            if (fast && gpuRead(rt, { e -> e.doc.layer(lid)?.let { l -> val v = l.version; e.readLayerAsync(l).also { l.savedVersion = v } } }) { px ->
+                    writeAtomic(f) { writePixels(it, px) }
+                }) continue
             val px = onGl(rt) { e ->
                 val l = e.doc.layer(lid) ?: return@onGl null
                 val v = l.version
@@ -135,14 +162,23 @@ class Store(private val ctx: Context) {
                 l.savedVersion = v
                 b
             } ?: continue
-            writeAtomic(File(dir, "L$lid.bin")) { writePixels(it, px) }
+            writeAtomic(f) { writePixels(it, px) }
         }
         for (lid in snap.masks) {
+            val f = File(dir, "M$lid.bin")
+            if (fast && gpuRead(rt, { e -> e.doc.layer(lid)?.let { l -> l.mask?.readAsync()?.also { l.maskSaved = true } } }) { px ->
+                    writeAtomic(f) { writePixels(it, px) }
+                }) continue
             val px = onGl(rt) { e -> val l = e.doc.layer(lid) ?: return@onGl null; l.maskSaved = true; l.mask?.read() } ?: continue
-            writeAtomic(File(dir, "M$lid.bin")) { writePixels(it, px) }
+            writeAtomic(f) { writePixels(it, px) }
         }
         // 3) miniatura
-        onGl(rt) { e -> e.docThumb(360) }?.let { t ->
+        var thumb: Thumb? = null
+        if (fast) onGl(rt) { e -> e.docThumbRead(360) }?.let { r ->
+            waitRead(rt, r)
+            thumb = onGl(rt) { r.take()?.let { px -> Thumb(-1, 0L, r.w, r.h, px) } }
+        }
+        (thumb ?: onGl(rt) { e -> e.docThumb(360) })?.let { t ->
             val bm = Bitmap.createBitmap(t.w, t.h, Bitmap.Config.ARGB_8888)
             t.px.position(0); bm.copyPixelsFromBuffer(t.px)
             writeAtomic(File(dir, "thumb.png")) { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }

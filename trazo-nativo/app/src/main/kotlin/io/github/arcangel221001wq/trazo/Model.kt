@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +23,7 @@ import io.github.arcangel221001wq.trazo.engine.Engine
 import io.github.arcangel221001wq.trazo.engine.EngineListener
 import io.github.arcangel221001wq.trazo.engine.Fill
 import io.github.arcangel221001wq.trazo.engine.PenPoint
+import io.github.arcangel221001wq.trazo.engine.TexFmt
 import io.github.arcangel221001wq.trazo.engine.Thumb
 import io.github.arcangel221001wq.trazo.engine.selectCommit
 import io.github.arcangel221001wq.trazo.gl.RenderThread
@@ -121,6 +123,33 @@ class AppModel(val ctx: Context) : EngineListener {
     var saved by mutableStateOf(true)
     var zoomText by mutableStateOf("")
     var glError by mutableStateOf<String?>(null)
+
+    // ---------- aceleración por hardware ----------
+    /**
+     * Modo de aceleración por hardware: la pantalla a su frecuencia más alta, el procesador al ritmo de la pantalla y
+     * las lecturas de la GPU (guardar, miniaturas) sin esperarla.
+     */
+    var hwAccel by mutableStateOf(prefs.getBoolean("hwAcc", false))
+        private set
+    /** El indicador de rendimiento sobre el lienzo (Hz, cuadros por segundo, milisegundos por cuadro, lápiz). */
+    var showPerf by mutableStateOf(prefs.getBoolean("perf", false))
+        private set
+    var perf by mutableStateOf<Perf?>(null)
+    var perfAt by mutableLongStateOf(0L)
+    /** Muestras por segundo que manda el lápiz (0: todavía no se midió). */
+    var penRate by mutableIntStateOf(0)
+    var penRateAt by mutableLongStateOf(0L)
+    /** La frecuencia de la pantalla ahora, y la más alta que da. */
+    var refreshHz by mutableFloatStateOf(60f)
+    var maxHz by mutableFloatStateOf(60f)
+    /** La sesión de rendimiento del sistema quedó andando (null: no se pidió todavía). */
+    var hintOn by mutableStateOf<Boolean?>(null)
+    var gpu by mutableStateOf<GpuInfo?>(null)
+    /** La vista (zoom, giro, volteo) va aparte de [doc]: así mover la vista no vuelve a armar los paneles en cada cuadro. */
+    var viewZoom by mutableFloatStateOf(1f)
+    var viewRot by mutableFloatStateOf(0f)
+    var viewFlip by mutableStateOf(false)
+    private val perfSink: (Perf) -> Unit = { p -> main.post { perf = p; perfAt = SystemClock.uptimeMillis() } }
     /** Opciones del bote de pintura. */
     var fillTol by mutableIntStateOf(prefs.getInt("fTol", 25))
     var fillAll by mutableStateOf(prefs.getBoolean("fAll", true))
@@ -154,12 +183,35 @@ class AppModel(val ctx: Context) : EngineListener {
         val wt = prefs.getString("cwT", null)
         if (wt != null) runCatching { val a = JSONArray(wt); for (i in 0 until a.length()) wheelTools.add(a.getString(i)) }
         else wheelTools.addAll(listOf("pincel", "pluma", "lapiz", "rotulador", "aero", "borrador", "dedo", "cubeta", "gotero", "vertices"))
+        rt.ctx = ctx
+        rt.onBoost = { ok -> main.post { hintOn = ok } }
+        if (showPerf) rt.onPerf = perfSink
         rt.start()
+        rt.setBoost(hwAccel)
         refreshGallery()
     }
 
+    /** Enciende o apaga el modo de aceleración por hardware (la actividad pone la frecuencia de la pantalla). */
+    fun useHwAccel(on: Boolean) {
+        hwAccel = on; setPref("hwAcc", on)
+        rt.setBoost(on)
+        if (!on) hintOn = null
+    }
+
+    fun useShowPerf(on: Boolean) {
+        showPerf = on; setPref("perf", on)
+        rt.onPerf = if (on) perfSink else null
+        if (!on) { perf = null; penRate = 0 }
+        else rt.post { it.redraw() }
+    }
+
+    /** Muestras por segundo del lápiz (las cuenta el lienzo mientras se ve el indicador). */
+    fun penRateNow(rate: Int) { penRate = rate; penRateAt = SystemClock.uptimeMillis() }
+
     private fun onEngine(e: Engine) {
         eng = e
+        val gi = GpuInfo(e.g.renderer, e.g.version, e.g.maxTex, e.g.maskFmt == TexFmt.R16F)
+        main.post { gpu = gi }
         e.tool = brushId(); e.color = color; e.gamma = gamma; e.workspace = 0x17181B
         e.symmetry = studio.sym; e.guide = studio.guide
         for ((k, v) in brush) e.brushes[k] = v.copy()
@@ -170,8 +222,12 @@ class AppModel(val ctx: Context) : EngineListener {
     // ---------- avisos del motor (hilo de dibujo) ----------
     override fun onState(s: DocInfo) {
         main.post {
-            val first = doc?.id != s.id
-            doc = s; stateTick++
+            val old = doc
+            val first = old?.id != s.id
+            // si solo se movió la vista, «doc» queda igual: los paneles y las capas no se vuelven a armar en cada cuadro
+            if (old == null || old != s.copy(zoom = old.zoom, rotation = old.rotation, flipped = old.flipped)) doc = s
+            viewZoom = s.zoom; viewRot = s.rotation; viewFlip = s.flipped
+            stateTick++
             studio.hasSel = s.hasSel
             zoomText = "${(s.zoom * 100).toInt()} %"
             if (!first && saved) { saved = false }
@@ -610,7 +666,7 @@ class AppModel(val ctx: Context) : EngineListener {
     fun saveNow(then: (() -> Unit)? = null) {
         main.removeCallbacks(saveRun)
         val seq = ++saveSeq
-        store.save(rt) { ok ->
+        store.save(rt, hwAccel) { ok ->
             main.post { if (seq == saveSeq && ok) saved = true; then?.invoke() }
         }
     }

@@ -49,6 +49,7 @@ fun Dialogs(m: AppModel, act: Actions) {
         "canvas" -> CanvasSizeDialog(m, close)
         "guide" -> GuideDialog(m, close)
         "info" -> CanvasInfoDialog(m, close)
+        "gpu" -> GpuDialog(m, act, close)
         "renameLayer" -> {
             val l = m.doc?.layers?.firstOrNull { it.id == m.renameLayerId }
             if (l == null) SideEffect(close) else TextDialog("Nombre de la capa", l.name, close) { n -> m.act { it.setProps(l.id) { x -> x.name = n } } }
@@ -211,6 +212,7 @@ fun HelpDialog(close: () -> Unit) {
             "Rueda de color" to "Toca un color para elegirlo; mantenlo presionado para dejarlo como color secundario. El anillo de herramientas cambia de herramienta con un toque. Gírala con el dedo y pellízcala con dos dedos para cambiar su tamaño.",
             "Formas rápidas" to "Al terminar un trazo, deja el lápiz quieto un momento y se vuelve una línea, un arco, una polilínea, una elipse, un triángulo, un rectángulo o un polígono. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Apoya un dedo en la pantalla para la versión perfecta. Al soltar, arrastra sus nodos o toca «+» para agregar uno.",
             "Vértices" to "Toca para poner puntos; toca el primero para cerrar la figura. En cada vértice la línea hace una punta o pasa en curva: «Punta» o «Curva» en la barra cambian todos (y los que pongas después). Toca un vértice para elegirlo: a su lado salen dos botones, punta o curva, y la papelera para quitarlo (en el primero o el último de una línea abierta, los botones dejan el extremo redondo o en punta). También puedes tocarlo dos veces seguidas para cambiarlo. Se pinta con el último pincel que elegiste.",
+            "Aceleración por hardware" to "Acciones → Preferencias → Modo de alto rendimiento. La pantalla va a su frecuencia más alta (120 Hz en las tabletas que la tienen), el procesador sigue el ritmo de la pantalla mientras dibujas (Android 12 o más nuevo) y el guardado automático y las miniaturas se copian de la GPU sin frenar el trazo. Gasta algo más de batería; apagado, todo funciona como antes. «Mostrar rendimiento» pone junto al zoom la frecuencia de la pantalla, los cuadros por segundo mientras algo se mueve, lo que tarda cada cuadro y cuántas muestras por segundo manda el S Pen (quieto, el lienzo no dibuja: «en reposo»). Si la pantalla se queda en 60 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
             "Paneles fijos" to "Toca la chincheta de Pinceles, Color o Capas para dejar ese panel siempre a la vista mientras dibujas (también en Acciones → Preferencias). Arrastra su título (los puntitos) para moverlo a donde quieras: se pega a los costados, a la barra lateral y a los otros paneles. La franja de abajo cambia el tamaño: las esquinas, el ancho y el alto; el medio, solo el alto. También puedes arrastrar el título de un panel abierto desde la barra: queda fijo donde lo sueltes. La flecha lo pliega a solo su título. «Volver a acomodarlos al costado», en Preferencias, los devuelve a la columna. Toca otra vez la chincheta para soltarlo.",
             "Pinceles propios" to "En Pinceles, «Crear» hace uno nuevo y «Mis pinceles» guarda los tuyos. Toca otra vez el pincel elegido (o mantenlo apretado → Editar) para abrir el editor: punta (o una imagen tuya), espaciado, dispersión, afilado, grano y presión, con una zona para probarlo. «Compartir» lo manda como archivo .trazopincel; ábrelo en otra tableta para importarlo.",
             "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
@@ -224,7 +226,7 @@ fun HelpDialog(close: () -> Unit) {
 fun AboutDialog(close: () -> Unit) {
     Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
         Wordmark(34.dp, fontSize = 28.sp)
-        Txt("Trazo 2.4 (nativo)", weight = FontWeight.SemiBold)
+        Txt("Trazo 2.5 (nativo)", weight = FontWeight.SemiBold)
         Txt("Versión nativa de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
         Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web, y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
     }

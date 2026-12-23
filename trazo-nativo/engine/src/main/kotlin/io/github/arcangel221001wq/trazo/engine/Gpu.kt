@@ -109,6 +109,26 @@ class Tex(val gl: GL, val w: Int, val h: Int, val fmt: TexFmt = TexFmt.RGBA8, fi
         return buf
     }
 
+    /**
+     * Como [read], pero sin esperar a la GPU: los píxeles se copian a un búfer de la GPU (PBO) y una valla avisa
+     * cuando terminó. Mientras tanto el hilo de dibujo sigue con sus cuadros. Ver [PendingRead].
+     */
+    fun readAsync(r: IRect = IRect(0, 0, w, h)): PendingRead {
+        val n = r.w * r.h * 4
+        val pbo = gl.genBuffer()
+        gl.bindBuffer(GL.PIXEL_PACK_BUFFER, pbo)
+        gl.bufferData(GL.PIXEL_PACK_BUFFER, n, GL.STREAM_READ)
+        gl.bindFramebuffer(GL.FRAMEBUFFER, fbo())
+        gl.pixelStorei(GL.PACK_ALIGNMENT, 1)
+        gl.readPixelsToPbo(r.x0, r.y0, r.w, r.h, GL.RGBA, GL.UNSIGNED_BYTE, 0)
+        // siempre se suelta: con un PBO puesto, un read() común escribiría en él
+        gl.bindBuffer(GL.PIXEL_PACK_BUFFER, 0)
+        val f = gl.fenceSync()
+        // que la GPU empiece ya (si no, la copia espera al próximo cuadro)
+        gl.flush()
+        return PendingRead(gl, r.w, r.h, pbo, f)
+    }
+
     fun write(r: IRect, px: ByteBuffer) {
         gl.bindTexture(GL.TEXTURE_2D, id)
         gl.pixelStorei(GL.UNPACK_ALIGNMENT, 1)
@@ -168,6 +188,57 @@ class Tex(val gl: GL, val w: Int, val h: Int, val fmt: TexFmt = TexFmt.RGBA8, fi
         levelFbs = null
         gl.deleteTexture(id)
         fb = 0
+    }
+}
+
+/**
+ * Una lectura de píxeles en camino desde la GPU (ver [Tex.readAsync]): RGBA premultiplicado, fila 0 = arriba.
+ * Todo se llama en el hilo de OpenGL. Lo que devuelve [map] es memoria común: se puede leer desde otro hilo (p. ej.,
+ * el de disco) hasta [release], que vuelve a ser en el hilo de OpenGL.
+ */
+class PendingRead internal constructor(private val gl: GL, val w: Int, val h: Int, private var pbo: Int, private var fence: Long) {
+    val bytes get() = w * h * 4
+    private var mapped: ByteBuffer? = null
+    val released get() = pbo == 0
+
+    /** La GPU ya terminó de copiar (no espera). */
+    fun ready(): Boolean {
+        if (pbo == 0 || fence == 0L) return true
+        if (!gl.clientWaitSync(fence, 0L)) return false
+        gl.deleteSync(fence); fence = 0L
+        return true
+    }
+
+    /** Los píxeles, sin copiarlos (si la GPU no terminó, espera). Valen hasta [release]; null si falló. */
+    fun map(): ByteBuffer? {
+        mapped?.let { return it }
+        if (pbo == 0) return null
+        gl.bindBuffer(GL.PIXEL_PACK_BUFFER, pbo)
+        val b = try { gl.mapBufferRangeRead(GL.PIXEL_PACK_BUFFER, 0, bytes) } finally { gl.bindBuffer(GL.PIXEL_PACK_BUFFER, 0) }
+        if (b == null || b.capacity() < bytes) { gl.getError(); return null }
+        b.position(0)
+        mapped = b
+        return b
+    }
+
+    /** Copia los píxeles a un búfer propio y suelta el de la GPU (para lecturas chicas, como las miniaturas). */
+    fun take(): ByteBuffer? {
+        val src = map()
+        val out = if (src == null) null else ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()).also {
+            src.position(0); src.limit(bytes); it.put(src); it.flip()
+        }
+        release()
+        return out
+    }
+
+    fun release() {
+        if (pbo == 0) return
+        if (mapped != null) {
+            gl.bindBuffer(GL.PIXEL_PACK_BUFFER, pbo); gl.unmapBuffer(GL.PIXEL_PACK_BUFFER); gl.bindBuffer(GL.PIXEL_PACK_BUFFER, 0)
+            mapped = null
+        }
+        if (fence != 0L) { gl.deleteSync(fence); fence = 0L }
+        gl.deleteBuffer(pbo); pbo = 0
     }
 }
 

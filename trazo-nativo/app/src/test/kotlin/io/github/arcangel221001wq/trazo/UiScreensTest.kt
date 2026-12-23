@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -125,6 +126,78 @@ class UiScreensTest {
         return DocInfo("prueba", "Retrato", 2480, 3508, 300f, 0xFFFFFF, true,
             listOf(l(1, "Fondo"), l(2, "Boceto", op = .45f), l(3, "Tinta", blend = Blend.of("multiply")), l(4, "Color", clip = true), l(5, "Luces", vis = false)),
             2, true, false, "Pincel", null, .35f, 0f, false, 1)
+    }
+
+    @Test
+    fun aceleracionPorHardware() {
+        val m = model()
+        rule.setContent { App(m, noAct) }
+        rule.waitForIdle()
+        // una pantalla de 120 Hz (antes de que se arme el indicador)
+        shadowOf(rule.activity.window.decorView.display).setRefreshRate(120f)
+        m.doc = fakeDoc(); m.zoomText = "35 %"; m.screen = Screen.CANVAS; m.selectTool("paint")
+        // Acciones → Preferencias: la sección nueva va arriba
+        m.setPref("actTab", "prefs")
+        m.studio.pop = "actions"
+        shot("30-preferencias-aceleracion")
+        rule.onNodeWithText("Modo de alto rendimiento").performClick()
+        rule.waitForIdle()
+        assertTrue("modo encendido y guardado", m.hwAccel && m.rt.boost && m.prefB("hwAcc", false))
+        // sin GPU en la prueba no hay sesión de rendimiento: el hilo de dibujo lo avisa
+        val t0 = System.currentTimeMillis()
+        while (m.hintOn == null && System.currentTimeMillis() - t0 < 3000) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }
+        assertEquals(false, m.hintOn)
+        rule.onNodeWithText("esta tableta no da la sesión de rendimiento", substring = true).assertExists()
+        // como en una tableta de 120 Hz con Android 12 o más nuevo
+        m.maxHz = 120f; m.refreshHz = 120f; m.hintOn = true
+        shot("30b-modo-encendido")
+        rule.onNodeWithText("Pantalla a 120 Hz", substring = true).assertExists()
+        rule.onNodeWithText("Mostrar rendimiento (Hz y FPS)").performClick()
+        rule.waitForIdle()
+        assertTrue("indicador encendido", m.showPerf && m.rt.onPerf != null)
+        m.studio.pop = null
+        // unas medidas mientras se dibuja
+        m.perf = Perf(119.6f, 2.4f, 4.1f); m.perfAt = SystemClock.uptimeMillis(); m.penRateNow(240)
+        shot("31-indicador")
+        rule.onNodeWithText("120 Hz · 120 fps · ", substring = true).assertExists()
+        rule.onNodeWithText("lápiz 240/s", substring = true).assertExists()
+        // sin movimiento, el lienzo no dibuja: en reposo
+        m.perf = null
+        rule.waitForIdle()
+        rule.onNodeWithText("120 Hz · en reposo", substring = true).assertExists()
+        // también con la interfaz oculta
+        m.studio.hideUi = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("perf").assertExists()
+        m.studio.hideUi = false
+        // lo que tiene la tableta
+        m.gpu = GpuInfo("GPU de prueba", "OpenGL ES 3.2 (pruebas)", 16384, true)
+        m.dialog = "gpu"
+        shot("32-info-gpu", 2)
+        rule.onNodeWithText("al ritmo de la pantalla (sesión de rendimiento)").assertExists()
+        m.dialog = null
+        // apagado, todo vuelve a como estaba
+        m.useHwAccel(false); m.useShowPerf(false)
+        rule.waitForIdle()
+        assertTrue("apagado", !m.hwAccel && !m.rt.boost && m.rt.onPerf == null && m.hintOn == null && !m.prefB("hwAcc", true))
+        rule.onNodeWithTag("perf").assertDoesNotExist()
+    }
+
+    @Test
+    fun vistaAparteDelDocumento() {
+        val m = model()
+        val d = fakeDoc()
+        m.onState(d); shadowOf(Looper.getMainLooper()).idle()
+        val first = m.doc
+        assertTrue(first != null)
+        // mover la vista no reemplaza «doc» (los paneles no se vuelven a armar en cada cuadro): la vista va aparte
+        m.onState(d.copy(zoom = .8f, rotation = .3f, flipped = true)); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("mismo doc", m.doc === first)
+        assertEquals(.8f, m.viewZoom, 1e-6f); assertEquals(.3f, m.viewRot, 1e-6f); assertTrue(m.viewFlip)
+        assertEquals("80 %", m.zoomText)
+        // un cambio de verdad sí lo reemplaza
+        m.onState(d.copy(zoom = .8f, rotation = .3f, flipped = true, canUndo = false)); shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("doc nuevo", m.doc !== first && m.doc?.canUndo == false && m.doc?.zoom == .8f)
     }
 
     @Test

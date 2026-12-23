@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.engine.Guide
 import io.github.arcangel221001wq.trazo.engine.Symmetry
 import io.github.arcangel221001wq.trazo.engine.flipCanvas
@@ -97,6 +98,12 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                     ActRow("Proyecto Trazo (.trazo)", "folder") { close(); m.shapes.commit(); act.saveProject() }
                 }
                 "prefs" -> {
+                    ActLabel("Aceleración por hardware")
+                    ActRow("Modo de alto rendimiento", "bolt", trailing = { Switch(m.hwAccel) }) { m.useHwAccel(!m.hwAccel); act.applyHwAccel(m.hwAccel) }
+                    Txt(hwSummary(m), Modifier.padding(start = 48.dp, end = 16.dp, bottom = 4.dp), size = 12.sp, color = Th.mu, lines = 3)
+                    ActRow("Mostrar rendimiento (Hz y FPS)", "gauge", trailing = { Switch(m.showPerf) }) { m.useShowPerf(!m.showPerf) }
+                    ActRow("Información de la GPU…", "chip") { close(); m.dialog = "gpu" }
+                    ActSep()
                     ActRow("Interfaz clara", "eye", trailing = { Switch(s.lightUi) }) { s.lightUi = !s.lightUi; Th.light = s.lightUi; m.setPref("light", s.lightUi) }
                     ActRow("Barra lateral a la derecha", "move", trailing = { Switch(s.rightHand) }) { s.rightHand = !s.rightHand; m.setPref("rightH", s.rightHand) }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -128,11 +135,19 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 else -> {
                     ActRow("Gestos y atajos", "help") { close(); m.dialog = "help" }
                     ActRow("Acerca de Trazo", "info") { close(); m.dialog = "about" }
-                    Txt("Trazo 2.4 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
+                    Txt("Trazo 2.5 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
                 }
             }
         }
     }
+}
+
+/** Qué hace el modo de aceleración por hardware en esta tableta, en una línea o dos. */
+fun hwSummary(m: AppModel): String {
+    if (!m.hwAccel) return "Apagado: la GPU dibuja igual, y el sistema elige la frecuencia de la pantalla."
+    val hz = Refresh.label(m.maxHz)
+    val cpu = when (m.hintOn) { true -> "procesador al ritmo de la pantalla"; false -> "el procesador lo maneja el sistema (esta tableta no da la sesión de rendimiento)"; null -> "procesador al ritmo de la pantalla" }
+    return "Pantalla a $hz, $cpu, y guardado y miniaturas sin pausas. Gasta algo más de batería."
 }
 
 @Composable

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.engine.Engine
 import io.github.arcangel221001wq.trazo.engine.Guide
 import io.github.arcangel221001wq.trazo.engine.Symmetry
@@ -262,6 +263,33 @@ fun CanvasInfoDialog(m: AppModel, close: () -> Unit) {
 }
 
 private fun hexUpper(c: Int) = "#%06X".format(c and 0xFFFFFF)
+
+// ---------- aceleración por hardware ----------
+
+/** Lo que tiene esta tableta (GPU, pantalla) y lo que hace el modo de aceleración por hardware. */
+@Composable
+fun GpuDialog(m: AppModel, act: Actions, close: () -> Unit) {
+    Dlg("Aceleración por hardware", close, width = 500.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(190.dp), color = Th.mu, size = 13.5.sp); Txt(v, size = 13.5.sp, lines = 3) }
+        Toggle("Modo de alto rendimiento", m.hwAccel) { on -> m.useHwAccel(on); act.applyHwAccel(on) }
+        Txt(hwSummary(m), color = Th.mu, size = 13.sp, lines = 3)
+        val g = m.gpu
+        row("GPU", g?.renderer ?: "sin OpenGL")
+        row("OpenGL ES", g?.version?.removePrefix("OpenGL ES ")?.take(48) ?: "—")
+        row("Textura más grande", if (g != null) "${g.maxTex} px (lienzos de hasta ${minOf(g.maxTex, io.github.arcangel221001wq.trazo.engine.Engine.MAX_DOC)} px)" else "—")
+        row("Precisión del trazo", if (g?.halfFloat == true) "16 bits (el aerógrafo acumula sin escalones)" else "8 bits")
+        row("Pantalla", "${Refresh.label(m.refreshHz)} ahora · hasta ${Refresh.label(m.maxHz)}")
+        row("Procesador", when {
+            !m.hwAccel -> "lo maneja el sistema"
+            m.hintOn == true -> "al ritmo de la pantalla (sesión de rendimiento)"
+            m.hintOn == false -> "lo maneja el sistema: esta tableta no da la sesión de rendimiento (hace falta Android 12 o más nuevo)"
+            else -> "pidiendo la sesión de rendimiento…"
+        })
+        row("Guardar y miniaturas", if (m.hwAccel) "se copian de la GPU sin frenar el dibujo" else "se copian esperando a la GPU")
+        if (m.maxHz < 90f) Txt("Esta pantalla no pasa de ${Refresh.label(m.maxHz)}. Si sabes que llega a 120 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
+            color = Th.mu, size = 12.5.sp, lines = 4)
+    }
+}
 
 @Suppress("unused")
 private val keep2 = Modifier.height(0.dp).hashCode() + Color.Unspecified.hashCode() + Guide().hashCode()

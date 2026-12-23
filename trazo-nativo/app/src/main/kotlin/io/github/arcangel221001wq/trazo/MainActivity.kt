@@ -2,9 +2,12 @@ package io.github.arcangel221001wq.trazo
 
 import android.content.Intent
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.view.Display
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -49,6 +52,8 @@ class MainActivity : ComponentActivity(), Actions {
         photoUri = savedInstanceState?.getString("photo")?.let { Uri.parse(it) }
         warmWheel()
         applyFullscreen(m.fullscreen)
+        applyHwAccel(m.hwAccel)
+        getSystemService(DisplayManager::class.java)?.registerDisplayListener(displays, Handler(mainLooper))
         setContent {
             // atrás: cierra la rueda o la forma en edición, o vuelve a la galería
             BackHandler(enabled = m.screen == Screen.CANVAS || m.wheelAt != null) {
@@ -91,12 +96,49 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun onDestroy() {
         super.onDestroy()
+        getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displays)
         if (isFinishing) { m.close(); Holder.model = null }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && m.fullscreen) applyFullscreen(true)
+        if (hasFocus) applyHwAccel(m.hwAccel)
+    }
+
+    // ---------- aceleración por hardware ----------
+
+    private fun shownDisplay(): Display? =
+        (if (Build.VERSION.SDK_INT >= 30) runCatching { display }.getOrNull() else null) ?: @Suppress("DEPRECATION") windowManager.defaultDisplay
+
+    /** La pantalla cambió de frecuencia (Android la baja y la sube sola): el tiempo que tiene cada cuadro. */
+    private val displays = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            val d = shownDisplay() ?: return
+            if (d.displayId != id) return
+            m.refreshHz = d.refreshRate
+        }
+    }
+
+    /**
+     * Con el modo encendido, la ventana pide el modo de la pantalla con más cuadros por segundo (p. ej., 120 Hz) y la
+     * superficie del lienzo vota por esa frecuencia; apagado, decide el sistema.
+     */
+    override fun applyHwAccel(on: Boolean) {
+        val d = shownDisplay() ?: return
+        val cur = d.mode
+        val now = Refresh.Mode(cur.modeId, cur.physicalWidth, cur.physicalHeight, cur.refreshRate)
+        val best = Refresh.best(now, d.supportedModes.map { Refresh.Mode(it.modeId, it.physicalWidth, it.physicalHeight, it.refreshRate) })
+        m.maxHz = maxOf(best.hz, cur.refreshRate)
+        val want = if (on) best.id else 0
+        val lp = window.attributes
+        if (lp.preferredDisplayModeId != want) { lp.preferredDisplayModeId = want; window.attributes = lp }
+        m.rt.setFrameRate(if (on) best.hz else 0f)
+        m.refreshHz = d.refreshRate
+        // el tiempo que tiene cada cuadro: el de la frecuencia pedida (mientras se dibuja, la pantalla va a esa)
+        m.rt.setRefresh(if (on) best.hz else d.refreshRate)
     }
 
     // ---------- Actions ----------
@@ -269,6 +311,6 @@ class MainActivity : ComponentActivity(), Actions {
         }
     }.getOrNull()
 
-    /** El modelo sobrevive a la recreación de la actividad (mientras viva el proceso). */
-    private object Holder { var model: AppModel? = null }
+    /** El modelo sobrevive a la recreación de la actividad, mientras viva el proceso (y las pruebas lo pueden mirar). */
+    internal object Holder { var model: AppModel? = null }
 }

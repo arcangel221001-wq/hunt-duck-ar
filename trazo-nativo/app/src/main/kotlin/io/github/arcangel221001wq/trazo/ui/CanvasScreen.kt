@@ -1,5 +1,6 @@
 package io.github.arcangel221001wq.trazo.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -63,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -70,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.CanvasView
+import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.Screen
 import io.github.arcangel221001wq.trazo.Tools
 import io.github.arcangel221001wq.trazo.TransformGeom
@@ -80,6 +84,7 @@ import kotlin.math.roundToInt
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.Job
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -91,6 +96,8 @@ interface Actions {
     fun shareImage()
     fun exportImage(jpg: Boolean)
     fun applyFullscreen(on: Boolean)
+    /** Aceleración por hardware: la frecuencia más alta de la pantalla (o la que elija el sistema). */
+    fun applyHwAccel(on: Boolean) {}
     fun exportPsd()
     fun takePhoto()
     /** Elegir una imagen como punta del pincel [brushId] ([invert]: la última imagen, al revés). */
@@ -216,11 +223,16 @@ fun CanvasScreen(m: AppModel, act: Actions) {
             SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart))
             PinnedPanels(m, act)
             ContextBottom(m, Modifier.align(Alignment.BottomCenter).then(free))
-            ZoomChip(m, Modifier.align(if (s.rightHand) Alignment.BottomStart else Alignment.BottomEnd))
+            Row(Modifier.align(if (s.rightHand) Alignment.BottomStart else Alignment.BottomEnd), verticalAlignment = Alignment.CenterVertically) {
+                if (m.showPerf && !s.rightHand) PerfChip(m)
+                ZoomChip(m)
+                if (m.showPerf && s.rightHand) PerfChip(m)
+            }
         } else {
             // con la interfaz oculta queda un botón pequeño para volver
             Box(Modifier.align(Alignment.TopStart).padding(10.dp).size(38.dp).clip(RoundedCornerShape(19.dp)).background(Th.bar).tap { s.hideUi = false },
                 contentAlignment = Alignment.Center) { Icon("full", size = 18.dp, color = Th.mu) }
+            if (m.showPerf) PerfChip(m, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp))
         }
         ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp).then(free))
         VertexChip(m)
@@ -364,7 +376,7 @@ fun SideBar(m: AppModel, modifier: Modifier = Modifier) {
 @Composable
 private fun SideTip(m: AppModel, which: String, size: Float) {
     val b = m.brush[m.brushId()] ?: return
-    val zoom = m.doc?.zoom ?: 1f
+    val zoom = m.viewZoom
     Column(Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).background(Th.bar).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (which == "size") {
@@ -379,12 +391,13 @@ private fun SideTip(m: AppModel, which: String, size: Float) {
 @Composable
 fun CanvasOverlays(m: AppModel) {
     val s = m.studio
-    val tick = m.stateTick
     val q = s.xfQuad
     val pts = s.selPts.toList()
     val rect = s.selRect
     val loupe = s.loupe
     if (q == null && pts.isEmpty() && rect == null && loupe == null) return
+    // la vista solo se sigue cuando hay algo encima del lienzo (si no, mover la vista no vuelve a armar esto)
+    val tick = m.stateTick
     // solo el borde de la selección en curso se mueve: las asas y la lupa no piden cuadros (así no se gasta batería)
     val ants = if (pts.isNotEmpty() || rect != null) rememberTicker() else 0L
     Canvas(Modifier.fillMaxSize()) {
@@ -498,11 +511,36 @@ private fun ChipBtn(icon: String, on: Boolean, tag: String, onClick: () -> Unit)
         contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
 }
 
+/**
+ * Indicador de rendimiento: la frecuencia de la pantalla, los cuadros por segundo mientras algo se mueve, lo que tarda
+ * cada cuadro en el hilo de dibujo y cuántas muestras manda el lápiz. Sin movimiento, el lienzo no dibuja (en reposo).
+ */
+@Composable
+fun PerfChip(m: AppModel, modifier: Modifier = Modifier) {
+    val now by produceState(SystemClock.uptimeMillis()) { while (true) { delay(500); value = SystemClock.uptimeMillis() } }
+    val hz = LocalView.current.display?.refreshRate?.takeIf { it > 1f } ?: m.refreshHz
+    val p = m.perf
+    val live = p != null && p.fps > 0f && now - m.perfAt < 1200
+    val pen = m.penRate.takeIf { it > 0 && now - m.penRateAt < 1500 }
+    val txt = buildString {
+        append(Refresh.label(hz))
+        if (p != null && live) {
+            append(" · ${p.fps.roundToInt()} fps · ")
+            append(String.format(Locale.getDefault(), "%.1f", p.avgMs)); append(" ms")
+        } else append(" · en reposo")
+        if (pen != null) append(" · lápiz $pen/s")
+    }
+    // si se pierden cuadros, el texto se pone naranja
+    val slow = p != null && live && p.fps < hz * .85f
+    Box(modifier.padding(vertical = 10.dp).testTag("perf").clip(RoundedCornerShape(14.dp)).background(Th.bar)
+        .padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = if (slow) Th.ac else Th.mu) }
+}
+
 @Composable
 fun ZoomChip(m: AppModel, modifier: Modifier = Modifier) {
-    val d = m.doc ?: return
-    val deg = Math.toDegrees(d.rotation.toDouble()).roundToInt()
-    val txt = m.zoomText + (if (deg != 0) " · ${(((deg % 360) + 540) % 360) - 180}°" else "") + (if (d.flipped) " · volteado" else "")
+    if (m.doc == null) return
+    val deg = Math.toDegrees(m.viewRot.toDouble()).roundToInt()
+    val txt = m.zoomText + (if (deg != 0) " · ${(((deg % 360) + 540) % 360) - 180}°" else "") + (if (m.viewFlip) " · volteado" else "")
     Box(modifier.padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Th.bar).tap {
         m.engine { it.view.fit(it.doc.w, it.doc.h); it.viewChanged() }
     }.padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = Th.mu) }

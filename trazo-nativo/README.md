@@ -6,7 +6,7 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.4 se instala **encima de la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
+- La 2.5 se instala **encima de la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
 > - el motor de dibujo en una GPU por software (Mesa llvmpipe), 56 pruebas;
@@ -14,7 +14,32 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 >   pinceles propios;
 > - en la interfaz: fijar, plegar y soltar los paneles, cómo se reparten el alto, y los botones junto al vértice;
 > - mover, agrandar y despegar paneles con arrastres simulados, y la geometría (pegarse a los bordes, girar la
->   tableta, que entren en la pantalla, guardar y leer el lugar).
+>   tableta, que entren en la pantalla, guardar y leer el lugar);
+> - en el motor, que leer de la GPU sin esperarla (PBO y valla) da los mismos píxeles y las mismas miniaturas, y que
+>   abrir otro dibujo descarta lo que venía en camino;
+> - en la app, las medidas del indicador (cuadros por segundo, muestras del lápiz), la elección del modo de pantalla
+>   con más Hz, que la ventana lo pida al abrirse y que mover la vista no reemplace el estado del documento.
+
+## Novedades de la 2.5: modo de aceleración por hardware
+
+Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el hardware de la tableta:
+**Acciones → Preferencias → Aceleración por hardware → Modo de alto rendimiento**.
+
+- **Pantalla a su frecuencia más alta.** La ventana pide el modo de la pantalla con más Hz (120 Hz en las tabletas que
+  lo tienen) y la superficie del lienzo vota por esa frecuencia. Si la pantalla se queda en 60 Hz, en los Ajustes de
+  la tableta: Pantalla → Fluidez de movimientos → Adaptable.
+- **El procesador al ritmo de la pantalla** (Android 12 o más nuevo): una sesión de rendimiento le dice al sistema
+  cuánto tiempo tiene cada cuadro y cuánto tardó, para que suba el ritmo antes de que se pierda un cuadro.
+- **Guardar sin pausas.** El guardado automático y las miniaturas se copian de la GPU sin esperarla: la copia va a
+  un búfer de la GPU y el hilo de dibujo sigue con sus cuadros; el disco lee los píxeles cuando están.
+- Gasta algo más de batería. Apagado, todo funciona como antes.
+- **Mostrar rendimiento:** junto al zoom, la frecuencia de la pantalla, los cuadros por segundo mientras algo se
+  mueve, lo que tarda cada cuadro y cuántas muestras por segundo manda el S Pen. Quieto, el lienzo no dibuja
+  («en reposo»). Se pone naranja si se pierden cuadros.
+- **Información de la GPU:** el nombre de la GPU, la versión de OpenGL ES, la textura más grande, la precisión del
+  trazo, la frecuencia de la pantalla y lo que hace el modo en esta tableta.
+- Para todos (con o sin el modo): mover, girar o hacer zoom ya no vuelve a armar los paneles y las capas en cada
+  cuadro, y las miniaturas se hacen sin volver a dibujar la pantalla.
 
 ## Novedades de la 2.4: mover los paneles y cambiarles el tamaño
 

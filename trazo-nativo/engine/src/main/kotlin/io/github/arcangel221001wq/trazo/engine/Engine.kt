@@ -70,6 +70,14 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         private set
     private var stateDirty = true
     private val thumbQ = LinkedHashMap<Int, Long>()
+    /** Miniaturas que vienen en camino desde la GPU (con [asyncReads]). */
+    private class ThumbRead(val id: Int, val version: Long, val read: PendingRead)
+    private val thumbReads = ArrayList<ThumbRead>()
+    /**
+     * Aceleración por hardware: las miniaturas se leen de la GPU sin esperarla (PBO y valla), así el cuadro no se
+     * frena mientras la GPU termina de copiar.
+     */
+    var asyncReads = false
     private var hoverX = Float.NaN
     private var hoverY = Float.NaN
     private var pendingProps: Pair<Layer, LayerProps>? = null
@@ -176,6 +184,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         view.f = 1f
         view.fit(doc.w, doc.h)
         thumbQ.clear()
+        dropThumbReads()
         doc.layers.forEach { queueThumb(it.id, 0L) }
         queueThumb(-1, 0L)
         invalidate()
@@ -452,10 +461,23 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         needsFrame = true
     }
 
-    /** Hay miniaturas pendientes (la app pide otro cuadro más tarde). */
-    val thumbsPending get() = thumbQ.isNotEmpty()
+    /** Hay miniaturas pendientes (la app vuelve a llamar a [thumbs] más tarde). */
+    val thumbsPending get() = thumbQ.isNotEmpty() || thumbReads.isNotEmpty()
+    /** Hay miniaturas en camino desde la GPU (conviene mirar pronto, no hace falta dibujar). */
+    val thumbsInFlight get() = thumbReads.isNotEmpty()
 
-    private fun thumbs() {
+    /** Hace las miniaturas que tocan (y entrega las que ya llegaron de la GPU). No dibuja en la pantalla. */
+    fun thumbs() {
+        if (thumbReads.isNotEmpty()) {
+            val it = thumbReads.iterator()
+            while (it.hasNext()) {
+                val t = it.next(); val r = t.read
+                if (!r.ready()) continue
+                it.remove()
+                val px = r.take() ?: continue
+                listener?.onThumb(Thumb(t.id, t.version, r.w, r.h, px))
+            }
+        }
         if (thumbQ.isEmpty() || stroke.active || listener == null) return
         val now = System.currentTimeMillis()
         var done = 0
@@ -464,8 +486,15 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
             val (id, at) = it.next()
             if (at > now) continue
             it.remove()
-            val t = if (id == -1) docThumb(256) else doc.layer(id)?.let { layerThumb(it, 96) }
-            if (t != null) listener?.onThumb(t)
+            if (asyncReads) {
+                val l = if (id == -1) null else doc.layer(id)
+                if (id != -1 && l == null) continue
+                val r = if (l == null) docThumbRead(256) else downscaleRead(l.tex, 96)
+                thumbReads.add(ThumbRead(id, l?.version ?: hist.serial, r))
+            } else {
+                val t = if (id == -1) docThumb(256) else doc.layer(id)?.let { layerThumb(it, 96) }
+                if (t != null) listener?.onThumb(t)
+            }
             done++
         }
     }
@@ -478,6 +507,23 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         t.release()
         return out
     }
+
+    /** Reduce [src] (ver [downscale]) y lo lee sin esperar a la GPU. */
+    private fun downscaleRead(src: Tex, side: Int): PendingRead {
+        val t = downscale(src, side)
+        val r = t.readAsync()
+        // borrarla ya está bien: OpenGL la mantiene hasta que termine la copia
+        t.release()
+        return r
+    }
+
+    /** Como [docThumb], sin esperar a la GPU: [PendingRead.take] da los píxeles cuando estén. */
+    fun docThumbRead(side: Int): PendingRead {
+        flushComposite()
+        return downscaleRead(comp.comp!!, side)
+    }
+
+    private fun dropThumbReads() { thumbReads.forEach { it.read.release() }; thumbReads.clear() }
 
     /** Miniatura del documento con papel (para la galería). */
     fun docThumb(side: Int): Thumb {
@@ -745,6 +791,9 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     /** Píxeles de una capa (RGBA premultiplicado, fila 0 arriba). */
     fun readLayer(l: Layer): ByteBuffer = l.tex.read()
 
+    /** Como [readLayer], sin esperar a la GPU (para guardar sin frenar el dibujo). */
+    fun readLayerAsync(l: Layer): PendingRead = l.tex.readAsync()
+
     /** La imagen final (con papel si [paper]). */
     fun readComposite(paper: Boolean): ByteBuffer {
         flushComposite()
@@ -851,6 +900,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     }
 
     fun release() {
+        dropThumbReads()
         if (xf.active) xf.end(false)
         if (adj.active) adj.end(false)
         xf.release(); adj.release()

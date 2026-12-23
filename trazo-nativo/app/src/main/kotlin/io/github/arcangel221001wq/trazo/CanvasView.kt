@@ -23,6 +23,8 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
     private val predictor: MotionEventPredictor? = runCatching { MotionEventPredictor.newInstance(this) }.getOrNull()
     private val main = Handler(Looper.getMainLooper())
     private val dp = resources.displayMetrics.density
+    /** Muestras del lápiz por segundo (para el indicador de rendimiento). */
+    private val rate = RateMeter()
 
     /** Puntero que dibuja (lápiz, ratón o dedo) y qué está haciendo. */
     private var penId = -1
@@ -177,6 +179,7 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
                 val pts = ArrayList<PenPoint>(n + 1)
                 for (k in 0 until n) pts.add(PenPoint(e.getHistoricalX(i, k), e.getHistoricalY(i, k), pressure(e, i, k), e.getHistoricalEventTime(k)))
                 pts.add(PenPoint(e.getX(i), e.getY(i), pressure(e, i), e.eventTime))
+                if (m.showPerf && !penIsFinger) rate.add(n + 1, e.eventTime)?.let { r -> m.penRateNow(r) }
                 if (!penMoved && hypot(e.getX(i) - penX0, e.getY(i) - penY0) > 6 * dp) penMoved = true
                 var pred: List<PenPoint>? = null
                 if (!penIsFinger) {

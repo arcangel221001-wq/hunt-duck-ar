@@ -66,6 +66,7 @@ class Gfx(val gl: GL) {
 
     val maxTex: Int = gl.getInteger(GL.MAX_TEXTURE_SIZE).coerceAtLeast(2048)
     val renderer: String = gl.getString(GL.RENDERER) ?: "?"
+    val version: String = gl.getString(GL.VERSION) ?: "?"
 
     /** Máscara del trazo: media precisión si la GPU la admite (así el aerógrafo acumula sin escalones). */
     val maskFmt: TexFmt = run {
