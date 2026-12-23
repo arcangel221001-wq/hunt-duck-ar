@@ -46,9 +46,39 @@ import kotlin.math.sin
  */
 class Studio(private val m: AppModel) {
     // ---------- paneles flotantes ----------
-    /** Panel abierto: brushes, layers, colors, actions, adjust, o null. */
-    var pop by mutableStateOf<String?>(null)
-    fun toggle(p: String) { pop = if (pop == p) null else p }
+    private var popState by mutableStateOf<String?>(null)
+    /** Panel abierto: brushes, layers, colors, actions, adjust, o null. Un panel fijo no se abre aparte: se despliega. */
+    var pop: String?
+        get() = popState
+        set(v) { if (v != null && v in pinned) { fold(v, false); popState = null } else popState = v }
+    /** El botón de un panel: lo abre o lo cierra (si está fijo, lo pliega o lo despliega). */
+    fun toggle(p: String) {
+        if (p in pinned) { popState = null; fold(p, p !in folded); return }
+        pop = if (pop == p) null else p
+    }
+
+    // ---------- paneles fijos ----------
+    /** Los paneles que se pueden dejar siempre a la vista. */
+    val pinnable = listOf("brushes", "colors", "layers")
+    /** Los paneles fijos: quedan a un costado mientras se dibuja (en este orden). */
+    val pinned = mutableStateListOf<String>().apply { addAll(m.pref("pins", "").split(',').filter { it in pinnable }.distinct()) }
+    /** Los paneles fijos plegados (solo se ve su título). */
+    val folded = mutableStateListOf<String>().apply { addAll(m.pref("pinsF", "").split(',').filter { it in pinned }.distinct()) }
+
+    fun pin(p: String, on: Boolean) {
+        if (p !in pinnable) return
+        if (on) { if (p !in pinned) pinned.add(p); folded.remove(p); if (popState == p) popState = null }
+        else { pinned.remove(p); folded.remove(p) }
+        savePins()
+    }
+
+    fun fold(p: String, on: Boolean) {
+        if (p !in pinned) return
+        if (on) { if (p !in folded) folded.add(p) } else folded.remove(p)
+        savePins()
+    }
+
+    private fun savePins() { m.setPref("pins", pinned.joinToString(",")); m.setPref("pinsF", folded.joinToString(",")) }
 
     // ---------- selección ----------
     /** auto, free, rect, ellipse */

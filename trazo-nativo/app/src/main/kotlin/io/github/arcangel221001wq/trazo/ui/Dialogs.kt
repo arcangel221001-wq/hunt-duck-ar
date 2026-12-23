@@ -210,7 +210,8 @@ fun HelpDialog(close: () -> Unit) {
             "Dedos" to "Dos dedos mueven, giran y hacen zoom. Toque con dos dedos: deshacer; con tres: rehacer; con cuatro: rueda de color.",
             "Rueda de color" to "Toca un color para elegirlo; mantenlo presionado para dejarlo como color secundario. El anillo de herramientas cambia de herramienta con un toque. Gírala con el dedo y pellízcala con dos dedos para cambiar su tamaño.",
             "Formas rápidas" to "Al terminar un trazo, deja el lápiz quieto un momento y se vuelve una línea, un arco, una polilínea, una elipse, un triángulo, un rectángulo o un polígono. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Apoya un dedo en la pantalla para la versión perfecta. Al soltar, arrastra sus nodos o toca «+» para agregar uno.",
-            "Vértices" to "Toca para poner puntos; toca el primero para cerrar la figura. En cada vértice la línea hace una punta o pasa en curva: «Punta» o «Curva» en la barra cambian todos (y los que pongas después); toca un vértice para cambiar solo ese, o tócalo dos veces seguidas. «Extremos» deja la punta de inicio y de final redonda o afilada. Se pinta con el último pincel que elegiste.",
+            "Vértices" to "Toca para poner puntos; toca el primero para cerrar la figura. En cada vértice la línea hace una punta o pasa en curva: «Punta» o «Curva» en la barra cambian todos (y los que pongas después). Toca un vértice para elegirlo: a su lado salen dos botones, punta o curva, y la papelera para quitarlo (en el primero o el último de una línea abierta, los botones dejan el extremo redondo o en punta). También puedes tocarlo dos veces seguidas para cambiarlo. Se pinta con el último pincel que elegiste.",
+            "Paneles fijos" to "Toca la chincheta de Pinceles, Color o Capas para dejar ese panel siempre a la vista, al costado, mientras dibujas (también en Acciones → Preferencias). La flecha lo pliega a solo su título; tocar su botón de arriba también lo pliega o lo despliega. Con la barra lateral a la derecha, los paneles van a la izquierda. Toca otra vez la chincheta para soltarlo.",
             "Pinceles propios" to "En Pinceles, «Crear» hace uno nuevo y «Mis pinceles» guarda los tuyos. Toca otra vez el pincel elegido (o mantenlo apretado → Editar) para abrir el editor: punta (o una imagen tuya), espaciado, dispersión, afilado, grano y presión, con una zona para probarlo. «Compartir» lo manda como archivo .trazopincel; ábrelo en otra tableta para importarlo.",
             "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
         )) {
@@ -223,7 +224,7 @@ fun HelpDialog(close: () -> Unit) {
 fun AboutDialog(close: () -> Unit) {
     Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
         Wordmark(34.dp, fontSize = 28.sp)
-        Txt("Trazo 2.2.1 (nativo)", weight = FontWeight.SemiBold)
+        Txt("Trazo 2.3 (nativo)", weight = FontWeight.SemiBold)
         Txt("Versión nativa de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
         Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web, y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
     }

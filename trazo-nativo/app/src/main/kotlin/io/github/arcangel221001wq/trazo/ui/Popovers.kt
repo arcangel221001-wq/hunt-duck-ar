@@ -77,6 +77,79 @@ import kotlin.math.sin
 fun hsvOf(rgb: Int): FloatArray { val h = FloatArray(3); android.graphics.Color.colorToHSV(rgb or 0xFF000000.toInt(), h); return h }
 fun rgbOf(h: Float, s: Float, v: Float): Int = android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))) and 0xFFFFFF
 
+/** El ancho de los paneles fijos. */
+val DOCK_W = 350.dp
+
+/** Lo que ocupan los paneles fijos al costado (para que las barras y el lienzo se acomoden al lado). */
+fun dockWidth(m: AppModel): androidx.compose.ui.unit.Dp =
+    if (m.studio.pinned.isEmpty() || m.studio.hideUi || m.screen != io.github.arcangel221001wq.trazo.Screen.CANVAS) 0.dp else DOCK_W + 16.dp
+
+/** Fijar el panel [p] (queda siempre a la vista) y, si está fijo, plegarlo o desplegarlo. */
+@Composable
+internal fun PinBtns(m: AppModel, p: String) {
+    val s = m.studio
+    val pinned = p in s.pinned
+    if (pinned) IconBtn(if (p in s.folded) "chev" else "chevu", size = 36.dp, iconSize = 20.dp, tint = Th.mu) { s.fold(p, p !in s.folded) }
+    IconBtn("pin", size = 36.dp, iconSize = 20.dp, on = pinned, tint = if (pinned) Th.ac else Th.mu) { s.pin(p, !pinned) }
+}
+
+/** Plegado en el costado: solo se ve el título. */
+internal fun folded(m: AppModel, p: String, docked: Boolean) = docked && p in m.studio.folded
+
+/**
+ * Los paneles fijos, uno debajo del otro al costado (el contrario de la barra lateral): siguen a la vista mientras se
+ * dibuja. Se reparten el alto; los plegados solo muestran su título.
+ */
+@Composable
+fun PinnedDock(m: AppModel, act: Actions, modifier: Modifier = Modifier) {
+    val s = m.studio
+    if (s.pinned.isEmpty() || s.hideUi || m.doc == null) return
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.padding(top = 56.dp, bottom = 60.dp, start = 8.dp, end = 8.dp)) {
+        val list = s.pinned.toList()
+        val hs = dockHeights(list, list.filter { it in s.folded }.toSet(), maxHeight, m.doc?.layers?.size ?: 3)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in list) androidx.compose.runtime.key(p) {
+                val h = hs[p] ?: 200.dp
+                Box(Modifier.heightIn(max = h).shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn)
+                    .border(1.dp, Th.ln, RoundedCornerShape(16.dp)).pointerInput(Unit) { detectTapGestures { } }) {
+                    when (p) {
+                        "brushes" -> BrushLibrary(m, act, docked = true)
+                        "layers" -> LayersPanel(m, docked = true)
+                        "colors" -> ColorsPanel(m, docked = true, maxH = h)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * El alto de cada panel fijo en [avail]: el que le gusta, si entran todos; si no, cada uno su mínimo y lo que sobra
+ * repartido según lo que le falta (el color necesita más alto para el disco; las listas se deslizan). Los plegados
+ * ([folded]) solo ocupan su título.
+ */
+fun dockHeights(pinned: List<String>, folded: Set<String>, avail: androidx.compose.ui.unit.Dp, layers: Int): Map<String, androidx.compose.ui.unit.Dp> {
+    val head = 54.dp; val gap = 8.dp
+    fun pref(p: String) = when (p) { "colors" -> 470.dp; "layers" -> (54 + 66 * layers + 74).dp.coerceIn(260.dp, 600.dp); else -> 440.dp }
+    fun min(p: String) = when (p) { "colors" -> 300.dp; else -> 200.dp }.coerceAtMost(pref(p))
+    val open = pinned.filter { it !in folded }
+    val room = avail - gap * (pinned.size - 1).coerceAtLeast(0) - head * (pinned.size - open.size)
+    val out = HashMap<String, androidx.compose.ui.unit.Dp>()
+    for (p in pinned) if (p in folded) out[p] = head
+    if (open.isEmpty()) return out
+    val prefSum = open.fold(0.dp) { a, p -> a + pref(p) }
+    val minSum = open.fold(0.dp) { a, p -> a + min(p) }
+    when {
+        prefSum <= room -> open.forEach { out[it] = pref(it) }
+        minSum >= room -> open.forEach { out[it] = (room * (min(it) / minSum)).coerceAtLeast(120.dp) }
+        else -> {
+            val extra = room - minSum; val want = prefSum - minSum
+            open.forEach { out[it] = min(it) + extra * ((pref(it) - min(it)) / want) }
+        }
+    }
+    return out
+}
+
 /** Los paneles que salen de la barra de arriba. Tocar afuera los cierra. */
 @Composable
 fun Popovers(m: AppModel, act: Actions) {
@@ -209,15 +282,17 @@ private fun Row2(label: String, v: Float, text: String, onChange: (Float) -> Uni
 // ---------- capas ----------
 
 @Composable
-fun LayersPanel(m: AppModel) {
+fun LayersPanel(m: AppModel, docked: Boolean = false) {
     val d = m.doc ?: return
     var options by remember { mutableIntStateOf(-1) }
     var blendFor by remember { mutableIntStateOf(-1) }
+    val fold = folded(m, "layers", docked)
     Row(verticalAlignment = Alignment.Top) {
-        if (options >= 0) LayerOptions(m, options) { options = -1 }
-        if (blendFor >= 0) BlendPanel(m, blendFor) { blendFor = -1 }
-        Column(Modifier.width(330.dp).heightIn(max = 600.dp)) {
-            Header("Capas") { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } } }
+        if (options >= 0 && !fold) LayerOptions(m, options) { options = -1 }
+        if (blendFor >= 0 && !fold) BlendPanel(m, blendFor) { blendFor = -1 }
+        Column(Modifier.width(if (docked) DOCK_W else 330.dp).heightIn(max = 600.dp)) {
+            Header("Capas") { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
+            if (fold) return@Column
             var dragFrom by remember { mutableIntStateOf(-1) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             val rowH = 62f * m.dp
@@ -383,18 +458,22 @@ private fun BlendPanel(m: AppModel, id: Int, close: () -> Unit) {
 // ---------- colores ----------
 
 @Composable
-fun ColorsPanel(m: AppModel) {
+fun ColorsPanel(m: AppModel, docked: Boolean = false, maxH: androidx.compose.ui.unit.Dp = 620.dp) {
+    // fijo al costado y con poco alto, el disco se achica para entrar entero
+    val disc = if (docked) (maxH - 128.dp).coerceIn(120.dp, 260.dp) else 260.dp
     var tab by remember { mutableStateOf(m.pref("colTab", "disc")) }
-    Column(Modifier.width(350.dp).heightIn(max = 620.dp)) {
+    Column(Modifier.width(if (docked) DOCK_W else 350.dp).heightIn(max = 620.dp)) {
         Header("Color") {
             Box(Modifier.size(46.dp, 28.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(m.color)).border(1.dp, Th.ln, RoundedCornerShape(6.dp)))
             Gap(w = 4.dp)
             Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(m.bgColor)).border(1.dp, Th.ln, RoundedCornerShape(6.dp)).tap { m.swapColors() })
-            Gap(w = 8.dp)
+            Gap(w = 4.dp)
+            PinBtns(m, "colors")
         }
+        if (folded(m, "colors", docked)) return@Column
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
-                "disc" -> DiscPicker(m)
+                "disc" -> DiscPicker(m, disc)
                 "classic" -> ClassicPicker(m)
                 "harmony" -> HarmonyPicker(m)
                 "value" -> ValuePicker(m)
@@ -441,11 +520,11 @@ private fun setHsv(m: AppModel, hsv: FloatArray, h: Float = hsv[0], s: Float = h
 
 /** Disco: anillo de tono afuera y cuadrado de saturación y brillo adentro. */
 @Composable
-private fun DiscPicker(m: AppModel) {
+private fun DiscPicker(m: AppModel, diam: androidx.compose.ui.unit.Dp = 260.dp) {
     val hsv = rememberHsv(m)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         var zone by remember { mutableIntStateOf(0) }
-        Canvas(Modifier.size(260.dp).pointerInput(Unit) {
+        Canvas(Modifier.size(diam).pointerInput(Unit) {
             fun at(p: Offset, end: Boolean, start: Boolean) {
                 val cx = size.width / 2f; val cy = size.height / 2f
                 val R = size.width / 2f; val ring = R * .2f

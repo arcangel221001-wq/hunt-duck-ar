@@ -110,6 +110,15 @@ object Ic {
         "vang" to "M4 19h16M4 19L15.5 7.5M10.5 19a6.5 6.5 0 0 0-1.9-4.6",
         "vclose" to "M9 19H5L3.5 9 12 4l8.5 5L19 19h-4",
         "vcurve" to "M4 18C5 8 11 6 12 12s7 4 8-6",
+        // vértice en punta (esquina con un rombo) y en curva (arco con un círculo)
+        "vsharp" to "M4 19.5L12 7l8 12.5M12 3.8l3.2 3.2-3.2 3.2-3.2-3.2z",
+        "vsmooth" to "M4 19.5C4.6 11 8 7 12 7s7.4 4 8 12.5M12 4.6a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8z",
+        // extremo de la línea: redondo o en punta
+        "eround" to "M3.5 8.5H14a3.5 3.5 0 0 1 0 7H3.5",
+        "epoint" to "M3.5 8.5H12l8.5 3.5-8.5 3.5H3.5",
+        // fijar un panel (chincheta) y plegar
+        "pin" to "M9 3.5h6M10 3.5l-.6 6L6.5 13v1.5h11V13l-2.9-3.5-.6-6M12 14.5V21",
+        "chevu" to "M6 15l6-6 6 6",
         "vdel" to "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM8.5 12h7",
         "vopen" to "M5 19L3.5 9 12 4l8.5 5L19 19",
         "vtx" to "M4.5 17.5L9 6.5l6 9 4.5-8M4.5 15.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM9 4.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM15 13.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM19.5 5.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8z",

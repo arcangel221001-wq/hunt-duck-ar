@@ -115,13 +115,19 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                         Seg(listOf("wheel" to "Rueda", "full" to "Ocultar todo"), s.fourFinger) { s.fourFinger = it; m.setPref("four", it) }
                     }
                     ActSep()
+                    ActLabel("Siempre a la vista (fijos al costado)")
+                    for ((p, name, ic) in listOf(Triple("brushes", "Pinceles", "brush"), Triple("colors", "Colores", "palette"), Triple("layers", "Capas", "layers"))) {
+                        val on = p in s.pinned
+                        ActRow(name, ic, trailing = { Switch(on) }) { s.pin(p, !on) }
+                    }
+                    ActSep()
                     ActRow("Ajustes del S Pen…", "nib") { close(); m.dialog = "pen" }
                     ActRow("Ajustes de gestos y de la rueda…", "hand") { close(); m.dialog = "gest" }
                 }
                 else -> {
                     ActRow("Gestos y atajos", "help") { close(); m.dialog = "help" }
                     ActRow("Acerca de Trazo", "info") { close(); m.dialog = "about" }
-                    Txt("Trazo 2.2.1 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
+                    Txt("Trazo 2.3 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
                 }
             }
         }

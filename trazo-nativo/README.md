@@ -6,12 +6,35 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.2.1 se instala **encima de la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
+- La 2.3 se instala **encima de la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
 > - el motor de dibujo en una GPU por software (Mesa llvmpipe), 56 pruebas;
 > - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
->   pinceles propios.
+>   pinceles propios;
+> - en la interfaz: fijar, plegar y soltar los paneles, cómo se reparten el alto, y los botones junto al vértice.
+
+## Novedades de la 2.3: paneles fijos y botones junto al vértice
+
+### Paneles siempre a la vista
+- **Pinceles**, **Color** y **Capas** tienen una **chincheta** en su título. Tócala y el panel queda **fijo al costado**
+  mientras dibujas, en vez de cerrarse al tocar el lienzo. También se activan en **Acciones → Preferencias →
+  Siempre a la vista**.
+- Se pueden fijar los tres a la vez: quedan uno debajo del otro y se reparten el alto (el disco de color se achica para
+  entrar entero; las listas de pinceles y capas se deslizan).
+- La **flecha** pliega un panel fijo hasta dejar solo su título. Su botón de la barra de arriba (el pincel, las capas o
+  el círculo de color) también lo pliega o lo despliega.
+- En la columna fija, los pinceles van en filas más bajas (nombre y muestra en la misma fila) para que quepan más, y los
+  grupos se eligen en una fila que se desliza.
+- El lienzo se ajusta y las barras se centran en el espacio que queda libre. Con la barra lateral a la derecha, los
+  paneles van a la izquierda.
+- Los paneles fijos y los plegados se recuerdan al cerrar la app.
+
+### Botones junto al vértice
+- En **Vértices**, toca un vértice para elegirlo: a su lado aparece una pastilla con dos botones, **en punta** o
+  **en curva**, que cambian solo ese vértice, y la **papelera** para quitarlo.
+- En el primero o el último punto de una línea abierta, los botones dejan los **extremos redondos** o **en punta**.
+- La pastilla sale debajo del vértice (arriba, si no cabe) y lo sigue al mover o hacer zoom en el lienzo.
 
 ## 2.2.1: el lienzo se abre a la vista, como lo dejaste
 

@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -104,9 +106,14 @@ object StageBox { var x = 0f; var y = 0f; var w = 0f; var h = 0f }
 fun App(m: AppModel, act: Actions) {
     // dónde no tapan las barras (para encajar el lienzo en la pantalla)
     val s = m.studio
-    LaunchedEffect(s.hideUi, s.rightHand) {
+    val dock = s.pinned.isNotEmpty()
+    LaunchedEffect(s.hideUi, s.rightHand, dock) {
         val d = m.dp; val hide = s.hideUi; val right = s.rightHand
-        m.engine { e -> if (e.view.setInsets(if (!hide && !right) 58 * d else 0f, if (hide) 0f else 50 * d, if (!hide && right) 58 * d else 0f, 0f)) e.viewChanged() }
+        // la barra lateral de un lado y los paneles fijos del otro
+        val side = if (hide) 0f else 58 * d
+        val dk = if (hide || !dock) 0f else (DOCK_W.value + 16f) * d
+        val l = if (right) dk else side; val r = if (right) side else dk
+        m.engine { e -> if (e.view.setInsets(l, if (hide) 0f else 50 * d, r, 0f)) e.viewChanged() }
     }
     Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)
@@ -197,20 +204,25 @@ fun CanvasScreen(m: AppModel, act: Actions) {
     }) {
         AndroidView(factory = { ctx -> CanvasView(ctx, m) }, modifier = Modifier.fillMaxSize())
         CanvasOverlays(m)
+        // con paneles fijos, las barras del centro se centran en lo que queda libre
+        val dockW = dockWidth(m)
+        val free = if (s.rightHand) Modifier.padding(start = dockW) else Modifier.padding(end = dockW)
         if (!s.hideUi) {
             Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                 TopBar(m, act)
-                ContextTop(m, Modifier.align(Alignment.CenterHorizontally))
+                ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free))
             }
             SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart))
-            ContextBottom(m, Modifier.align(Alignment.BottomCenter))
+            PinnedDock(m, act, Modifier.align(if (s.rightHand) Alignment.TopStart else Alignment.TopEnd))
+            ContextBottom(m, Modifier.align(Alignment.BottomCenter).then(free))
             ZoomChip(m, Modifier.align(if (s.rightHand) Alignment.BottomStart else Alignment.BottomEnd))
         } else {
             // con la interfaz oculta queda un botón pequeño para volver
             Box(Modifier.align(Alignment.TopStart).padding(10.dp).size(38.dp).clip(RoundedCornerShape(19.dp)).background(Th.bar).tap { s.hideUi = false },
                 contentAlignment = Alignment.Center) { Icon("full", size = 18.dp, color = Th.mu) }
         }
-        ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
+        ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp).then(free))
+        VertexChip(m)
         Popovers(m, act)
         DragColor(m)
     }
@@ -433,6 +445,57 @@ fun vToSize(v: Float) = (1f + 499f * v.coerceIn(0f, 1f).pow(2.2f)).let { if (it 
 fun fmtSize(s: Float) = if (s < 10f) "%.1f px".format(s) else "${s.roundToInt()} px"
 
 // ---------- sobre el lienzo ----------
+
+/**
+ * Junto al vértice elegido (tocar un vértice lo elige): si la línea hace ahí una punta o pasa en curva (en un extremo de
+ * una línea abierta: si termina redonda o en punta), y quitarlo.
+ */
+@Composable
+fun VertexChip(m: AppModel) {
+    val sh = m.shapes
+    val g = sh.geo ?: return
+    val i = sh.sel
+    if (!g.vertexKind || i !in g.p.indices || m.doc == null) return
+    // la vista del último cuadro (stateTick sube cada vez que se mueve): el vértice en la pantalla
+    @Suppress("UNUSED_VARIABLE") val tick = m.stateTick
+    val a = m.eng?.screenM ?: io.github.arcangel221001wq.trazo.engine.Affine.I
+    val q = g.p[i]
+    val x = a.mapX(q.x.toFloat(), q.y.toFloat()); val y = a.mapY(q.x.toFloat(), q.y.toFloat())
+    val bends = g.bends(i)
+    if (!bends && !g.open && !sh.canRemove) return
+    Layout(content = {
+        Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Th.bar)
+            .border(1.dp, Th.ln, RoundedCornerShape(24.dp)).pointerInput(Unit) { detectTapGestures { } }.padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (bends) {
+                val c = g.curveAt(i)
+                ChipBtn("vsharp", !c, "vtx-sharp") { sh.setCurve(false) }
+                ChipBtn("vsmooth", c, "vtx-smooth") { sh.setCurve(true) }
+            } else if (g.open) {
+                ChipBtn("eround", !m.shPointed, "vtx-round") { sh.setPointed(false) }
+                ChipBtn("epoint", m.shPointed, "vtx-point") { sh.setPointed(true) }
+            }
+            if (sh.canRemove) {
+                if (bends || g.open) Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(24.dp).background(Th.ln))
+                ChipBtn("trash", false, "vtx-del") { sh.removeVertex() }
+            }
+        }
+    }, modifier = Modifier.fillMaxSize()) { ms, c ->
+        // debajo del vértice (o arriba, si no cabe), sin taparlo
+        val p = ms.first().measure(c.copy(minWidth = 0, minHeight = 0))
+        val gap = 26.dp.roundToPx(); val edge = 8.dp.roundToPx()
+        var py = (y + gap).roundToInt()
+        if (py + p.height > c.maxHeight - edge) py = (y - gap - p.height).roundToInt()
+        val px = (x - p.width / 2f).roundToInt().coerceIn(edge, maxOf(edge, c.maxWidth - p.width - edge))
+        layout(c.maxWidth, c.maxHeight) { p.place(px, py.coerceIn(edge, maxOf(edge, c.maxHeight - p.height - edge))) }
+    }
+}
+
+@Composable
+private fun ChipBtn(icon: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    Box(Modifier.testTag(tag).size(42.dp).clip(CircleShape).background(if (on) Th.ac.copy(alpha = .22f) else Color.Transparent).tap(onClick = onClick),
+        contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
+}
 
 @Composable
 fun ZoomChip(m: AppModel, modifier: Modifier = Modifier) {

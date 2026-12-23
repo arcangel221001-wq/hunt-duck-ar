@@ -11,8 +11,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import io.github.arcangel221001wq.trazo.engine.Blend
 import io.github.arcangel221001wq.trazo.engine.DocInfo
 import io.github.arcangel221001wq.trazo.engine.LayerInfo
@@ -21,6 +23,7 @@ import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.Th
 import io.github.arcangel221001wq.trazo.engine.AdjKind
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -137,6 +140,20 @@ class UiScreensTest {
         shot("02-lienzo")
 
         for (p in listOf("brushes", "layers", "colors", "adjust", "actions", "clip")) { m.studio.pop = p; shot("03-pop-$p"); m.studio.pop = null; rule.waitForIdle() }
+
+        // paneles fijos: los tres a un costado; el botón de un panel fijo lo pliega y abrirlo lo despliega
+        for (p in listOf("brushes", "colors", "layers")) m.studio.pin(p, true)
+        shot("03b-paneles-fijos")
+        m.studio.toggle("colors")
+        assertTrue("plegado", m.studio.pop == null && "colors" in m.studio.folded)
+        shot("03c-panel-plegado")
+        m.studio.pop = "colors"
+        assertTrue("desplegado sin abrir otro", m.studio.pop == null && "colors" !in m.studio.folded)
+        m.studio.pin("brushes", false); m.studio.pin("layers", false)
+        shot("03d-color-fijo")
+        m.studio.pin("colors", false)
+        assertTrue(m.studio.pinned.isEmpty())
+        rule.waitForIdle()
         m.studio.pop = "colors"
         for (t in listOf("Clásico", "Armonía", "Valores", "Paletas", "Disco")) { rule.onNodeWithText(t).performClick(); shot("04-color-$t") }
         m.studio.pop = "actions"
@@ -202,6 +219,24 @@ class UiScreensTest {
         m.shapes.setPointed(true)
         shot("20d-vertices-extremos")
         m.shapes.setPointed(false)
+        // tocar un vértice lo elige: al lado aparecen punta o curva y quitar
+        fun tapAt(x: Float, y: Float) { val h = m.shapes.editHandler(x, y)!!; h.down(x, y, .6f, t); h.up(x, y, t + 30); t += 600 }
+        tapAt(560f, 240f)
+        assertTrue("elegido", m.shapes.sel == 1)
+        shot("20e-vertice-elegido")
+        rule.onNodeWithTag("vtx-sharp", useUnmergedTree = true).performClick()
+        assertTrue("en punta", m.shapes.geo?.curveAt(1) == false)
+        rule.onNodeWithTag("vtx-smooth", useUnmergedTree = true).performClick()
+        assertTrue("en curva", m.shapes.geo?.curveAt(1) == true)
+        // un extremo: redondo o en punta
+        tapAt(920f, 300f)
+        shot("20f-extremo-elegido")
+        rule.onNodeWithTag("vtx-point", useUnmergedTree = true).performClick()
+        assertTrue("extremos en punta", m.shPointed)
+        rule.onNodeWithTag("vtx-round", useUnmergedTree = true).performClick()
+        // quitar el vértice elegido
+        rule.onNodeWithTag("vtx-del", useUnmergedTree = true).performClick()
+        assertTrue("quitado", m.shapes.geo?.p?.size == 3 && m.shapes.sel == -1)
         m.shapes.discard()
         m.selectTool("paint")
 
@@ -277,6 +312,23 @@ class UiScreensTest {
         assertTrue(!io.github.arcangel221001wq.trazo.engine.Brushes.isBrush(id) && m2.paintId == "pluma" && m2.brushLib.list.isEmpty())
         m2.store.io.submit {}.get()
         assertTrue("sin puntas sueltas", m2.brushLib.tips.isEmpty())
+    }
+
+    @Test
+    fun repartoDeLosPanelesFijos() {
+        fun sum(h: Map<String, androidx.compose.ui.unit.Dp>) = h.values.fold(0f) { a, b -> a + b.value }
+        // los tres abiertos en una pantalla baja: entran justo, y el color (por su disco) queda con más alto
+        val h = io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("brushes", "colors", "layers"), emptySet(), 640.dp, 5)
+        assertTrue("entran: $h", sum(h) + 16f <= 640.5f)
+        assertTrue("color más alto: $h", h["colors"]!! > h["brushes"]!!)
+        // con lugar de sobra, cada uno el alto que le gusta
+        assertEquals(470.dp, io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("colors"), emptySet(), 900.dp, 5)["colors"])
+        // un plegado ocupa su título y deja el resto a los otros
+        val h3 = io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("brushes", "colors"), setOf("brushes"), 640.dp, 5)
+        assertEquals(54.dp, h3["brushes"]); assertEquals(470.dp, h3["colors"])
+        // dos abiertos: cada uno al menos su mínimo
+        val h4 = io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("colors", "layers"), emptySet(), 640.dp, 8)
+        assertTrue("$h4", h4["colors"]!! >= 300.dp && h4["layers"]!! >= 200.dp && sum(h4) + 8f <= 640.5f)
     }
 
     @Test

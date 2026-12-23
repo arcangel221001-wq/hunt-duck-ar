@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -66,23 +67,53 @@ import kotlin.math.sqrt
  * Eliminar o Restablecer.
  */
 @Composable
-fun BrushLibrary(m: AppModel, act: Actions) {
+fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false) {
     val tool = m.tool.takeIf { it in setOf("paint", "smudge", "erase") } ?: "paint"
     val cur = m.brushId(tool)
     val mine = m.brushLib.list
     val groups = listOf("Mis pinceles" to mine.map { it.id }) + Brushes.sets
     var set by remember { mutableIntStateOf(groups.indexOfFirst { cur in it.second }.let { if (it < 0) 1 else it }) }
     var edit by remember { mutableStateOf(false) }
-    Column(Modifier.width(500.dp).heightIn(max = 600.dp)) {
+    Column(Modifier.width(if (docked) DOCK_W else 500.dp).heightIn(max = 600.dp)) {
         Header(when (tool) { "smudge" -> "Difuminar con"; "erase" -> "Borrar con"; else -> "Pinceles" }) {
-            if (!edit) {
-                IconBtn("import", size = 40.dp) { act.importBrush() }
-                Btn("Crear", icon = "plus") { m.studio.pop = null; m.createBrush() }
-                Gap(w = 4.dp)
+            if (docked) {
+                // en el costado, solo íconos (el ancho es menor)
+                if (!edit) IconBtn("plus", size = 36.dp, iconSize = 20.dp) { m.createBrush() }
+                IconBtn(if (edit) "back" else "tune", size = 36.dp, iconSize = 20.dp, on = edit) { edit = !edit }
+            } else {
+                if (!edit) {
+                    IconBtn("import", size = 40.dp) { act.importBrush() }
+                    Btn("Crear", icon = "plus") { m.studio.pop = null; m.createBrush() }
+                    Gap(w = 4.dp)
+                }
+                Btn(if (edit) "Biblioteca" else "Ajustes", icon = if (edit) "back" else "tune") { edit = !edit }
             }
-            Btn(if (edit) "Biblioteca" else "Ajustes", icon = if (edit) "back" else "tune") { edit = !edit }
+            PinBtns(m, "brushes")
         }
+        if (folded(m, "brushes", docked)) return@Column
         if (edit) { BrushSettingsPanel(m, cur); return@Column }
+        if (docked) {
+            // los grupos en una fila que se desliza, y debajo sus pinceles
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                groups.forEachIndexed { i, (name, ids) ->
+                    val on = i == set
+                    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Th.ac.copy(alpha = .2f) else Th.bg)
+                        .border(1.dp, if (on) Th.ac else Th.ln, RoundedCornerShape(17.dp)).tap { set = i }.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center) {
+                        Txt(if (i == 0 && ids.isNotEmpty()) "$name · ${ids.size}" else name, size = 13.sp, color = if (on) Th.ac else Th.ink,
+                            weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                    }
+                }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val ids = groups.getOrNull(set)?.second ?: emptyList()
+                if (set == 0 && ids.isEmpty()) EmptyMine(m, act)
+                for (id in ids) BrushRow(m, act, tool, id, id == cur, compact = true)
+            }
+            return@Column
+        }
         Row(Modifier.weight(1f, fill = false)) {
             Column(Modifier.width(158.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp)) {
                 groups.forEachIndexed { i, (name, ids) ->
@@ -117,18 +148,27 @@ private fun EmptyMine(m: AppModel, act: Actions) {
 }
 
 @Composable
-private fun BrushRow(m: AppModel, act: Actions, tool: String, id: String, on: Boolean) {
+private fun BrushRow(m: AppModel, act: Actions, tool: String, id: String, on: Boolean, compact: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
     val mine = m.brushLib.isMine(id)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .18f) else Th.bg)
         .border(1.5.dp, if (on) Th.ac else Color.Transparent, RoundedCornerShape(10.dp))
         .pointerInput(id, on) { detectTapGestures(onTap = { if (on) m.openEditor(id) else m.pickBrush(tool, id) }, onLongPress = { menu = true }) }
-        .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(Brushes.def(id).name, Modifier.weight(1f), size = 13.sp, color = if (on) Th.ac else Th.mu, weight = FontWeight.SemiBold)
-            IconBtn("dots", size = 30.dp, iconSize = 18.dp, tint = Th.mu) { menu = true }
+        .padding(start = 10.dp, end = 2.dp, top = if (compact) 0.dp else 2.dp, bottom = if (compact) 0.dp else 6.dp)) {
+        if (compact) {
+            // fijo al costado: en una sola fila, para que quepan más
+            Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+                Txt(Brushes.def(id).name, Modifier.width(108.dp), size = 13.sp, color = if (on) Th.ac else Th.ink, weight = FontWeight.SemiBold)
+                BrushSample(m, id, Modifier.weight(1f).height(34.dp))
+                IconBtn("dots", size = 30.dp, iconSize = 18.dp, tint = Th.mu) { menu = true }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Txt(Brushes.def(id).name, Modifier.weight(1f), size = 13.sp, color = if (on) Th.ac else Th.mu, weight = FontWeight.SemiBold)
+                IconBtn("dots", size = 30.dp, iconSize = 18.dp, tint = Th.mu) { menu = true }
+            }
+            BrushSample(m, id, Modifier.fillMaxWidth().padding(end = 8.dp).height(40.dp))
         }
-        BrushSample(m, id, Modifier.fillMaxWidth().padding(end = 8.dp).height(40.dp))
         if (menu) DropMenu(listOfNotNull(
             MenuItem("Editar", icon = "tune") { m.openEditor(id) },
             MenuItem("Duplicar", icon = "dup") { m.duplicateBrush(id) },
