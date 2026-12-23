@@ -48,6 +48,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
@@ -67,17 +68,20 @@ import kotlin.math.sqrt
  * Eliminar o Restablecer.
  */
 @Composable
-fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false) {
+fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500.dp) {
     val tool = m.tool.takeIf { it in setOf("paint", "smudge", "erase") } ?: "paint"
     val cur = m.brushId(tool)
     val mine = m.brushLib.list
     val groups = listOf("Mis pinceles" to mine.map { it.id }) + Brushes.sets
     var set by remember { mutableIntStateOf(groups.indexOfFirst { cur in it.second }.let { if (it < 0) 1 else it }) }
     var edit by remember { mutableStateOf(false) }
-    Column(Modifier.width(if (docked) DOCK_W else 500.dp).heightIn(max = 600.dp)) {
-        Header(when (tool) { "smudge" -> "Difuminar con"; "erase" -> "Borrar con"; else -> "Pinceles" }) {
-            if (docked) {
-                // en el costado, solo íconos (el ancho es menor)
+    // fijo y angosto: los grupos en una fila y los pinceles más bajos; ancho, como abierto desde la barra
+    val narrow = docked && w < 440.dp
+    val fold = folded(m, "brushes", docked)
+    Column(Modifier.width(w).then(panelHeight(docked, fold, 600.dp))) {
+        Header(when (tool) { "smudge" -> "Difuminar con"; "erase" -> "Borrar con"; else -> "Pinceles" }, grip = docked) {
+            if (narrow) {
+                // angosto: solo íconos
                 if (!edit) IconBtn("plus", size = 36.dp, iconSize = 20.dp) { m.createBrush() }
                 IconBtn(if (edit) "back" else "tune", size = 36.dp, iconSize = 20.dp, on = edit) { edit = !edit }
             } else {
@@ -90,9 +94,9 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false) {
             }
             PinBtns(m, "brushes")
         }
-        if (folded(m, "brushes", docked)) return@Column
+        if (fold) return@Column
         if (edit) { BrushSettingsPanel(m, cur); return@Column }
-        if (docked) {
+        if (narrow) {
             // los grupos en una fila que se desliza, y debajo sus pinceles
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -106,7 +110,7 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false) {
                     }
                 }
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val ids = groups.getOrNull(set)?.second ?: emptyList()
                 if (set == 0 && ids.isEmpty()) EmptyMine(m, act)
@@ -114,7 +118,7 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false) {
             }
             return@Column
         }
-        Row(Modifier.weight(1f, fill = false)) {
+        Row(Modifier.weight(1f, fill = docked)) {
             Column(Modifier.width(158.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp)) {
                 groups.forEachIndexed { i, (name, ids) ->
                     Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (i == set) Th.hi else Color.Transparent)

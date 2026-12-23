@@ -6,13 +6,32 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.3 se instala **encima de la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
+- La 2.4 se instala **encima de la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
 > - el motor de dibujo en una GPU por software (Mesa llvmpipe), 56 pruebas;
 > - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
 >   pinceles propios;
-> - en la interfaz: fijar, plegar y soltar los paneles, cómo se reparten el alto, y los botones junto al vértice.
+> - en la interfaz: fijar, plegar y soltar los paneles, cómo se reparten el alto, y los botones junto al vértice;
+> - mover, agrandar y despegar paneles con arrastres simulados, y la geometría (pegarse a los bordes, girar la
+>   tableta, que entren en la pantalla, guardar y leer el lugar).
+
+## Novedades de la 2.4: mover los paneles y cambiarles el tamaño
+
+- **Mover:** arrastra el título de un panel fijo (donde están los puntitos) y suéltalo donde quieras. Cerca de un
+  costado, de la barra lateral o de otro panel, el borde se pega, para armar columnas ordenadas.
+- **Tamaño:** cada panel fijo tiene una franja abajo. Las esquinas cambian el ancho y el alto; el medio, solo el alto.
+  El contenido se acomoda: el disco de color crece con el panel, y la biblioteca de pinceles ancha muestra los grupos
+  al costado, como cuando se abre desde la barra.
+- **Despegar:** arrastra el título de Pinceles, Color o Capas abierto desde la barra, y queda fijo donde lo sueltes.
+  Un arrastre corto no lo despega.
+- Se recuerda el lugar y el tamaño de cada panel, y de qué costado quedó: al girar la tableta sigue de ese lado y
+  siempre entra en la pantalla. El último que tocas queda encima.
+- Mientras no los mueves, los paneles fijos siguen en la columna del costado, repartiéndose el alto.
+  **Acciones → Preferencias → Volver a acomodarlos al costado** devuelve todos a la columna.
+- Los paneles pegados a un costado (o a la barra lateral) apartan el lienzo al ajustarlo y centran las barras en lo
+  que queda libre; los que dejas en el medio flotan encima del dibujo.
+- Fijas, las opciones de una capa y su modo de fusión se abren dentro del mismo panel, con «Volver a las capas».
 
 ## Novedades de la 2.3: paneles fijos y botones junto al vértice
 

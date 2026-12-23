@@ -120,6 +120,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                         val on = p in s.pinned
                         ActRow(name, ic, trailing = { Switch(on) }) { s.pin(p, !on) }
                     }
+                    if (s.places.isNotEmpty()) ActRow("Volver a acomodarlos al costado", "reset") { s.resetPlaces() }
                     ActSep()
                     ActRow("Ajustes del S Pen…", "nib") { close(); m.dialog = "pen" }
                     ActRow("Ajustes de gestos y de la rueda…", "hand") { close(); m.dialog = "gest" }
@@ -127,7 +128,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 else -> {
                     ActRow("Gestos y atajos", "help") { close(); m.dialog = "help" }
                     ActRow("Acerca de Trazo", "info") { close(); m.dialog = "about" }
-                    Txt("Trazo 2.3 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
+                    Txt("Trazo 2.4 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
                 }
             }
         }

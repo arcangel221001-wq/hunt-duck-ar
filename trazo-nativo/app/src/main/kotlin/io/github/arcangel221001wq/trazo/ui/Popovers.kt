@@ -6,9 +6,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,10 +51,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -77,79 +87,6 @@ import kotlin.math.sin
 fun hsvOf(rgb: Int): FloatArray { val h = FloatArray(3); android.graphics.Color.colorToHSV(rgb or 0xFF000000.toInt(), h); return h }
 fun rgbOf(h: Float, s: Float, v: Float): Int = android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))) and 0xFFFFFF
 
-/** El ancho de los paneles fijos. */
-val DOCK_W = 350.dp
-
-/** Lo que ocupan los paneles fijos al costado (para que las barras y el lienzo se acomoden al lado). */
-fun dockWidth(m: AppModel): androidx.compose.ui.unit.Dp =
-    if (m.studio.pinned.isEmpty() || m.studio.hideUi || m.screen != io.github.arcangel221001wq.trazo.Screen.CANVAS) 0.dp else DOCK_W + 16.dp
-
-/** Fijar el panel [p] (queda siempre a la vista) y, si está fijo, plegarlo o desplegarlo. */
-@Composable
-internal fun PinBtns(m: AppModel, p: String) {
-    val s = m.studio
-    val pinned = p in s.pinned
-    if (pinned) IconBtn(if (p in s.folded) "chev" else "chevu", size = 36.dp, iconSize = 20.dp, tint = Th.mu) { s.fold(p, p !in s.folded) }
-    IconBtn("pin", size = 36.dp, iconSize = 20.dp, on = pinned, tint = if (pinned) Th.ac else Th.mu) { s.pin(p, !pinned) }
-}
-
-/** Plegado en el costado: solo se ve el título. */
-internal fun folded(m: AppModel, p: String, docked: Boolean) = docked && p in m.studio.folded
-
-/**
- * Los paneles fijos, uno debajo del otro al costado (el contrario de la barra lateral): siguen a la vista mientras se
- * dibuja. Se reparten el alto; los plegados solo muestran su título.
- */
-@Composable
-fun PinnedDock(m: AppModel, act: Actions, modifier: Modifier = Modifier) {
-    val s = m.studio
-    if (s.pinned.isEmpty() || s.hideUi || m.doc == null) return
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier.padding(top = 56.dp, bottom = 60.dp, start = 8.dp, end = 8.dp)) {
-        val list = s.pinned.toList()
-        val hs = dockHeights(list, list.filter { it in s.folded }.toSet(), maxHeight, m.doc?.layers?.size ?: 3)
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (p in list) androidx.compose.runtime.key(p) {
-                val h = hs[p] ?: 200.dp
-                Box(Modifier.heightIn(max = h).shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn)
-                    .border(1.dp, Th.ln, RoundedCornerShape(16.dp)).pointerInput(Unit) { detectTapGestures { } }) {
-                    when (p) {
-                        "brushes" -> BrushLibrary(m, act, docked = true)
-                        "layers" -> LayersPanel(m, docked = true)
-                        "colors" -> ColorsPanel(m, docked = true, maxH = h)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * El alto de cada panel fijo en [avail]: el que le gusta, si entran todos; si no, cada uno su mínimo y lo que sobra
- * repartido según lo que le falta (el color necesita más alto para el disco; las listas se deslizan). Los plegados
- * ([folded]) solo ocupan su título.
- */
-fun dockHeights(pinned: List<String>, folded: Set<String>, avail: androidx.compose.ui.unit.Dp, layers: Int): Map<String, androidx.compose.ui.unit.Dp> {
-    val head = 54.dp; val gap = 8.dp
-    fun pref(p: String) = when (p) { "colors" -> 470.dp; "layers" -> (54 + 66 * layers + 74).dp.coerceIn(260.dp, 600.dp); else -> 440.dp }
-    fun min(p: String) = when (p) { "colors" -> 300.dp; else -> 200.dp }.coerceAtMost(pref(p))
-    val open = pinned.filter { it !in folded }
-    val room = avail - gap * (pinned.size - 1).coerceAtLeast(0) - head * (pinned.size - open.size)
-    val out = HashMap<String, androidx.compose.ui.unit.Dp>()
-    for (p in pinned) if (p in folded) out[p] = head
-    if (open.isEmpty()) return out
-    val prefSum = open.fold(0.dp) { a, p -> a + pref(p) }
-    val minSum = open.fold(0.dp) { a, p -> a + min(p) }
-    when {
-        prefSum <= room -> open.forEach { out[it] = pref(it) }
-        minSum >= room -> open.forEach { out[it] = (room * (min(it) / minSum)).coerceAtLeast(120.dp) }
-        else -> {
-            val extra = room - minSum; val want = prefSum - minSum
-            open.forEach { out[it] = min(it) + extra * ((pref(it) - min(it)) / want) }
-        }
-    }
-    return out
-}
-
 /** Los paneles que salen de la barra de arriba. Tocar afuera los cierra. */
 @Composable
 fun Popovers(m: AppModel, act: Actions) {
@@ -158,9 +95,36 @@ fun Popovers(m: AppModel, act: Actions) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { s.pop = null } })
     val right = p in setOf("brushes", "layers", "colors")
     if (p == "clip") { ClipMenu(m); return }
-    Box(Modifier.fillMaxSize().padding(top = 54.dp, start = 8.dp, end = 8.dp, bottom = 8.dp), contentAlignment = if (right) Alignment.TopEnd else Alignment.TopStart) {
-        Box(Modifier.shadow(18.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn).border(1.dp, Th.ln, RoundedCornerShape(16.dp))
-            .pointerInput(Unit) { detectTapGestures { } }) {
+    // Pinceles, Color y Capas: arrastrar el título los despega y quedan fijos donde se sueltan
+    val tear = p in s.pinnable
+    var off by remember(p) { mutableStateOf(Offset.Zero) }
+    val area = remember { arrayOfNulls<LayoutCoordinates>(2) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { area[0] = it }.padding(top = 54.dp, start = 8.dp, end = 8.dp, bottom = 8.dp),
+        contentAlignment = if (right) Alignment.TopEnd else Alignment.TopStart) {
+        // dónde está sin lo arrastrado (lo arrastrado se suma al soltar: así no depende de que ya se haya dibujado)
+        Box(Modifier.onGloballyPositioned { area[1] = it }.offset { IntOffset(off.x.roundToInt(), off.y.roundToInt()) }
+            .shadow(18.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn).border(1.dp, Th.ln, RoundedCornerShape(16.dp))
+            .pointerInput(Unit) { detectTapGestures { } }.testTag("pop-$p")
+            .then(if (!tear) Modifier else Modifier.pointerInput(p) {
+                val head = PANEL_HEAD.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.position.y > head) return@awaitEachGesture
+                    val first = awaitTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() } ?: return@awaitEachGesture
+                    off += first.position - down.position
+                    drag(first.id) { ch -> off += ch.positionChange(); ch.consume() }
+                    val root = area[0]; val card = area[1]
+                    // un arrastre corto no lo despega (vuelve a su lugar)
+                    if (off.getDistance() > 32.dp.toPx() && root != null && card != null && root.isAttached && card.isAttached) {
+                        val at = (root.localPositionOf(card, Offset.Zero) + off) / density
+                        // al soltar se pega a los costados y a los otros paneles fijos
+                        val b = moveBox(PanelBox(at.x, at.y, card.size.width / density, card.size.height / density + PANEL_FOOT), 0f, 0f,
+                            panelBoxes(m).values, s.areaW, s.areaH, !s.rightHand)
+                        s.tearOff(p, b.x, b.y, b.w, b.h)
+                    }
+                    off = Offset.Zero
+                }
+            })) {
             when (p) {
                 "brushes" -> BrushLibrary(m, act)
                 "layers" -> LayersPanel(m)
@@ -195,7 +159,17 @@ private fun ClipMenu(m: AppModel) {
 }
 
 @Composable
-internal fun Header(title: String, trailing: @Composable () -> Unit = {}) {
+internal fun Header(title: String, grip: Boolean = false, trailing: @Composable () -> Unit = {}) {
+    if (grip) {
+        // fijo: de aquí se arrastra el panel (por eso mide siempre lo mismo)
+        Row(Modifier.fillMaxWidth().height(PANEL_HEAD.dp).padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon("grip", size = 18.dp, color = Th.mu, stroke = 3.4f)
+            Gap(w = 4.dp)
+            Txt(title, Modifier.weight(1f), size = 16.sp, weight = FontWeight.Bold)
+            trailing()
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, Modifier.weight(1f), size = 17.sp, weight = FontWeight.Bold)
         trailing()
@@ -282,21 +256,32 @@ private fun Row2(label: String, v: Float, text: String, onChange: (Float) -> Uni
 // ---------- capas ----------
 
 @Composable
-fun LayersPanel(m: AppModel, docked: Boolean = false) {
+fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
     val d = m.doc ?: return
     var options by remember { mutableIntStateOf(-1) }
     var blendFor by remember { mutableIntStateOf(-1) }
     val fold = folded(m, "layers", docked)
     Row(verticalAlignment = Alignment.Top) {
-        if (options >= 0 && !fold) LayerOptions(m, options) { options = -1 }
-        if (blendFor >= 0 && !fold) BlendPanel(m, blendFor) { blendFor = -1 }
-        Column(Modifier.width(if (docked) DOCK_W else 330.dp).heightIn(max = 600.dp)) {
-            Header("Capas") { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
+        if (options >= 0 && !docked) LayerOptions(m, options) { options = -1 }
+        if (blendFor >= 0 && !docked) BlendPanel(m, blendFor) { blendFor = -1 }
+        Column(Modifier.width(w).then(panelHeight(docked, fold, 600.dp))) {
+            Header("Capas", grip = docked) { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
             if (fold) return@Column
+            // fijo, las opciones de la capa van en lugar de la lista
+            if (docked && options >= 0) {
+                BackRow { options = -1 }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { LayerOptions(m, options, fill = true) { options = -1 } }
+                return@Column
+            }
+            if (docked && blendFor >= 0) {
+                BackRow { blendFor = -1 }
+                BlendPanel(m, blendFor, Modifier.weight(1f), fill = true) { blendFor = -1 }
+                return@Column
+            }
             var dragFrom by remember { mutableIntStateOf(-1) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             val rowH = 62f * m.dp
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f, fill = docked).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (i in d.layers.indices.reversed()) {
                     val l = d.layers[i]
                     LayerRow(m, l, i, i == d.cur, if (dragFrom == i) dragDy else 0f,
@@ -320,6 +305,18 @@ fun LayersPanel(m: AppModel, docked: Boolean = false) {
                 CheckBox(d.paperOn) { on -> m.act { it.setPaper(d.paper, on) } }
             }
         }
+    }
+}
+
+/** El alto de un panel: fijo, el que le dan (plegado, solo el título); abierto desde la barra, hasta [max]. */
+internal fun panelHeight(docked: Boolean, fold: Boolean, max: Dp): Modifier =
+    if (!docked) Modifier.heightIn(max = max) else if (fold) Modifier else Modifier.fillMaxHeight()
+
+@Composable
+private fun BackRow(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(36.dp).tap(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon("back", size = 18.dp, color = Th.mu); Txt("Volver a las capas", size = 13.sp, color = Th.mu)
     }
 }
 
@@ -404,12 +401,12 @@ fun blendLetter(b: Blend) = when (b) {
 
 /** Opciones de la capa activa (se abren tocando su miniatura). */
 @Composable
-private fun LayerOptions(m: AppModel, id: Int, close: () -> Unit) {
+private fun LayerOptions(m: AppModel, id: Int, fill: Boolean = false, close: () -> Unit) {
     val d = m.doc ?: return
     val i = d.layers.indexOfFirst { it.id == id }
     if (i < 0) return
     val l = d.layers[i]
-    Column(Modifier.padding(8.dp).width(230.dp).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp)).padding(vertical = 4.dp)) {
+    Column(Modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(230.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp)).padding(vertical = 4.dp)) {
         @Composable fun item(label: String, on: Boolean? = null, f: () -> Unit) {
             Row(Modifier.fillMaxWidth().height(40.dp).tap { f() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Txt(label, Modifier.weight(1f))
@@ -434,9 +431,9 @@ private fun LayerOptions(m: AppModel, id: Int, close: () -> Unit) {
 
 /** Opacidad y modo de fusión de una capa. */
 @Composable
-private fun BlendPanel(m: AppModel, id: Int, close: () -> Unit) {
+private fun BlendPanel(m: AppModel, id: Int, modifier: Modifier = Modifier, fill: Boolean = false, close: () -> Unit) {
     val l = m.doc?.layers?.firstOrNull { it.id == id } ?: return
-    Column(Modifier.padding(8.dp).width(250.dp).heightIn(max = 520.dp).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp))
+    Column(modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(250.dp).heightIn(max = 520.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp))
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt("Opacidad", Modifier.weight(1f), color = Th.mu, size = 13.sp); Txt("${(l.opacity * 100).roundToInt()} %", size = 13.sp)
@@ -458,26 +455,27 @@ private fun BlendPanel(m: AppModel, id: Int, close: () -> Unit) {
 // ---------- colores ----------
 
 @Composable
-fun ColorsPanel(m: AppModel, docked: Boolean = false, maxH: androidx.compose.ui.unit.Dp = 620.dp) {
-    // fijo al costado y con poco alto, el disco se achica para entrar entero
-    val disc = if (docked) (maxH - 128.dp).coerceIn(120.dp, 260.dp) else 260.dp
+fun ColorsPanel(m: AppModel, docked: Boolean = false, w: Dp = 350.dp, h: Dp = 620.dp) {
+    // fijo, el disco crece o se achica con el panel (siempre entero)
+    val disc = if (docked) minOf(w - 32.dp, h - 136.dp).coerceIn(120.dp, 420.dp) else 260.dp
     var tab by remember { mutableStateOf(m.pref("colTab", "disc")) }
-    Column(Modifier.width(if (docked) DOCK_W else 350.dp).heightIn(max = 620.dp)) {
-        Header("Color") {
+    val fold = folded(m, "colors", docked)
+    Column(Modifier.width(w).then(panelHeight(docked, fold, 620.dp))) {
+        Header("Color", grip = docked) {
             Box(Modifier.size(46.dp, 28.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(m.color)).border(1.dp, Th.ln, RoundedCornerShape(6.dp)))
             Gap(w = 4.dp)
             Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(m.bgColor)).border(1.dp, Th.ln, RoundedCornerShape(6.dp)).tap { m.swapColors() })
             Gap(w = 4.dp)
             PinBtns(m, "colors")
         }
-        if (folded(m, "colors", docked)) return@Column
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (fold) return@Column
+        Column(Modifier.weight(1f, fill = docked).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 "disc" -> DiscPicker(m, disc)
                 "classic" -> ClassicPicker(m)
                 "harmony" -> HarmonyPicker(m)
                 "value" -> ValuePicker(m)
-                else -> PalettesPicker(m)
+                else -> PalettesPicker(m, ((w.value - 24f) / 31f).toInt().coerceIn(6, 16))
             }
             if (m.recent.isNotEmpty()) {
                 Txt("Historial", size = 12.5.sp, color = Th.mu)
@@ -677,11 +675,11 @@ private fun ValuePicker(m: AppModel) {
 
 /** Paletas propias y una para los colores que guardes. */
 @Composable
-private fun PalettesPicker(m: AppModel) {
+private fun PalettesPicker(m: AppModel, perRow: Int = 10) {
     val mine = remember { mutableStateOf(m.pref("myPal", "").split(',').mapNotNull { it.toIntOrNull(16) }) }
     @Composable fun pal(name: String, cs: List<Int>, editable: Boolean = false) {
         Txt(name, size = 12.5.sp, color = Th.mu, weight = FontWeight.SemiBold)
-        val rows = cs.chunked(10)
+        val rows = cs.chunked(perRow)
         for (row in rows) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (c in row) Box(Modifier.size(27.dp).clip(RoundedCornerShape(5.dp)).background(rgbColor(c)).border(1.dp, Th.ln, RoundedCornerShape(5.dp))
                 .pointerInput(c, editable) {

@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -106,13 +107,12 @@ object StageBox { var x = 0f; var y = 0f; var w = 0f; var h = 0f }
 fun App(m: AppModel, act: Actions) {
     // dónde no tapan las barras (para encajar el lienzo en la pantalla)
     val s = m.studio
-    val dock = s.pinned.isNotEmpty()
-    LaunchedEffect(s.hideUi, s.rightHand, dock) {
+    // los paneles fijos que tocan un costado también lo tapan
+    val reach by remember(m) { derivedStateOf { panelReach(m) } }
+    LaunchedEffect(s.hideUi, s.rightHand, reach) {
         val d = m.dp; val hide = s.hideUi; val right = s.rightHand
-        // la barra lateral de un lado y los paneles fijos del otro
-        val side = if (hide) 0f else 58 * d
-        val dk = if (hide || !dock) 0f else (DOCK_W.value + 16f) * d
-        val l = if (right) dk else side; val r = if (right) side else dk
+        val side = if (hide) 0f else SIDE_W * d
+        val l = maxOf(if (right) 0f else side, reach.first * d); val r = maxOf(if (right) side else 0f, reach.second * d)
         m.engine { e -> if (e.view.setInsets(l, if (hide) 0f else 50 * d, r, 0f)) e.viewChanged() }
     }
     Box(Modifier.fillMaxSize().background(Th.bg)) {
@@ -201,19 +201,20 @@ fun CanvasScreen(m: AppModel, act: Actions) {
     val s = m.studio
     Box(Modifier.fillMaxSize().background(Th.st).onGloballyPositioned {
         val p = it.positionInRoot(); StageBox.x = p.x; StageBox.y = p.y; StageBox.w = it.size.width.toFloat(); StageBox.h = it.size.height.toFloat()
+        s.areaW = it.size.width / m.dp; s.areaH = it.size.height / m.dp
     }) {
         AndroidView(factory = { ctx -> CanvasView(ctx, m) }, modifier = Modifier.fillMaxSize())
         CanvasOverlays(m)
-        // con paneles fijos, las barras del centro se centran en lo que queda libre
-        val dockW = dockWidth(m)
-        val free = if (s.rightHand) Modifier.padding(start = dockW) else Modifier.padding(end = dockW)
+        // con paneles fijos a un costado, las barras del centro se centran en lo que queda libre
+        val reach by remember(m) { derivedStateOf { panelReach(m) } }
+        val free = Modifier.padding(start = reach.first.dp, end = reach.second.dp)
         if (!s.hideUi) {
             Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                 TopBar(m, act)
                 ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free))
             }
             SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart))
-            PinnedDock(m, act, Modifier.align(if (s.rightHand) Alignment.TopStart else Alignment.TopEnd))
+            PinnedPanels(m, act)
             ContextBottom(m, Modifier.align(Alignment.BottomCenter).then(free))
             ZoomChip(m, Modifier.align(if (s.rightHand) Alignment.BottomStart else Alignment.BottomEnd))
         } else {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.arcangel221001wq.trazo.engine.AdjKind
@@ -71,6 +72,31 @@ class Studio(private val m: AppModel) {
         else { pinned.remove(p); folded.remove(p) }
         savePins()
     }
+
+    /** Los paneles fijos que se movieron o se cambiaron de tamaño; los demás van en la columna del costado. */
+    val places = mutableStateMapOf<String, PanelPlace>().apply { putAll(PanelPlace.decodeAll(m.pref("panPl", "")).filterKeys { it in pinnable }) }
+    /** El orden en que se tapan los paneles fijos: el último tocado queda encima. */
+    val zOrder = mutableStateListOf<String>()
+    /** El tamaño del lienzo en la pantalla, en dp (para acomodar los paneles). */
+    var areaW by mutableFloatStateOf(0f)
+    var areaH by mutableFloatStateOf(0f)
+
+    /** Deja el panel [p] en ese lugar y con ese tamaño (dp). Sigue del costado del que quedó más cerca. */
+    fun place(p: String, x: Float, y: Float, w: Float, h: Float) {
+        if (p !in pinnable || areaW <= 0f) return
+        places[p] = PanelPlace.at(x, y, w, h, areaW)
+        savePlaces()
+    }
+
+    /** Todos los paneles fijos vuelven a la columna del costado. */
+    fun resetPlaces() { places.clear(); savePlaces() }
+
+    fun raise(p: String) { if (zOrder.lastOrNull() != p) { zOrder.remove(p); zOrder.add(p) } }
+
+    /** Un panel abierto que se arrastró de su título: queda fijo donde se soltó. */
+    fun tearOff(p: String, x: Float, y: Float, w: Float, h: Float) { place(p, x, y, w, h); pin(p, true); raise(p) }
+
+    private fun savePlaces() = m.setPref("panPl", PanelPlace.encodeAll(places))
 
     fun fold(p: String, on: Boolean) {
         if (p !in pinned) return
@@ -380,5 +406,34 @@ object Gradients {
             out[k * 4 + 3] = (-1).toByte()
         }
         return out
+    }
+}
+
+/**
+ * Dónde se dejó un panel fijo que se movió o se cambió de tamaño (dp). [edge] es la distancia al costado más cercano
+ * ([right]: el derecho), para que siga de ese lado al girar la tableta; [y] se mide desde arriba.
+ */
+data class PanelPlace(val edge: Float, val right: Boolean, val y: Float, val w: Float, val h: Float) {
+    fun x(screenW: Float) = if (right) screenW - edge - w else edge
+    fun encode(): String = String.format(java.util.Locale.ROOT, "%.1f,%d,%.1f,%.1f,%.1f", edge, if (right) 1 else 0, y, w, h)
+
+    companion object {
+        fun at(x: Float, y: Float, w: Float, h: Float, screenW: Float): PanelPlace {
+            val right = x + w / 2f > screenW / 2f
+            return PanelPlace(if (right) screenW - x - w else x, right, y, w, h)
+        }
+
+        fun decode(s: String): PanelPlace? {
+            val f = s.split(',').map { it.trim().toFloatOrNull() ?: return null }
+            if (f.size != 5 || f.any { !it.isFinite() } || f[3] <= 0f || f[4] <= 0f) return null
+            return PanelPlace(f[0], f[1] != 0f, f[2], f[3], f[4])
+        }
+
+        fun decodeAll(s: String): Map<String, PanelPlace> = s.split(';').mapNotNull { e ->
+            val i = e.indexOf('=')
+            if (i <= 0) null else decode(e.substring(i + 1))?.let { e.substring(0, i) to it }
+        }.toMap()
+
+        fun encodeAll(m: Map<String, PanelPlace>): String = m.entries.joinToString(";") { "${it.key}=${it.value.encode()}" }
     }
 }

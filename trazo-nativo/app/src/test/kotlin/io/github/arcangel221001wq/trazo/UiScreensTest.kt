@@ -14,6 +14,19 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import io.github.arcangel221001wq.trazo.ui.PANEL_HEAD
+import io.github.arcangel221001wq.trazo.ui.PANEL_MIN_W
+import io.github.arcangel221001wq.trazo.ui.PANEL_TOP
+import io.github.arcangel221001wq.trazo.ui.PanelBox
+import io.github.arcangel221001wq.trazo.ui.SIDE_W
+import io.github.arcangel221001wq.trazo.ui.dockHeights
+import io.github.arcangel221001wq.trazo.ui.layoutPanels
+import io.github.arcangel221001wq.trazo.ui.moveBox
+import io.github.arcangel221001wq.trazo.ui.panelReach
+import io.github.arcangel221001wq.trazo.ui.resizeBox
 import androidx.compose.ui.unit.dp
 import io.github.arcangel221001wq.trazo.engine.Blend
 import io.github.arcangel221001wq.trazo.engine.DocInfo
@@ -149,10 +162,44 @@ class UiScreensTest {
         shot("03c-panel-plegado")
         m.studio.pop = "colors"
         assertTrue("desplegado sin abrir otro", m.studio.pop == null && "colors" !in m.studio.folded)
+        rule.waitForIdle()
+        // arrastrar el título mueve el panel: junto a la barra lateral se pega a ella
+        rule.onNodeWithTag("panel-colors").performTouchInput { swipe(Offset(width * .4f, 28.dp.toPx()), Offset(width * .4f - 1700f, 28.dp.toPx() + 80f), 500) }
+        rule.waitForIdle()
+        val moved = m.studio.places["colors"]
+        assertTrue("movido junto a la barra: $moved", moved != null && !moved.right && kotlin.math.abs(moved.edge - 66f) < .5f)
+        shot("03d-panel-movido")
+        // la esquina de abajo lo agranda
+        rule.onNodeWithTag("resize-colors1").performTouchInput { swipe(center, center + Offset(130f, 170f), 300) }
+        rule.waitForIdle()
+        val bigger = m.studio.places["colors"]!!
+        assertTrue("más grande: $moved -> $bigger", bigger.w > moved!!.w + 40f && bigger.h > moved.h + 40f)
+        shot("03e-panel-mas-grande")
+        m.studio.resetPlaces()
         m.studio.pin("brushes", false); m.studio.pin("layers", false)
-        shot("03d-color-fijo")
+        shot("03f-color-fijo")
         m.studio.pin("colors", false)
         assertTrue(m.studio.pinned.isEmpty())
+        rule.waitForIdle()
+        // arrastrar el título de un panel abierto lo despega: queda fijo donde se suelta
+        m.studio.pop = "layers"; rule.waitForIdle()
+        rule.onNodeWithTag("pop-layers").performTouchInput { swipe(Offset(width / 2f, 26.dp.toPx()), Offset(width / 2f - 900f, 26.dp.toPx() + 240f), 500) }
+        rule.waitForIdle()
+        val torn = m.studio.places["layers"]
+        assertTrue("despegado: $torn", "layers" in m.studio.pinned && m.studio.pop == null && torn != null &&
+            kotlin.math.abs(torn.x(m.studio.areaW) - (1280f - 8f - 330f - 450f)) < 2f && kotlin.math.abs(torn.y - (54f + 120f)) < 2f)
+        shot("03g-panel-despegado")
+        // un arrastre corto no lo despega
+        m.studio.pin("layers", false); m.studio.resetPlaces()
+        m.studio.pop = "colors"; rule.waitForIdle()
+        rule.onNodeWithTag("pop-colors").performTouchInput { swipe(Offset(width / 2f, 26.dp.toPx()), Offset(width / 2f - 40f, 26.dp.toPx()), 200) }
+        rule.waitForIdle()
+        assertTrue("sigue abierto, sin fijar", m.studio.pop == "colors" && m.studio.pinned.isEmpty())
+        m.studio.pop = null
+        // ancho, la biblioteca de pinceles fija se ve como abierta desde la barra (grupos al costado)
+        m.studio.pin("brushes", true); m.studio.place("brushes", 300f, 120f, 540f, 520f)
+        shot("03h-pinceles-ancho")
+        m.studio.pin("brushes", false); m.studio.resetPlaces()
         rule.waitForIdle()
         m.studio.pop = "colors"
         for (t in listOf("Clásico", "Armonía", "Valores", "Paletas", "Disco")) { rule.onNodeWithText(t).performClick(); shot("04-color-$t") }
@@ -316,19 +363,60 @@ class UiScreensTest {
 
     @Test
     fun repartoDeLosPanelesFijos() {
-        fun sum(h: Map<String, androidx.compose.ui.unit.Dp>) = h.values.fold(0f) { a, b -> a + b.value }
+        fun sum(h: Map<String, Float>) = h.values.sum()
         // los tres abiertos en una pantalla baja: entran justo, y el color (por su disco) queda con más alto
-        val h = io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("brushes", "colors", "layers"), emptySet(), 640.dp, 5)
+        val h = dockHeights(listOf("brushes", "colors", "layers"), emptySet(), 640f, 5)
         assertTrue("entran: $h", sum(h) + 16f <= 640.5f)
         assertTrue("color más alto: $h", h["colors"]!! > h["brushes"]!!)
         // con lugar de sobra, cada uno el alto que le gusta
-        assertEquals(470.dp, io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("colors"), emptySet(), 900.dp, 5)["colors"])
+        assertEquals(480f, dockHeights(listOf("colors"), emptySet(), 900f, 5)["colors"]!!, .01f)
         // un plegado ocupa su título y deja el resto a los otros
-        val h3 = io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("brushes", "colors"), setOf("brushes"), 640.dp, 5)
-        assertEquals(54.dp, h3["brushes"]); assertEquals(470.dp, h3["colors"])
+        val h3 = dockHeights(listOf("brushes", "colors"), setOf("brushes"), 640f, 5)
+        assertEquals(PANEL_HEAD, h3["brushes"]!!, .01f); assertEquals(480f, h3["colors"]!!, .01f)
         // dos abiertos: cada uno al menos su mínimo
-        val h4 = io.github.arcangel221001wq.trazo.ui.dockHeights(listOf("colors", "layers"), emptySet(), 640.dp, 8)
-        assertTrue("$h4", h4["colors"]!! >= 300.dp && h4["layers"]!! >= 200.dp && sum(h4) + 8f <= 640.5f)
+        val h4 = dockHeights(listOf("colors", "layers"), emptySet(), 640f, 8)
+        assertTrue("$h4", h4["colors"]!! >= 300f && h4["layers"]!! >= 200f && sum(h4) + 8f <= 640.5f)
+    }
+
+    @Test
+    fun geometriaDeLosPaneles() {
+        // con decimales con coma (español), lo guardado se sigue leyendo
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("es-MX"))
+        // sin mover: en la columna de la derecha, uno debajo del otro (a la izquierda con la barra lateral a la derecha)
+        val col = layoutPanels(listOf("brushes", "colors"), emptySet(), emptyMap(), 1280f, 800f, dockLeft = false, layers = 3)
+        val b1 = col["brushes"]!!; val b2 = col["colors"]!!
+        assertEquals(1280f - 8f - 350f, b1.x, .01f); assertEquals(PANEL_TOP, b1.y, .01f)
+        assertEquals(b1.x, b2.x, .01f); assertEquals(b1.b + 8f, b2.y, .01f)
+        assertEquals(8f, layoutPanels(listOf("brushes"), emptySet(), emptyMap(), 1280f, 800f, true, 3)["brushes"]!!.x, .01f)
+        // movido: sigue del costado donde quedó al girar la tableta, y siempre entra en la pantalla
+        val pl = PanelPlace.at(900f, 300f, 300f, 400f, 1280f)
+        assertTrue(pl.right); assertEquals(80f, pl.edge, .01f)
+        val rot = layoutPanels(listOf("colors"), emptySet(), mapOf("colors" to pl), 800f, 1280f, false, 3)["colors"]!!
+        assertEquals(PanelBox(420f, 300f, 300f, 400f), rot)
+        val small = layoutPanels(listOf("colors"), emptySet(), mapOf("colors" to PanelPlace(10f, false, 700f, 900f, 900f)), 600f, 500f, false, 3)["colors"]!!
+        assertTrue("$small", small.x >= 0f && small.r <= 600f && small.y >= PANEL_TOP - 4f && small.b <= 496.01f)
+        // plegado: solo el título
+        assertEquals(PANEL_HEAD, layoutPanels(listOf("colors"), setOf("colors"), mapOf("colors" to pl), 1280f, 800f, false, 3)["colors"]!!.h, .01f)
+        // guardar y leer
+        val places = mapOf("colors" to pl, "layers" to PanelPlace(8f, false, 56f, 350f, 300f))
+        assertEquals(places, PanelPlace.decodeAll(PanelPlace.encodeAll(places)))
+        assertTrue(PanelPlace.decodeAll("basura;colors=1,2;x=a,b,c,d,e").isEmpty())
+        // mover: se pega a la barra lateral y debajo de otro panel, y no sale de la pantalla
+        val start = PanelBox(500f, 200f, 300f, 300f)
+        assertEquals(PanelBox(SIDE_W + 8f, 200f, 300f, 300f), moveBox(start, -425f, 0f, emptyList(), 1280f, 800f, sideLeft = true))
+        val other = PanelBox(900f, 56f, 350f, 300f)
+        assertEquals(PanelBox(900f, 364f, 300f, 300f), moveBox(start, 405f, 160f, listOf(other), 1280f, 800f, true))
+        assertEquals(PanelBox(980f, 496f, 300f, 300f), moveBox(start, 5000f, 5000f, emptyList(), 1280f, 800f, true))
+        // abajo se pega donde termina la columna, sobre el zoom
+        assertEquals(800f - 60f, moveBox(start, 0f, 236f, emptyList(), 1280f, 800f, true).b, .01f)
+        // cambiar el tamaño desde cada esquina y desde abajo, con mínimos
+        assertEquals(PanelBox(500f, 200f, 400f, 350f), resizeBox(start, 100f, 50f, 1, emptyList(), 1280f, 800f, true, 200f))
+        assertEquals(PanelBox(400f, 200f, 400f, 300f), resizeBox(start, -100f, 0f, -1, emptyList(), 1280f, 800f, true, 200f))
+        assertEquals(PanelBox(500f, 200f, PANEL_MIN_W, 200f), resizeBox(start, -1000f, -1000f, 1, emptyList(), 1280f, 800f, true, 200f))
+        assertEquals(PanelBox(500f, 200f, 300f, 380f), resizeBox(start, 300f, 80f, 0, emptyList(), 1280f, 800f, true, 200f))
+        // lo que tapan: la columna de la derecha cuenta, un panel en el medio no
+        assertEquals(0f to 366f, panelReach(listOf(PanelBox(922f, 56f, 350f, 300f), PanelBox(500f, 300f, 200f, 200f)), 1280f, true))
+        assertEquals(374f to 0f, panelReach(listOf(PanelBox(66f, 56f, 300f, 300f)), 1280f, true))
     }
 
     @Test
