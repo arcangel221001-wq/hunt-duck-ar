@@ -1,0 +1,59 @@
+{
+ "brushes": [
+  {
+   "name": "Ñandú ✓ 1",
+   "shape": {
+    "type": "sampled",
+    "size": 12,
+    "angle": 0,
+    "roundness": 1,
+    "spacingOn": true,
+    "spacing": 0.4,
+    "flipX": false,
+    "flipY": false,
+    "name": "Ñandú ✓ 1",
+    "sampledData": "brush-1"
+   },
+   "spacing": 1,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true
+  },
+  {
+   "name": "Gris 16",
+   "shape": {
+    "type": "sampled",
+    "size": 20,
+    "angle": 0,
+    "roundness": 1,
+    "spacingOn": false,
+    "spacing": 0,
+    "flipX": false,
+    "flipY": false,
+    "name": "Gris 16",
+    "sampledData": "brush-2"
+   },
+   "spacing": 1,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true
+  }
+ ],
+ "samples": [
+  {
+   "id": "brush-1",
+   "w": 12,
+   "h": 9,
+   "alpha": "CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoK////////CgoKCgoK////////CgoKCgoK////////CgoKCgoK////////CgoKCgoK////////CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoK"
+  },
+  {
+   "id": "brush-2",
+   "w": 20,
+   "h": 12,
+   "alpha": "dQcNFBohKC41PEJJT1ZdY2pwd34EfxEXHiUrMjg/RkxTWWBnbXR7gQcOiRshKC81PENJUFZdZGpxd36FCxEYkyUsMjk/Rk1TWmBnbnR7gogOFRsinS82PENKUFddZGtxeH6FjBIYHyUspzlARk1UWmFobnV7gomPFRwiKS82sUNKUVdeZGtyeH+FjJMZHyYsMzpAvE1UW2Fob3V8gomQlhwjKTA2PURKxlheZWtyeX+GjJOaICYtMzpBR05U0GJob3Z8g4mQl50jKjA3PURLUVhf2mxyeYCGjZOaoSctNDpBSE5VW2Jp5HZ9g4qQl56k"
+  }
+ ],
+ "patterns": []
+}

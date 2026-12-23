@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.warmWheel
+import io.github.arcangel221001wq.trazo.engine.Abr
 import io.github.arcangel221001wq.trazo.engine.selectNone
 
 /**
@@ -78,7 +79,7 @@ class MainActivity : ComponentActivity(), Actions {
         handleIntent(intent)
     }
 
-    /** Una imagen compartida desde otra app se abre como dibujo nuevo; un .trazopincel se agrega a «Mis pinceles». */
+    /** Una imagen compartida desde otra app se abre como dibujo nuevo; un pincel (.trazopincel o .abr), en la biblioteca. */
     private fun handleIntent(i: Intent?) {
         if (i == null) return
         if (i.action == Intent.ACTION_VIEW) { i.data?.let { onBrushFile(it) }; return }
@@ -270,19 +271,91 @@ class MainActivity : ComponentActivity(), Actions {
         }
     }
 
-    /** Un .trazopincel queda en «Mis pinceles»; si llega un proyecto .trazo por el mismo camino, se abre. */
+    /**
+     * Un archivo de pinceles: un .trazopincel queda en «Mis pinceles»; los pinceles de Photoshop (.abr, o un .zip con
+     * varios), en su propio grupo de la biblioteca. Si llega un proyecto .trazo por el mismo camino, se abre.
+     */
     private fun onBrushFile(uri: Uri) {
+        m.busy = "Abriendo el archivo…"
         m.store.io.execute {
-            val b = runCatching { contentResolver.openInputStream(uri)?.use { m.brushLib.readBrushFile(it) } }.getOrNull()
-            val project = b == null && displayName(uri)?.lowercase()?.endsWith(".trazo") == true
-            m.main.post {
-                when {
-                    b != null -> m.importBrush(b)
-                    project -> onProject(uri)
-                    else -> m.say("Ese archivo no es un pincel de Trazo")
+            val name = displayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "Pinceles"
+            val lower = name.lowercase()
+            fun done(msg: String?, then: (() -> Unit)? = null) = m.main.post { m.busy = null; msg?.let { m.say(it) }; then?.invoke() }
+            val head = runCatching { contentResolver.openInputStream(uri)?.use { readHead(it, 8) } }.getOrNull()
+            if (head == null) { done("No se pudo abrir ese archivo"); return@execute }
+            val zip = head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
+            when {
+                Abr.looksLike(head) || (lower.endsWith(".abr") && !zip) -> {
+                    val f = runCatching { contentResolver.openInputStream(uri)?.use { copyToCache(it, MAX_IMPORT) } }.getOrNull()
+                    if (f == null) done("No se pudo leer ese archivo (¿es muy grande o no hay espacio?)")
+                    else m.main.post { m.importAbr(listOf(f to name)) }
                 }
+                zip -> {
+                    // un .trazopincel, un proyecto .trazo o un paquete con pinceles de Photoshop
+                    val b = runCatching { contentResolver.openInputStream(uri)?.use { m.brushLib.readBrushFile(it) } }.getOrNull()
+                    when {
+                        b != null -> done(null) { m.importBrush(b) }
+                        lower.endsWith(".trazo") -> done(null) { onProject(uri) }
+                        else -> {
+                            val abrs = runCatching { contentResolver.openInputStream(uri)?.use { extractAbrs(it) } }.getOrNull() ?: emptyList()
+                            if (abrs.isEmpty()) done("Ese archivo no trae pinceles de Trazo ni de Photoshop (.abr)")
+                            else m.main.post { m.importAbr(abrs) }
+                        }
+                    }
+                }
+                lower.endsWith(".trazo") -> done(null) { onProject(uri) }
+                else -> done("Ese archivo no es un pincel de Trazo ni de Photoshop (.abr)")
             }
         }
+    }
+
+    /** Hasta [n] bytes del principio. */
+    private fun readHead(input: java.io.InputStream, n: Int): ByteArray {
+        val b = ByteArray(n)
+        var k = 0
+        while (k < n) { val r = input.read(b, k, n - k); if (r < 0) break; k += r }
+        return b.copyOf(k)
+    }
+
+    /** Copia [input] (sin cerrarlo) a un archivo de la caché; null si pasa de [cap] bytes o no se puede escribir. */
+    private fun copyToCache(input: java.io.InputStream, cap: Long): java.io.File? {
+        val dir = java.io.File(cacheDir, "importar").also { it.mkdirs() }
+        val f = java.io.File.createTempFile("pinceles", ".abr", dir)
+        try {
+            f.outputStream().use { out ->
+                val buf = ByteArray(256 shl 10)
+                var total = 0L
+                while (true) {
+                    val r = input.read(buf)
+                    if (r < 0) break
+                    total += r
+                    if (total > cap) { f.delete(); return null }
+                    out.write(buf, 0, r)
+                }
+            }
+            return f
+        } catch (x: Exception) {
+            f.delete()
+            return null
+        }
+    }
+
+    /** Los .abr de un .zip, copiados a la caché con su nombre (hasta 64 archivos y [MAX_IMPORT] bytes en total). */
+    private fun extractAbrs(input: java.io.InputStream): List<Pair<java.io.File, String>> {
+        val out = ArrayList<Pair<java.io.File, String>>()
+        var total = 0L
+        java.util.zip.ZipInputStream(input.buffered()).use { z ->
+            while (out.size < 64) {
+                val e = z.nextEntry ?: break
+                val n = e.name.substringAfterLast('/')
+                // las copias de macOS («__MACOSX/», «._x.abr») no son pinceles
+                if (e.isDirectory || !n.lowercase().endsWith(".abr") || n.startsWith("._") || e.name.startsWith("__MACOSX/")) continue
+                val f = copyToCache(z, MAX_IMPORT - total) ?: break
+                total += f.length()
+                out += f to n
+            }
+        }
+        return out
     }
 
     private fun onProject(uri: Uri) {
@@ -313,4 +386,9 @@ class MainActivity : ComponentActivity(), Actions {
 
     /** El modelo sobrevive a la recreación de la actividad, mientras viva el proceso (y las pruebas lo pueden mirar). */
     internal object Holder { var model: AppModel? = null }
+
+    companion object {
+        /** Lo más que se copia para importar pinceles (un .abr, o todos los de un .zip). */
+        const val MAX_IMPORT = 1536L shl 20
+    }
 }

@@ -28,7 +28,7 @@ data class BrushSettings(
     var minSize: Float,
     var spacing: Float,
     var jitter: Float = 0f,
-    /** Grano del papel (0..1) y su escala (1 = 256 px). */
+    /** Grano (0..1) y su escala (1 = el tamaño de su imagen: el papel de Trazo mide 256 px). */
     var grain: Float = 0f,
     var grainScale: Float = 1f,
     /** Punta elíptica: redondez (1 = círculo) y ángulo en grados. */
@@ -49,6 +49,8 @@ data class BrushSettings(
     /** Afilado al empezar y al terminar el trazo (0..1; con 1 la punta mide 6 tamaños + 30 px). */
     var taperIn: Float = 0f,
     var taperOut: Float = 0f,
+    /** Grano propio (una imagen «img:…» que sube la app, p. ej. la textura de un pincel de Photoshop); "" = el papel. */
+    var grainImg: String = "",
 )
 
 class BrushDef(val id: String, val name: String, val kind: BrushKind, val defaults: BrushSettings)

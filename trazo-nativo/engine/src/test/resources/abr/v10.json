@@ -1,0 +1,112 @@
+{
+ "brushes": [
+  {
+   "name": "Difumino",
+   "shape": {
+    "type": "sampled",
+    "size": 33,
+    "angle": 0,
+    "roundness": 1,
+    "spacingOn": true,
+    "spacing": 0.12,
+    "flipX": false,
+    "flipY": false,
+    "name": "",
+    "sampledData": "$a1b2c3d4-0000-4000-8000-00000000000d"
+   },
+   "spacing": 0,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true,
+   "interpretation": false,
+   "protectTexture": false,
+   "toolOptions": {
+    "type": "smudge brush",
+    "brushPreset": true,
+    "flow": 100,
+    "smooth": 0,
+    "mode": "normal",
+    "opacity": 100,
+    "smoothing": false,
+    "smoothingValue": 0,
+    "smoothingRadiusMode": false,
+    "smoothingCatchup": false,
+    "smoothingCatchupAtEnd": false,
+    "smoothingZoomCompensation": false,
+    "pressureSmoothing": false,
+    "usePressureOverridesSize": false,
+    "usePressureOverridesOpacity": false,
+    "useLegacy": false,
+    "smudgeFingerPainting": false,
+    "smudgeSampleAllLayers": false,
+    "strength": 50
+   }
+  },
+  {
+   "name": "Mezclador",
+   "shape": {
+    "type": "computed",
+    "size": 60,
+    "angle": 0,
+    "roundness": 1,
+    "spacingOn": true,
+    "spacing": 0.1,
+    "flipX": false,
+    "flipY": false,
+    "hardness": 0
+   },
+   "spacing": 0,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true,
+   "interpretation": false,
+   "protectTexture": false,
+   "toolOptions": {
+    "type": "mixer brush",
+    "brushPreset": true,
+    "flow": 100,
+    "smooth": 0,
+    "mode": "normal",
+    "opacity": 100,
+    "smoothing": false,
+    "smoothingValue": 0,
+    "smoothingRadiusMode": false,
+    "smoothingCatchup": false,
+    "smoothingCatchupAtEnd": false,
+    "smoothingZoomCompensation": false,
+    "pressureSmoothing": false,
+    "usePressureOverridesSize": false,
+    "usePressureOverridesOpacity": false,
+    "useLegacy": false,
+    "wetness": 50
+   }
+  },
+  {
+   "name": "Pocas claves",
+   "shape": {
+    "type": "computed",
+    "size": 12,
+    "angle": 0,
+    "roundness": 1,
+    "spacing": 1,
+    "hardness": 1
+   },
+   "spacing": 1,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true
+  }
+ ],
+ "samples": [
+  {
+   "id": "$a1b2c3d4-0000-4000-8000-00000000000d",
+   "w": 20,
+   "h": 12,
+   "alpha": "dQcNFBohKC41PEJJT1ZdY2pwd34EfxEXHiUrMjg/RkxTWWBnbXR7gQcOiRshKC81PENJUFZdZGpxd36FCxEYkyUsMjk/Rk1TWmBnbnR7gogOFRsinS82PENKUFddZGtxeH6FjBIYHyUspzlARk1UWmFobnV7gomPFRwiKS82sUNKUVdeZGtyeH+FjJMZHyYsMzpAvE1UW2Fob3V8gomQlhwjKTA2PURKxlheZWtyeX+GjJOaICYtMzpBR05U0GJob3Z8g4mQl50jKjA3PURLUVhf2mxyeYCGjZOaoSctNDpBSE5VW2Jp5HZ9g4qQl56k"
+  }
+ ],
+ "patterns": []
+}

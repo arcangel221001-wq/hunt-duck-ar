@@ -237,7 +237,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val def = Brushes.def(toolId)
         val bs = brushes[toolId] ?: def.defaults
         stroke.sel = sel.mask
-        if (bs.grain > 0f) stroke.grain = g.grain
+        stroke.grain = grainFor(bs)
         stroke.begin(l, kind ?: def.kind, bs, color, symmetry, gamma, docPoint(sx, sy, p, t), tip = tipTexture(bs.tip))
         strokeTool = toolId; strokeLabel = null
         needsFrame = true; stateDirty = true
@@ -300,7 +300,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         var ends = 0f
         if (closed || !pointed) s = s.copy(taperIn = 0f, taperOut = 0f)
         else ends = minOf(total.toFloat() * .4f, maxOf(24f, s.size * 5f))
-        if (s.grain > 0f) stroke.grain = g.grain
+        stroke.grain = grainFor(s)
         stroke.begin(l, k, s, color, symmetry, gamma, PenPoint(pts[0].x.toFloat(), pts[0].y.toFloat(), p, 0L), seed,
             tip = tipTexture(s.tip), total = if (closed) -1f else total.toFloat(), ends = ends)
         for (i in 1 until pts.size) stroke.move(PenPoint(pts[i].x.toFloat(), pts[i].y.toFloat(), p, i.toLong()))
@@ -808,8 +808,18 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     // ---------- puntas y muestras de pinceles ----------
 
-    private val tipTex = HashMap<String, Tex>()
+    /** Texturas de puntas y granos cargadas (las menos usadas se sueltan: con cientos de pinceles importados no entran todas). */
+    private val tipTex = LinkedHashMap<String, Tex>(32, .75f, true)
     private val tipImg = HashMap<String, Pair<Int, ByteArray>>()
+    private val grainTex = LinkedHashMap<String, Tex>(8, .75f, true)
+    private val grainImg = HashMap<String, Abr.Gray>()
+
+    /**
+     * De dónde sacar una punta o un grano «img:…» que la app no subió con [setTipImage] o [setGrainImage] (los lee del
+     * disco cuando hacen falta). Se llaman en el hilo de dibujo.
+     */
+    @Volatile var tipSource: ((String) -> Pair<Int, ByteArray>?)? = null
+    @Volatile var grainSource: ((String) -> Abr.Gray?)? = null
 
     /** La app sube una punta importada: alfa [n] × [n], fila 0 arriba. */
     fun setTipImage(key: String, n: Int, alpha: ByteArray) {
@@ -824,14 +834,55 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun tipTexture(key: String): Tex? {
         if (key.isEmpty()) return null
         tipTex[key]?.let { return it }
-        val (n, a) = tipImg[key] ?: Tips.make(key)?.let { Tips.N to it } ?: return null
+        val (n, a) = tipImg[key] ?: Tips.make(key)?.let { Tips.N to it } ?: tipSource?.let { src -> runCatching { src(key) }.getOrNull() }
+            ?: return null
+        if (a.size < n * n) return null
         val buf = ByteBuffer.allocateDirect(n * n).order(ByteOrder.nativeOrder())
         buf.put(a, 0, n * n); buf.flip()
         val t = Tex(gl, n, n, TexFmt.R8)
         t.write(IRect(0, 0, n, n), buf)
         t.useMips(true)
         tipTex[key] = t
+        trim(tipTex, 48)
         return t
+    }
+
+    /** La app sube un grano propio (gris [Abr.Gray.w] × [Abr.Gray.h], lo claro deja pasar la tinta; se repite). */
+    fun setGrainImage(key: String, img: Abr.Gray) {
+        require(img.px.size >= img.w * img.h)
+        grainTex.remove(key)?.release()
+        grainImg[key] = img
+    }
+
+    fun dropGrain(key: String) { grainTex.remove(key)?.release(); grainImg.remove(key) }
+
+    /** El grano del pincel [s]: el suyo propio (si lo tiene y se encuentra) o el del papel; null si no usa grano. */
+    fun grainFor(s: BrushSettings): Tex? {
+        if (s.grain <= 0f) return null
+        val key = s.grainImg
+        if (key.isEmpty()) return g.grain
+        grainTex[key]?.let { return it }
+        val img = grainImg[key] ?: grainSource?.let { src -> runCatching { src(key) }.getOrNull() } ?: return g.grain
+        if (img.w < 2 || img.h < 2 || img.px.size < img.w * img.h) return g.grain
+        val buf = ByteBuffer.allocateDirect(img.w * img.h).order(ByteOrder.nativeOrder())
+        buf.put(img.px, 0, img.w * img.h); buf.flip()
+        val t = Tex(gl, img.w, img.h, TexFmt.R8)
+        t.write(IRect(0, 0, img.w, img.h), buf)
+        t.repeat()
+        grainTex[key] = t
+        trim(grainTex, 12)
+        return t
+    }
+
+    /** Suelta las texturas menos usadas, menos las del trazo que se está pintando. */
+    private fun trim(m: LinkedHashMap<String, Tex>, max: Int) {
+        if (m.size <= max) return
+        val it = m.entries.iterator()
+        while (m.size > max && it.hasNext()) {
+            val e = it.next()
+            if (stroke.uses(e.value)) continue
+            e.value.release(); it.remove()
+        }
     }
 
     private val samplers = LinkedHashMap<Long, StrokeRenderer>()
@@ -868,7 +919,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         for (path in paths) {
             if (path.isEmpty()) continue
             sr.sel = null
-            sr.grain = if (s.grain > 0f) g.grain else null
+            sr.grain = grainFor(s)
             sr.begin(layer, kind, s, rgb, Symmetry.OFF, gamma, path[0], seed, tip = tipTexture(s.tip))
             for (i in 1 until path.size) sr.move(path[i])
             sr.end()?.before?.release()
@@ -910,6 +961,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         clipboard?.release(); clipboard = null
         covTex?.release(); covTex = null
         tipTex.values.forEach { it.release() }; tipTex.clear()
+        grainTex.values.forEach { it.release() }; grainTex.clear()
         samplers.values.forEach { it.release() }; samplers.clear()
     }
 

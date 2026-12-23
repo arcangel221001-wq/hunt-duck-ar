@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +76,23 @@ fun Dialogs(m: AppModel, act: Actions) {
                 Btn("Eliminar", icon = "trash", pri = true) { close(); m.deleteBrush(b.id) }
             }) { Txt("El pincel se borra de este dispositivo. Si lo compartiste, ese archivo sigue sirviendo para importarlo.", color = Th.mu, lines = 3) }
         }
+        "renameGroup" -> {
+            val g = m.groupTarget
+            if (g == null) SideEffect(close) else TextDialog("Nombre del grupo", g, close) { n -> m.renameGroup(g, n) }
+        }
+        "deleteGroup" -> {
+            val g = m.groupTarget
+            val n = m.brushLib.list.count { it.group == g }
+            if (g == null || n == 0) SideEffect(close) else Dlg("¿Eliminar el grupo «$g»?", close, actions = {
+                Btn("Cancelar", onClick = close)
+                Btn("Eliminar", icon = "trash", pri = true) { close(); m.deleteGroup(g) }
+            }) {
+                Txt((if (n == 1) "Se borra su pincel de este dispositivo. El archivo del que vino no cambia: "
+                    else "Se borran sus $n pinceles de este dispositivo. El archivo del que vinieron no cambia: ") +
+                    "puedes volver a importarlo.", color = Th.mu, lines = 3)
+            }
+        }
+        "abrDone" -> AbrDoneDialog(m, close)
         "deleteDrawing" -> {
             val d = m.galleryTarget
             if (d == null) SideEffect(close) else Dlg("¿Borrar «${d.name}»?", close, actions = {
@@ -81,6 +101,50 @@ fun Dialogs(m: AppModel, act: Actions) {
             }) { Txt("El dibujo se borra de este dispositivo y no se puede recuperar.", color = Th.mu, lines = 3) }
         }
     }
+}
+
+/** Lo que pasó al importar pinceles de Photoshop: dónde quedaron y lo que Trazo no tiene igual. */
+@Composable
+fun AbrDoneDialog(m: AppModel, close: () -> Unit) {
+    val r = m.abrReport
+    if (r == null) { SideEffect(close); return }
+    Dlg(if (r.brushes == 1) "1 pincel importado" else "${r.brushes} pinceles importados", close, width = 560.dp, actions = {
+        Btn("Listo", icon = "check", pri = true, onClick = close)
+    }) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Txt(if (r.groups.size == 1) "Están en la biblioteca de pinceles, en su propio grupo:" else "Están en la biblioteca de pinceles, en estos grupos:",
+                color = Th.mu, lines = 2)
+            for ((g, n) in r.groups) Txt("«$g» · $n ${if (n == 1) "pincel" else "pinceles"}", weight = FontWeight.SemiBold, lines = 2)
+            if (r.skipped > 0) Txt(if (r.skipped == 1) "1 pincel no se pudo usar: le faltaba la punta o estaba dañado."
+                else "${r.skipped} pinceles no se pudieron usar: les faltaba la punta o estaban dañados.", size = 13.sp, color = Th.mu, lines = 2)
+            if (r.failed.isNotEmpty()) Txt("No se pudo leer: ${r.failed.joinToString()}", size = 13.sp, color = Th.mu, lines = 3)
+            if (r.approx.isNotEmpty()) {
+                Txt("Lo que Trazo no tiene igual quedó aproximado:", Modifier.padding(top = 8.dp), weight = FontWeight.SemiBold)
+                for ((k, n) in r.approx) Txt("• ${approxText(k)} (${if (n == 1) "1 pincel" else "$n pinceles"})", size = 13.sp, color = Th.mu, lines = 2)
+            }
+            Txt("Cada pincel se puede ajustar en el editor de pinceles: toca dos veces el pincel elegido.", Modifier.padding(top = 8.dp),
+                size = 13.sp, color = Th.mu, lines = 2)
+        }
+    }
+}
+
+private fun approxText(k: String) = when (k) {
+    "pincel doble" -> "Pincel doble: se usa solo la punta principal"
+    "color dinámico" -> "Color dinámico: se pinta con el color elegido"
+    "bordes húmedos" -> "Bordes húmedos: no se usan"
+    "aerógrafo" -> "Aerógrafo: no acumula tinta con el lápiz quieto"
+    "ruido" -> "Ruido: no se usa"
+    "inclinación" -> "Tamaño con la inclinación o la rueda del lápiz: se usa la presión"
+    "giro del lápiz" -> "Ángulo con la inclinación o el giro del lápiz: queda fijo"
+    "redondez variable" -> "Redondez variable: queda fija"
+    "volteo al azar" -> "Volteo al azar: no se usa"
+    "cerdas" -> "Punta de cerdas: se usa la punta «Cerdas» de Trazo"
+    "punta que se gasta" -> "Punta que se gasta: queda fija"
+    "mezclador" -> "Pincel mezclador: pinta como un pincel normal"
+    "textura" -> "Textura que no venía en el archivo: se usa el grano del papel"
+    "tamaño" -> "Tamaños de más de 500 px: quedan en 500"
+    "desvanecer" -> "Desvanecer: el trazo se afila al final"
+    else -> k
 }
 
 @Composable
@@ -215,6 +279,7 @@ fun HelpDialog(close: () -> Unit) {
             "Aceleración por hardware" to "Acciones → Preferencias → Modo de alto rendimiento. La pantalla va a su frecuencia más alta (120 Hz en las tabletas que la tienen), el procesador sigue el ritmo de la pantalla mientras dibujas (Android 12 o más nuevo) y el guardado automático y las miniaturas se copian de la GPU sin frenar el trazo. Gasta algo más de batería; apagado, todo funciona como antes. «Mostrar rendimiento» pone junto al zoom la frecuencia de la pantalla, los cuadros por segundo mientras algo se mueve, lo que tarda cada cuadro y cuántas muestras por segundo manda el S Pen (quieto, el lienzo no dibuja: «en reposo»). Si la pantalla se queda en 60 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
             "Paneles fijos" to "Toca la chincheta de Pinceles, Color o Capas para dejar ese panel siempre a la vista mientras dibujas (también en Acciones → Preferencias). Arrastra su título (los puntitos) para moverlo a donde quieras: se pega a los costados, a la barra lateral y a los otros paneles. La franja de abajo cambia el tamaño: las esquinas, el ancho y el alto; el medio, solo el alto. También puedes arrastrar el título de un panel abierto desde la barra: queda fijo donde lo sueltes. La flecha lo pliega a solo su título. «Volver a acomodarlos al costado», en Preferencias, los devuelve a la columna. Toca otra vez la chincheta para soltarlo.",
             "Pinceles propios" to "En Pinceles, «Crear» hace uno nuevo y «Mis pinceles» guarda los tuyos. Toca otra vez el pincel elegido (o mantenlo apretado → Editar) para abrir el editor: punta (o una imagen tuya), espaciado, dispersión, afilado, grano y presión, con una zona para probarlo. «Compartir» lo manda como archivo .trazopincel; ábrelo en otra tableta para importarlo.",
+            "Pinceles de Photoshop (.abr)" to "En Pinceles, el botón de importar (la flecha) abre un archivo .abr de Photoshop, o un .zip con varios; también puedes abrirlo desde la app de archivos o compartirlo con Trazo. Cada archivo queda en su propio grupo de la biblioteca (o uno por carpeta, si las trae). Pasan la punta, el tamaño, la separación, el ángulo, la redondez, la dureza, la presión, la dispersión, la variación, la textura (como grano propio), la opacidad, el flujo y la estabilización. Lo que Trazo no tiene igual (pincel doble, color dinámico, bordes húmedos, inclinación) se aproxima, y al terminar un aviso dice qué. Mantén apretado el nombre de un grupo para cambiarlo o eliminar el grupo.",
             "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
         )) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Txt(t, weight = FontWeight.Bold); Txt(d, color = Th.mu, size = 13.5.sp, lines = 6) }

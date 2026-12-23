@@ -6,10 +6,15 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.5 se instala **encima de la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos.
+- La 2.6 se instala **encima de la 2.5, la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
-> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 56 pruebas;
+> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 69 pruebas;
+> - la lectura de pinceles de Photoshop (.abr), comparada campo por campo y píxel por píxel con otro lector de código
+>   abierto (ag-psd), con archivos .abr de prueba de cada versión del formato hechos para eso (`engine/src/test/abr-fixtures`),
+>   y con archivos cortados o dañados al azar. **No se probó con pinceles reales de Photoshop;**
+> - en la app, importar un .abr y un .zip con varios (abiertos desde otra app o compartidos), los grupos, el aviso,
+>   cambiar el nombre y eliminar un grupo, y que todo siga al volver a abrir la app;
 > - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
 >   pinceles propios;
 > - en la interfaz: fijar, plegar y soltar los paneles, cómo se reparten el alto, y los botones junto al vértice;
@@ -19,6 +24,29 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 >   abrir otro dibujo descarta lo que venía en camino;
 > - en la app, las medidas del indicador (cuadros por segundo, muestras del lápiz), la elección del modo de pantalla
 >   con más Hz, que la ventana lo pida al abrirse y que mover la vista no reemplace el estado del documento.
+
+## Novedades de la 2.6: pinceles de Photoshop (.abr)
+
+Trazo abre los pinceles de Photoshop y los convierte en pinceles propios, que pintan en el lienzo como los demás.
+
+- **Cómo importarlos:** en Pinceles, el botón de importar (la flecha hacia abajo) abre un archivo **.abr**, o un
+  **.zip** con varios. También se pueden abrir desde la app de archivos o compartirlos con Trazo 2.
+- **Cada archivo, su grupo.** Los pinceles quedan en la biblioteca, en un grupo con el nombre del archivo (o uno por
+  carpeta, si el archivo trae carpetas), entre «Mis pinceles» y los de Trazo. Si ese nombre ya está, el grupo nuevo
+  se llama «… 2». Mantén apretado un grupo (o toca «⋯») para cambiarle el nombre o eliminarlo con sus pinceles.
+- **Qué pasa:** la punta (la imagen del pincel, también de 16 bits y volteada si así venía), el tamaño, la
+  separación, el ángulo, la redondez y la dureza; el tamaño y la opacidad con la presión del S Pen; la dispersión y
+  la cantidad; la variación de tamaño y de ángulo; la textura, que queda como grano propio del pincel (con su escala,
+  brillo, contraste e inversión); la opacidad, el flujo y la estabilización; y los pinceles para difuminar.
+- **Lo que se aproxima:** lo que Trazo no tiene igual. El pincel doble usa solo la punta principal; la inclinación y
+  la rueda del lápiz pasan a la presión; las cerdas usan la punta «Cerdas» de Trazo; la punta que se gasta queda fija;
+  el mezclador pinta como un pincel normal; el color dinámico, los bordes húmedos y el aerógrafo no se usan. Al
+  terminar, un aviso dice qué se aproximó y en cuántos pinceles. Todo se puede retocar en el editor de pinceles.
+- Lee las versiones 1, 2, 6, 7, 9 y 10 del formato, con puntas grandes y archivos de cientos de pinceles: se
+  convierten de a uno y las imágenes se guardan en la tableta, no en la memoria; se cargan cuando un pincel las usa.
+- **Textura propia en el editor:** la pestaña Grano muestra la textura que vino con el pincel, con «Usar el papel»
+  para volver al grano de Trazo, y la escala del grano va de ×0,05 a ×10.
+- Un pincel con textura que se comparte como .trazopincel lleva su textura.
 
 ## Novedades de la 2.5: modo de aceleración por hardware
 

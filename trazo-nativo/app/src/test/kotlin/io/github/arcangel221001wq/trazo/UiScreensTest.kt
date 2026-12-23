@@ -200,6 +200,114 @@ class UiScreensTest {
         assertTrue("doc nuevo", m.doc !== first && m.doc?.canUndo == false && m.doc?.zoom == .8f)
     }
 
+    /** Un .abr de prueba del motor (los escribe engine/src/test/abr-fixtures/make.js), copiado para que la importación lo borre. */
+    private fun abrFixture(name: String, dir: File): File {
+        val src = listOf(File("../engine/src/test/resources/abr/$name"), File("engine/src/test/resources/abr/$name")).first { it.exists() }
+        return src.copyTo(File(dir.also { it.mkdirs() }, "copia-$name"), overwrite = true)
+    }
+
+    /** Espera a que termine lo que se mandó al hilo de archivos y lo que este devuelve al principal. */
+    private fun settle(m: AppModel, done: () -> Boolean) {
+        val t0 = System.currentTimeMillis()
+        while (!done() && System.currentTimeMillis() - t0 < 30_000) { m.store.io.submit {}.get(); shadowOf(Looper.getMainLooper()).idle() }
+        assertTrue("terminó", done())
+    }
+
+    @Test
+    fun pincelesDePhotoshop() {
+        val m = model()
+        rule.setContent { App(m, noAct) }
+        m.doc = fakeDoc(); m.zoomText = "35 %"; m.screen = Screen.CANVAS; m.selectTool("paint")
+        rule.waitForIdle()
+        val dir = File(RuntimeEnvironment.getApplication().cacheDir, "prueba-abr")
+        // dos carpetas de Photoshop, texturas y un pincel sin punta
+        val f = abrFixture("v6-2.abr", dir)
+        var done = false
+        m.importAbr(listOf(f to "Tintas_y_texturas.abr")) { done = true }
+        settle(m) { done }
+        assertTrue("la copia se borra", !f.exists())
+        assertEquals(listOf("Tintas", "Viejas", "Tintas y texturas"), m.brushLib.groups().map { it.first })
+        val r = m.abrReport!!
+        assertEquals(4, r.brushes); assertEquals(1, r.skipped)
+        assertEquals(listOf("Tintas" to 2, "Viejas" to 1, "Tintas y texturas" to 1), r.groups)
+        assertTrue("aproximado: ${r.approx}", r.approx.any { it.first == "pincel doble" } && r.approx.any { it.first == "cerdas" })
+        assertEquals("abrDone", m.dialog)
+        // el primero queda elegido, con su punta guardada (grande: 512 px), y la biblioteca muestra su grupo
+        val mancha = m.brushLib.list.first { it.name == "Mancha" }
+        assertEquals(mancha.id, m.paintId)
+        assertEquals("i:Tintas", m.libGroup)
+        val tipKey = m.brush[mancha.id]!!.tip
+        assertTrue(tipKey.startsWith("img:a") && m.brushLib.hasTip(tipKey) && m.brushLib.tip(tipKey)!!.first == 512)
+        shot("40-abr-importado", 2)
+        m.dialog = null; rule.waitForIdle()
+
+        // otro archivo que se llama como un grupo que ya está: su grupo no se mezcla («Tintas 2»), y trae texturas
+        val f2 = abrFixture("v6-1.abr", dir)
+        done = false
+        m.importAbr(listOf(f2 to "Tintas.abr")) { done = true }
+        settle(m) { done }
+        assertEquals(listOf("Tintas", "Viejas", "Tintas y texturas", "Tintas 2"), m.brushLib.groups().map { it.first })
+        val tinta = m.brushLib.list.first { it.name == "Tinta seca ñ" }
+        val gk = m.brush[tinta.id]!!.grainImg
+        assertTrue("grano propio: $gk", gk.startsWith("img:g") && m.brushLib.hasGrain(gk) && m.brushLib.grain(gk)!!.w == 64)
+        m.dialog = null
+        m.studio.pop = "brushes"; rule.waitForIdle()
+        shot("41-abr-biblioteca")
+        m.libGroup = "i:Tintas"; rule.waitForIdle()
+        shot("41b-abr-biblioteca-tintas")
+        m.studio.pop = null; rule.waitForIdle()
+        // el editor de un pincel con textura: la pestaña Grano muestra su imagen
+        m.openEditor(tinta.id); rule.waitForIdle()
+        shot("42-abr-editor-forma", 2)
+        rule.onNodeWithText("Grano").performClick()
+        shot("42b-abr-editor-grano", 2)
+        m.dialog = null; rule.waitForIdle()
+        // fijo y angosto: los grupos como fichas (la fila se desliza hasta el elegido)
+        m.libGroup = "i:Tintas 2"
+        m.studio.pin("brushes", true); m.studio.place("brushes", 300f, 120f, 360f, 520f)
+        shot("43-abr-grupos-fijo")
+        m.studio.pin("brushes", false); m.studio.resetPlaces(); rule.waitForIdle()
+        m.groupTarget = "Viejas"
+        m.dialog = "renameGroup"; shot("44-abr-renombrar-grupo", 2); m.dialog = null; rule.waitForIdle()
+        m.dialog = "deleteGroup"; shot("45-abr-eliminar-grupo", 2); m.dialog = null; rule.waitForIdle()
+        m.groupTarget = "Tintas 2"
+        m.dialog = "deleteGroup"; shot("45b-abr-eliminar-grupo-varios", 2); m.dialog = null; rule.waitForIdle()
+
+        // compartir el pincel con textura y volver a importarlo: trae su grano
+        val tp = File(RuntimeEnvironment.getApplication().cacheDir, "textura.trazopincel")
+        m.brushLib.export(tinta, tinta.name, tinta.kind, m.brush[tinta.id]!!, tp)
+        val imp = tp.inputStream().use { m.brushLib.readBrushFile(it) }!!
+        assertTrue(imp.grain != null && imp.grain!!.w == 64 && imp.s.grainImg == "grano.png" && imp.tip != null)
+        m.importBrush(imp)
+        val copy = m.brush[m.paintId]!!
+        assertTrue("en «Mis pinceles», con su grano: ${copy.grainImg}", m.brushLib.get(m.paintId)?.group == "" &&
+            copy.grainImg.startsWith("img:g") && copy.grainImg != gk && m.brushLib.grain(copy.grainImg)!!.w == 64)
+
+        // cambiar el nombre de un grupo y eliminar otro (con sus pinceles y sus imágenes)
+        m.renameGroup("Viejas", "Clásicas")
+        assertTrue("Clásicas" in m.brushLib.groups().map { it.first })
+        m.libGroup = "i:Tintas"
+        m.pickBrush("paint", mancha.id)
+        m.deleteGroup("Tintas")
+        assertTrue(m.brushLib.list.none { it.group == "Tintas" } && m.paintId == "pluma" && m.libGroup == null)
+        assertTrue("su punta se borra", !m.brushLib.hasTip(tipKey))
+        m.store.io.submit {}.get()
+        // otra vez la app: los grupos siguen, con sus pinceles y texturas
+        val m2 = model()
+        assertEquals(listOf("Clásicas", "Tintas y texturas", "Tintas 2"), m2.brushLib.groups().map { it.first })
+        val t2 = m2.brushLib.list.first { it.name == "Tinta seca ñ" }
+        assertEquals(gk, m2.brush[t2.id]!!.grainImg)
+        assertTrue(m2.brushLib.grain(gk)!!.h == 48 && m2.brushLib.tip(m2.brush[t2.id]!!.tip)!!.first == 256)
+        // un archivo que no es un .abr no deja nada
+        val bad = File(dir, "malo.abr").also { it.writeBytes(ByteArray(64) { 7 }) }
+        done = false
+        val before = m2.brushLib.list.size
+        m2.importAbr(listOf(bad to "malo.abr")) { done = true }
+        settle(m2) { done }
+        assertEquals(before, m2.brushLib.list.size)
+        assertTrue(m2.toast?.contains("malo.abr") == true)
+    }
+
     @Test
     fun pantallas() {
         val m = model()
@@ -416,7 +524,7 @@ class UiScreensTest {
         assertTrue("recortada", (a[n / 2 * n + 20].toInt() and 255) > 200)
         m2.setTipImage(id, n, a)
         val key = m2.brush[id]!!.tip
-        assertTrue(key.startsWith("img:") && key in m2.brushLib.tips)
+        assertTrue(key.startsWith("img:") && m2.brushLib.hasTip(key) && m2.brushLib.tip(key)?.first == n)
         // compartir y volver a importar: el mismo pincel, con su punta
         val f = File(RuntimeEnvironment.getApplication().cacheDir, "prueba.trazopincel")
         m2.brushLib.export(m2.brushLib.get(id), "Hojas", io.github.arcangel221001wq.trazo.engine.BrushKind.PAINT, m2.brush[id]!!, f)
@@ -431,7 +539,7 @@ class UiScreensTest {
         m2.deleteBrush(id2); m2.deleteBrush(id)
         assertTrue(!io.github.arcangel221001wq.trazo.engine.Brushes.isBrush(id) && m2.paintId == "pluma" && m2.brushLib.list.isEmpty())
         m2.store.io.submit {}.get()
-        assertTrue("sin puntas sueltas", m2.brushLib.tips.isEmpty())
+        assertTrue("sin puntas sueltas", m2.brushLib.imageKeys().isEmpty())
     }
 
     @Test

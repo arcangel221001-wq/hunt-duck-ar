@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,10 +56,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.BrushLib
 import io.github.arcangel221001wq.trazo.engine.BrushKind
 import io.github.arcangel221001wq.trazo.engine.Brushes
 import io.github.arcangel221001wq.trazo.engine.PenPoint
 import io.github.arcangel221001wq.trazo.engine.Tips
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -63,17 +69,23 @@ import kotlin.math.sqrt
 // ---------- biblioteca ----------
 
 /**
- * La biblioteca de pinceles: «Mis pinceles» (los que crea o importa la persona) y los grupos de fábrica. Tocar un pincel
- * lo elige; tocar el elegido abre el editor; mantenerlo (o «⋯») muestra Editar, Duplicar, Compartir, Cambiar nombre,
- * Eliminar o Restablecer.
+ * La biblioteca de pinceles: «Mis pinceles» (los que crea la persona), los grupos importados (p. ej. de un .abr de
+ * Photoshop) y los grupos de fábrica. Tocar un pincel lo elige; tocar el elegido abre el editor; mantenerlo (o «⋯»)
+ * muestra Editar, Duplicar, Compartir, Cambiar nombre, Eliminar o Restablecer. Mantener un grupo importado: Cambiar
+ * nombre o Eliminar grupo.
  */
 @Composable
 fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500.dp) {
     val tool = m.tool.takeIf { it in setOf("paint", "smudge", "erase") } ?: "paint"
     val cur = m.brushId(tool)
     val mine = m.brushLib.list
-    val groups = listOf("Mis pinceles" to mine.map { it.id }) + Brushes.sets
-    var set by remember { mutableIntStateOf(groups.indexOfFirst { cur in it.second }.let { if (it < 0) 1 else it }) }
+    // los grupos: clave, nombre y pinceles
+    val groups = listOf(LibGroup("m", BrushLib.MINE, mine.filter { it.group.isEmpty() }.map { it.id })) +
+        m.brushLib.groups().map { (n, ids) -> LibGroup("i:$n", n, ids) } +
+        Brushes.sets.map { (n, ids) -> LibGroup("f:$n", n, ids) }
+    val sel = m.libGroup?.takeIf { k -> groups.any { it.key == k } }
+        ?: (groups.firstOrNull { cur in it.ids } ?: groups.first { it.key.startsWith("f:") }).key
+    val shown = groups.first { it.key == sel }
     var edit by remember { mutableStateOf(false) }
     // fijo y angosto: los grupos en una fila y los pinceles más bajos; ancho, como abierto desde la barra
     val narrow = docked && w < 440.dp
@@ -97,46 +109,82 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
         if (fold) return@Column
         if (edit) { BrushSettingsPanel(m, cur); return@Column }
         if (narrow) {
-            // los grupos en una fila que se desliza, y debajo sus pinceles
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+            // los grupos en una fila que se desliza (hasta el elegido, si no se ve), y debajo sus pinceles
+            val chips = rememberLazyListState()
+            val selIdx = groups.indexOfFirst { it.key == sel }
+            LaunchedEffect(selIdx) {
+                if (selIdx < 0) return@LaunchedEffect
+                val info = chips.layoutInfo
+                val it = info.visibleItemsInfo.firstOrNull { v -> v.index == selIdx }
+                if (it == null || it.offset < info.viewportStartOffset || it.offset + it.size > info.viewportEndOffset) chips.scrollToItem(selIdx)
+            }
+            LazyRow(Modifier.fillMaxWidth(), state = chips, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                groups.forEachIndexed { i, (name, ids) ->
-                    val on = i == set
-                    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Th.ac.copy(alpha = .2f) else Th.bg)
-                        .border(1.dp, if (on) Th.ac else Th.ln, RoundedCornerShape(17.dp)).tap { set = i }.padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center) {
-                        Txt(if (i == 0 && ids.isNotEmpty()) "$name · ${ids.size}" else name, size = 13.sp, color = if (on) Th.ac else Th.ink,
-                            weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-                    }
-                }
+                items(groups, key = { it.key }) { g -> GroupChip(m, g, g.key == sel) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val ids = groups.getOrNull(set)?.second ?: emptyList()
-                if (set == 0 && ids.isEmpty()) EmptyMine(m, act)
-                for (id in ids) BrushRow(m, act, tool, id, id == cur, compact = true)
+                if (shown.key == "m" && shown.ids.isEmpty()) EmptyMine(m, act)
+                for (id in shown.ids) BrushRow(m, act, tool, id, id == cur, compact = true)
             }
             return@Column
         }
         Row(Modifier.weight(1f, fill = docked)) {
             Column(Modifier.width(158.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp)) {
-                groups.forEachIndexed { i, (name, ids) ->
-                    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (i == set) Th.hi else Color.Transparent)
-                        .tap { set = i }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Txt(name, Modifier.weight(1f), color = if (i == set) Th.ac else Th.ink, weight = if (i == set) FontWeight.SemiBold else FontWeight.Normal)
-                            if (i == 0 && ids.isNotEmpty()) Txt("${ids.size}", size = 12.sp, color = Th.mu)
-                        }
-                    }
-                    if (i == 0) Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Th.ln))
+                groups.forEachIndexed { i, g ->
+                    GroupRow(m, g, g.key == sel)
+                    // una raya después de «Mis pinceles» y después de los importados
+                    val next = groups.getOrNull(i + 1)
+                    if (i == 0 || (g.key.startsWith("i:") && next?.key?.startsWith("f:") == true))
+                        Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Th.ln))
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val ids = groups.getOrNull(set)?.second ?: emptyList()
-                if (set == 0 && ids.isEmpty()) EmptyMine(m, act)
-                for (id in ids) BrushRow(m, act, tool, id, id == cur)
+                if (shown.key == "m" && shown.ids.isEmpty()) EmptyMine(m, act)
+                for (id in shown.ids) BrushRow(m, act, tool, id, id == cur)
             }
         }
+    }
+}
+
+/** Un grupo de la biblioteca: [key] es «m», «i:<nombre>» (importado) o «f:<nombre>» (de fábrica). */
+private class LibGroup(val key: String, val name: String, val ids: List<String>) {
+    val imported get() = key.startsWith("i:")
+    /** Se muestra cuántos tiene (los de fábrica no). */
+    val counted get() = !key.startsWith("f:") && ids.isNotEmpty()
+}
+
+/** Cambiar nombre o eliminar un grupo importado. */
+private fun groupMenu(m: AppModel, g: LibGroup) = listOf(
+    MenuItem("Cambiar nombre", icon = "text") { m.groupTarget = g.name; m.dialog = "renameGroup" },
+    MenuItem("Eliminar grupo", icon = "trash") { m.groupTarget = g.name; m.dialog = "deleteGroup" },
+)
+
+@Composable
+private fun GroupRow(m: AppModel, g: LibGroup, on: Boolean) {
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent)
+        .pointerInput(g.key) { detectTapGestures(onTap = { m.libGroup = g.key }, onLongPress = { if (g.imported) menu = true }) }
+        .padding(start = 12.dp, end = if (g.imported && on) 0.dp else 12.dp), contentAlignment = Alignment.CenterStart) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(g.name, Modifier.weight(1f), color = if (on) Th.ac else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            if (g.counted) Txt("${g.ids.size}", size = 12.sp, color = Th.mu)
+            if (g.imported && on) IconBtn("dots", size = 28.dp, iconSize = 16.dp, tint = Th.mu) { menu = true }
+        }
+        if (menu) DropMenu(groupMenu(m, g), onClose = { menu = false })
+    }
+}
+
+@Composable
+private fun GroupChip(m: AppModel, g: LibGroup, on: Boolean) {
+    var menu by remember { mutableStateOf(false) }
+    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Th.ac.copy(alpha = .2f) else Th.bg)
+        .border(1.dp, if (on) Th.ac else Th.ln, RoundedCornerShape(17.dp))
+        .pointerInput(g.key) { detectTapGestures(onTap = { m.libGroup = g.key }, onLongPress = { if (g.imported) menu = true }) }
+        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Txt(if (g.counted) "${g.name} · ${g.ids.size}" else g.name, size = 13.sp, color = if (on) Th.ac else Th.ink,
+            weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+        if (menu) DropMenu(groupMenu(m, g), onClose = { menu = false })
     }
 }
 
@@ -144,10 +192,10 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
 private fun EmptyMine(m: AppModel, act: Actions) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Todavía no tienes pinceles propios", weight = FontWeight.SemiBold)
-        Txt("Crea uno desde cero, duplica uno de la biblioteca (mantenlo apretado) o importa un archivo .trazopincel.",
-            size = 13.sp, color = Th.mu, lines = 4)
+        Txt("Crea uno desde cero, duplica uno de la biblioteca (mantenlo apretado) o importa pinceles: un archivo .trazopincel " +
+            "o pinceles de Photoshop (.abr), que quedan en su propio grupo.", size = 13.sp, color = Th.mu, lines = 5)
         Btn("Crear pincel", icon = "plus", pri = true) { m.studio.pop = null; m.createBrush() }
-        Btn("Importar pincel…", icon = "import") { act.importBrush() }
+        Btn("Importar pinceles…", icon = "import") { act.importBrush() }
     }
 }
 
@@ -326,7 +374,7 @@ private fun TipTile(m: AppModel, key: String, on: Boolean, hardness: Float, onCl
                 drawCircle(Brush.radialGradient(h to Color.White, (h + (1 - h) * .3f) to Color.White.copy(alpha = .72f),
                     (h + (1 - h) * .6f) to Color.White.copy(alpha = .3f), 1f to Color.Transparent, center = center, radius = r), r)
             } else {
-                val img = remember(key, m.brushLib.tips.size) { m.brushLib.tipBitmap(key)?.asImageBitmap() }
+                val img = remember(key, m.brushLib.tipVersion) { m.brushLib.tipBitmap(key)?.asImageBitmap() }
                 if (img != null) Image(img, null, Modifier.size(50.dp), contentScale = ContentScale.Fit)
             }
         }
@@ -359,12 +407,35 @@ private fun TaperTab(m: AppModel, id: String) {
     Note("El trazo empieza y termina en punta. El final se afila al levantar el lápiz. En las formas, el afilado se usa con «Extremos: En punta».")
 }
 
+/** Escala del grano: de ×0,05 a ×10, con el mismo detalle a cada lado de ×1. */
+private fun gsToV(s: Float) = (ln(s.coerceIn(.05f, 10f) / .05f) / ln(200f)).coerceIn(0f, 1f)
+private fun vToGs(v: Float) = (.05f * 200f.pow(v.coerceIn(0f, 1f))).let { (it * 100).roundToInt() / 100f }.coerceIn(.05f, 10f)
+
 @Composable
 private fun GrainTab(m: AppModel, id: String) {
     val b = m.brush[id] ?: return
+    val own = b.grainImg.takeIf { it.isNotEmpty() }
+    if (own != null) {
+        // la textura que vino con el pincel (p. ej. de Photoshop)
+        val img = remember(own) { m.brushLib.grainBitmap(own)?.asImageBitmap() }
+        Row(Modifier.padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Th.st).border(1.dp, Th.ln, RoundedCornerShape(8.dp))) {
+                if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f)) {
+                Txt("Textura del pincel", weight = FontWeight.SemiBold)
+                Txt(if (img != null) "Vino con el pincel. Lo claro deja pasar la tinta y lo oscuro la frena." else "No se encuentra su imagen: se usa el papel.",
+                    size = 12.5.sp, color = Th.mu, lines = 2)
+            }
+            Btn("Usar el papel", icon = "reset") { m.setBrush(id) { it.grainImg = "" } }
+        }
+    }
     ERow("Grano", b.grain, pct(b.grain)) { v -> m.setBrush(id) { it.grain = v } }
-    ERow("Escala del grano", (b.grainScale - .2f) / 3.8f, "×%.1f".format(b.grainScale)) { v -> m.setBrush(id) { it.grainScale = .2f + v * 3.8f } }
-    Note("El grano es la textura del papel: queda fija en el lienzo, como la tiza sobre una hoja rugosa.")
+    ERow("Escala del grano", gsToV(b.grainScale), if (b.grainScale < 1f) "×%.2f".format(b.grainScale) else "×%.1f".format(b.grainScale)) { v ->
+        m.setBrush(id) { it.grainScale = vToGs(v) }
+    }
+    Note(if (own != null) "La textura queda fija en el lienzo y se repite; la escala la agranda o la achica."
+    else "El grano es la textura del papel: queda fija en el lienzo, como la tiza sobre una hoja rugosa.")
 }
 
 @Composable

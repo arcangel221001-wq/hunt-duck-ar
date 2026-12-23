@@ -1,0 +1,52 @@
+{
+ "brushes": [
+  {
+   "name": "",
+   "shape": {
+    "type": "computed",
+    "size": 19,
+    "angle": 30,
+    "roundness": 0.6,
+    "spacingOn": true,
+    "spacing": 0.25,
+    "flipX": false,
+    "flipY": false,
+    "hardness": 0.8
+   },
+   "spacing": 1,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true
+  },
+  {
+   "name": "",
+   "shape": {
+    "type": "sampled",
+    "size": 5,
+    "angle": 0,
+    "roundness": 1,
+    "spacingOn": true,
+    "spacing": 0.3,
+    "flipX": false,
+    "flipY": false,
+    "name": "",
+    "sampledData": "brush-2"
+   },
+   "spacing": 1,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true
+  }
+ ],
+ "samples": [
+  {
+   "id": "brush-2",
+   "w": 5,
+   "h": 3,
+   "alpha": "AChQeKAoUHigyFB4oMjw"
+  }
+ ],
+ "patterns": []
+}

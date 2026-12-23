@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.arcangel221001wq.trazo.engine.Abr
+import io.github.arcangel221001wq.trazo.engine.AbrConvert
 import io.github.arcangel221001wq.trazo.engine.BrushKind
 import io.github.arcangel221001wq.trazo.engine.BrushSettings
 import io.github.arcangel221001wq.trazo.engine.Brushes
@@ -174,6 +176,9 @@ class AppModel(val ctx: Context) : EngineListener {
     init {
         for (b in Brushes.all) brush[b.id] = loadBrush(b.id, b.defaults)
         for (c in brushLib.list) brush[c.id] = brushLib.loaded[c.id]?.copy() ?: BrushLib.BASE.copy()
+        // puntas y texturas que ya no usa ningún pincel (p. ej. de una importación que no terminó), y sus copias
+        brushLib.dropUnused(imagesInUse(), store.io)
+        store.io.execute { java.io.File(ctx.cacheDir, "importar").listFiles()?.forEach { it.delete() } }
         // un pincel propio que ya no existe: de vuelta a los de siempre
         if (!Brushes.isBrush(paintId)) paintId = "pluma"
         if (!Brushes.isBrush(smudgeId)) smudgeId = "dedo"
@@ -215,7 +220,9 @@ class AppModel(val ctx: Context) : EngineListener {
         e.tool = brushId(); e.color = color; e.gamma = gamma; e.workspace = 0x17181B
         e.symmetry = studio.sym; e.guide = studio.guide
         for ((k, v) in brush) e.brushes[k] = v.copy()
-        for ((k, v) in brushLib.tips) e.setTipImage(k, v.first, v.second)
+        // las puntas y texturas propias se leen del disco cuando se pinta con ellas (pueden ser cientos)
+        e.tipSource = { k -> brushLib.tip(k) }
+        e.grainSource = { k -> brushLib.grain(k) }
         e.overlay = { ov -> shapes.drawOverlay(e, ov) }
     }
 
@@ -424,9 +431,9 @@ class AppModel(val ctx: Context) : EngineListener {
         if (eraseId == id) { eraseId = "borrador"; setPref("eid", eraseId) }
         if (smudgeId == id) { smudgeId = "dedo"; setPref("sid", smudgeId) }
         if (lastBrush == id) { lastBrush = "pluma"; setPref("lastBrush", lastBrush) }
-        val gone = brushLib.dropUnusedTips(brush.values.map { it.tip }.toSet())
+        val gone = brushLib.dropUnused(imagesInUse(), store.io)
         val cur = brushId()
-        rt.post { e -> e.brushes.remove(id); gone.forEach { e.dropTip(it) }; e.tool = cur; e.redraw() }
+        rt.post { e -> e.brushes.remove(id); gone.forEach { e.dropTip(it); e.dropGrain(it) }; e.tool = cur; e.redraw() }
         saveMine()
         shapes.refresh()
         say("Pincel «$name» eliminado")
@@ -444,16 +451,189 @@ class AppModel(val ctx: Context) : EngineListener {
         }
         setBrush(target) { it.tip = key }
         tipKey = key
-        val gone = brushLib.dropUnusedTips(brush.values.map { it.tip }.toSet())
-        if (gone.isNotEmpty()) rt.post { e -> gone.forEach { e.dropTip(it) } }
+        dropUnusedImages()
+    }
+
+    /** Las imágenes propias (puntas y granos «img:…») que usa algún pincel. */
+    private fun imagesInUse(): Set<String> {
+        val s = HashSet<String>()
+        for (b in brush.values) { if (b.tip.startsWith("img:")) s += b.tip; if (b.grainImg.startsWith("img:")) s += b.grainImg }
+        return s
+    }
+
+    /** Borra las imágenes propias que ya no usa nadie (también del motor). */
+    private fun dropUnusedImages() {
+        val gone = brushLib.dropUnused(imagesInUse(), store.io)
+        if (gone.isNotEmpty()) rt.post { e -> gone.forEach { e.dropTip(it); e.dropGrain(it) } }
     }
 
     /** Un pincel leído de un .trazopincel: queda en «Mis pinceles» y elegido. */
     fun importBrush(b: BrushLib.Imported) {
         val s = b.s.copy()
         b.tip?.let { (n, a) -> val key = brushLib.addTip(n, a); rt.post { it.setTipImage(key, n, a) }; s.tip = key }
+        val g = b.grain
+        if (g != null) {
+            // el grano se puede usar enseguida; el archivo se escribe en el hilo de archivos
+            var key = "img:g${System.currentTimeMillis().toString(36)}"
+            while (brushLib.hasGrain(key)) key += "x"
+            brushLib.cacheGrain(key, g)
+            brushLib.addKeys(emptyList(), listOf(key))
+            store.io.execute { brushLib.writeGrain(key, g) }
+            s.grainImg = key
+        } else s.grainImg = ""
         val id = addMine(b.name, b.kind, s, true)
         say("Pincel «${Brushes.def(id).name}» importado")
+    }
+
+    // ---------- grupos y pinceles de Photoshop ----------
+
+    /** El grupo que muestra la biblioteca: «m» (Mis pinceles), «i:<nombre>» (importado) o «f:<nombre>» (de fábrica). */
+    var libGroup by mutableStateOf<String?>(null)
+    /** El grupo importado que se va a renombrar o eliminar. */
+    var groupTarget by mutableStateOf<String?>(null)
+    /** Lo que pasó en la última importación de pinceles de Photoshop (para el aviso). */
+    var abrReport by mutableStateOf<AbrReport?>(null)
+
+    /**
+     * Resultado de importar pinceles de Photoshop: los grupos nuevos (nombre y cantidad), los pinceles que no se pudieron
+     * usar, los archivos que no se pudieron leer y lo que quedó aproximado (qué y en cuántos pinceles).
+     */
+    class AbrReport(val groups: List<Pair<String, Int>>, val brushes: Int, val skipped: Int, val failed: List<String>,
+                    val approx: List<Pair<String, Int>>)
+
+    /** Un pincel convertido, con sus imágenes ya guardadas. */
+    private class Imp(val src: Int, val name: String, val group: String, val kind: BrushKind, val s: BrushSettings,
+                      val approx: Set<String>, val tip: String?, val grain: String?)
+
+    /**
+     * Importa pinceles de Photoshop: [files] son .abr ya copiados a la app (se borran al terminar), cada uno con el nombre
+     * que traía. Se leen y convierten de a uno en el hilo de archivos (el avance, en [busy]); las puntas y texturas se
+     * guardan en el disco, y los pinceles quedan en la biblioteca, un grupo por carpeta de Photoshop (o por archivo).
+     */
+    fun importAbr(files: List<Pair<java.io.File, String>>, done: (() -> Unit)? = null) {
+        if (files.isEmpty()) { done?.invoke(); return }
+        busy = "Importando pinceles…"
+        store.io.execute {
+            val made = ArrayList<Imp>()
+            val failed = ArrayList<String>()
+            var skipped = 0
+            val stamp = System.currentTimeMillis().toString(36)
+            var seq = 0
+            for ((fi, pair) in files.withIndex()) {
+                val (f, name) = pair
+                try {
+                    val buf = java.io.RandomAccessFile(f, "r").use { it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.length()) }
+                    val abr = Abr.read(buf)
+                    val tipKey = HashMap<String, String>()
+                    val grainKey = HashMap<String, String>()
+                    var shown = 0L
+                    // (los que se saltan aquí adentro se suman a «skipped» mientras corre: lo de «stream», después)
+                    val lost = AbrConvert.stream(abr, name, { i, t ->
+                        val now = SystemClock.uptimeMillis()
+                        if (now - shown > 120) {
+                            shown = now
+                            val msg = "Importando pinceles… ${i + 1} de $t" + if (files.size > 1) " · archivo ${fi + 1} de ${files.size}" else ""
+                            main.post { if (busy != null) busy = msg }
+                        }
+                    }) { b ->
+                        // cada imagen se guarda una vez; los pinceles que la repiten usan la misma clave
+                        // (si no se puede guardar, p. ej. sin espacio, ese archivo queda como no leído)
+                        val tk = b.tipId?.let { id ->
+                            b.tip?.let { g ->
+                                "img:a${stamp}_${seq++}".also { k ->
+                                    if (!brushLib.writeTip(k, g.w, g.px)) throw java.io.IOException("no se pudo guardar la punta")
+                                    tipKey[id] = k
+                                }
+                            } ?: tipKey[id]
+                        }
+                        val gk = b.grainId?.let { id ->
+                            b.grain?.let { g ->
+                                "img:g${stamp}_${seq++}".also { k ->
+                                    if (!brushLib.writeGrain(k, g)) throw java.io.IOException("no se pudo guardar la textura")
+                                    grainKey[id] = k
+                                }
+                            } ?: grainKey[id]
+                        }
+                        val s = b.settings.copy()
+                        if (b.tipId != null) { if (tk == null) { skipped++; return@stream }; s.tip = tk }
+                        s.grainImg = gk ?: ""
+                        made += Imp(fi, b.name, b.group, b.kind, s, b.approx, tk, gk)
+                    }
+                    skipped += lost
+                } catch (x: Abr.Bad) {
+                    failed += name
+                } catch (x: Exception) {
+                    failed += name
+                } catch (x: OutOfMemoryError) {
+                    failed += name
+                } finally {
+                    f.delete()
+                }
+            }
+            main.post { busy = null; addImported(made, skipped, failed); done?.invoke() }
+        }
+    }
+
+    private fun addImported(made: List<Imp>, skipped: Int, failed: List<String>) {
+        // las imágenes ya están en el disco: se anotan (si sobra alguna, la limpieza la borra)
+        brushLib.addKeys(made.mapNotNull { it.tip }.distinct(), made.mapNotNull { it.grain }.distinct())
+        if (made.isEmpty()) {
+            dropUnusedImages()
+            say(if (failed.isNotEmpty()) "No se pudieron leer los pinceles de «${failed.first()}»" else "No hay pinceles que se puedan usar en ese archivo")
+            return
+        }
+        // un grupo nuevo por cada carpeta de cada archivo, sin repetir nombres de la biblioteca
+        val taken = brushLib.groups().map { it.first }.toMutableSet()
+        val names = HashMap<Pair<Int, String>, String>()
+        val ids = brushLib.newIds(made.size)
+        val items = made.mapIndexed { i, it ->
+            val g = names.getOrPut(it.src to it.group) { brushLib.freeGroup(it.group, taken).also { n -> taken += n } }
+            MyBrush(ids[i], it.name.take(60), it.kind, g) to BrushJson.clamp(it.s.copy())
+        }
+        brushLib.addAll(items)
+        for ((b, s) in items) brush[b.id] = s.copy()
+        val forEngine = items.map { (b, s) -> b.id to s.copy() }
+        rt.post { e -> for ((id, s) in forEngine) e.brushes[id] = s }
+        saveMine()
+        // queda elegido el primero que pinta, y la biblioteca muestra su grupo
+        val first = (items.firstOrNull { it.first.kind == BrushKind.PAINT } ?: items.first()).first
+        pickBrush(toolFor(first.kind), first.id)
+        libGroup = "i:${first.group}"
+        val approx = HashMap<String, Int>()
+        for (it in made) for (a in it.approx) approx[a] = (approx[a] ?: 0) + 1
+        abrReport = AbrReport(items.groupBy { it.first.group }.map { (g, l) -> g to l.size }, items.size, skipped, failed,
+            approx.entries.sortedByDescending { it.value }.map { it.key to it.value })
+        dialog = "abrDone"
+        shapes.refresh()
+    }
+
+    fun renameGroup(old: String, name: String) {
+        val n = name.trim().take(40)
+        if (n.isEmpty() || n == old) return
+        val nn = brushLib.freeGroup(n, brushLib.groups().map { it.first }.toSet() - old)
+        brushLib.renameGroup(old, nn)
+        if (libGroup == "i:$old") libGroup = "i:$nn"
+        saveMine()
+    }
+
+    /** Borra el grupo importado [name] con todos sus pinceles. */
+    fun deleteGroup(name: String) {
+        val ids = brushLib.removeGroup(name)
+        if (ids.isEmpty()) return
+        val set = ids.toSet()
+        if (editBrush in set) { editBrush = null; if (dialog == "brush") dialog = null }
+        for (id in ids) brush.remove(id)
+        if (paintId in set) { paintId = "pluma"; setPref("pid", paintId) }
+        if (eraseId in set) { eraseId = "borrador"; setPref("eid", eraseId) }
+        if (smudgeId in set) { smudgeId = "dedo"; setPref("sid", smudgeId) }
+        if (lastBrush in set) { lastBrush = "pluma"; setPref("lastBrush", lastBrush) }
+        val gone = brushLib.dropUnused(imagesInUse(), store.io)
+        val cur = brushId()
+        rt.post { e -> ids.forEach { e.brushes.remove(it) }; gone.forEach { e.dropTip(it); e.dropGrain(it) }; e.tool = cur; e.redraw() }
+        if (libGroup == "i:$name") libGroup = null
+        saveMine()
+        shapes.refresh()
+        say("Grupo «$name» eliminado (${ids.size} ${if (ids.size == 1) "pincel" else "pinceles"})")
     }
 
     /** Arma el .trazopincel del pincel [id] (en el hilo de archivos) y lo entrega a [done]. */

@@ -1,0 +1,247 @@
+{
+ "brushes": [
+  {
+   "name": "Tinta seca ñ",
+   "shape": {
+    "type": "sampled",
+    "size": 45,
+    "angle": 30,
+    "roundness": 0.8,
+    "spacingOn": true,
+    "spacing": 0.15,
+    "flipX": true,
+    "flipY": false,
+    "name": "Punta 1",
+    "sampledData": "$a1b2c3d4-0000-4000-8000-00000000000a"
+   },
+   "spacing": 1.2,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true,
+   "interpretation": false,
+   "protectTexture": false,
+   "shapeDynamics": {
+    "tiltScale": 2,
+    "sizeDynamics": {
+     "control": "pen pressure",
+     "steps": 25,
+     "jitter": 0.1,
+     "minimum": 0
+    },
+    "angleDynamics": {
+     "control": "direction",
+     "steps": 25,
+     "jitter": 0.25,
+     "minimum": 0
+    },
+    "roundnessDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "flipX": false,
+    "flipY": false,
+    "brushProjection": false,
+    "minimumDiameter": 0.2,
+    "minimumRoundness": 0.25
+   },
+   "scatter": {
+    "count": 3,
+    "bothAxes": false,
+    "countDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0.5,
+     "minimum": 0
+    },
+    "scatterDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 1.2,
+     "minimum": 0
+    }
+   },
+   "texture": {
+    "id": "$p1000000-0000-4000-8000-000000000001",
+    "name": "Papel rugoso",
+    "blendMode": "subtraction",
+    "depth": 0.7,
+    "depthMinimum": 0,
+    "depthDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "scale": 0.5,
+    "invert": true,
+    "brightness": 10,
+    "contrast": 20,
+    "textureEachTip": false
+   },
+   "transfer": {
+    "flowDynamics": {
+     "control": "pen pressure",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "opacityDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0.3,
+     "minimum": 0
+    },
+    "wetnessDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "mixDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    }
+   }
+  },
+  {
+   "name": "Redonda dura",
+   "shape": {
+    "type": "computed",
+    "size": 30,
+    "angle": -45,
+    "roundness": 0.5,
+    "spacingOn": true,
+    "spacing": 0.25,
+    "flipX": false,
+    "flipY": false,
+    "hardness": 1
+   },
+   "spacing": 0,
+   "wetEdges": false,
+   "noise": false,
+   "buildUp": false,
+   "useBrushSize": true,
+   "interpretation": false,
+   "protectTexture": false,
+   "toolOptions": {
+    "type": "brush",
+    "brushPreset": true,
+    "flow": 40,
+    "smooth": 0,
+    "mode": "normal",
+    "opacity": 80,
+    "smoothing": true,
+    "smoothingValue": 35,
+    "smoothingRadiusMode": false,
+    "smoothingCatchup": false,
+    "smoothingCatchupAtEnd": false,
+    "smoothingZoomCompensation": false,
+    "pressureSmoothing": false,
+    "usePressureOverridesSize": false,
+    "usePressureOverridesOpacity": true,
+    "useLegacy": false
+   }
+  },
+  {
+   "name": "Triángulo",
+   "shape": {
+    "type": "sampled",
+    "size": 600,
+    "angle": 0,
+    "roundness": 1,
+    "spacingOn": false,
+    "spacing": 0.8,
+    "flipX": false,
+    "flipY": true,
+    "name": "",
+    "sampledData": "$a1b2c3d4-0000-4000-8000-00000000000b"
+   },
+   "spacing": 0,
+   "wetEdges": true,
+   "noise": true,
+   "buildUp": false,
+   "useBrushSize": true,
+   "interpretation": false,
+   "protectTexture": false,
+   "shapeDynamics": {
+    "tiltScale": 2,
+    "sizeDynamics": {
+     "control": "fade",
+     "steps": 40,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "angleDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "roundnessDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "flipX": false,
+    "flipY": false,
+    "brushProjection": false,
+    "minimumDiameter": 0,
+    "minimumRoundness": 0.25
+   },
+   "texture": {
+    "id": "$p1000000-0000-4000-8000-000000000002",
+    "name": "Cuadros",
+    "blendMode": "multiply",
+    "depth": 0.4,
+    "depthMinimum": 0,
+    "depthDynamics": {
+     "control": "off",
+     "steps": 25,
+     "jitter": 0,
+     "minimum": 0
+    },
+    "scale": 2,
+    "invert": false,
+    "brightness": 0,
+    "contrast": 0,
+    "textureEachTip": false
+   }
+  }
+ ],
+ "samples": [
+  {
+   "id": "$a1b2c3d4-0000-4000-8000-00000000000a",
+   "w": 40,
+   "h": 24,
+   "alpha": "//////////8AAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAP//////////AAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAD//////////wAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAA//////////8AAACAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgP//////////AACAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAD//////////wCAAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAA//////////+AAAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAP//////////AAAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAD//////////wAAAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAA//////////8AAAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAP//////////AAAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAID//////////wAAgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAA//////////8AgAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAP//////////gAAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAD//////////wAAAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAA//////////8AAAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAP//////////AAAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAAD//////////wAAAIAAAAAAAACAAAAAAAAAgAAAAAAAAIAAAAAAAACA////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"
+  },
+  {
+   "id": "$a1b2c3d4-0000-4000-8000-00000000000b",
+   "w": 30,
+   "h": 50,
+   "alpha": "AAAAAAAAAAAAAAAAAAAA/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAD///////////8AAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////AAAAAAAAAAAAAAAAAAAAAAAAAP//////////////AAAAAAAAAAAAAAAAAAAAAAAAAP//////////////AAAAAAAAAAAAAAAAAAAAAAAA/////////////////wAAAAAAAAAAAAAAAAAAAAAA/////////////////wAAAAAAAAAAAAAAAAAAAAAA/////////////////wAAAAAAAAAAAAAAAAAAAAAA/////////////////wAAAAAAAAAAAAAAAAAAAAD///////////////////8AAAAAAAAAAAAAAAAAAAD///////////////////8AAAAAAAAAAAAAAAAAAAD///////////////////8AAAAAAAAAAAAAAAAAAP//////////////////////AAAAAAAAAAAAAAAAAP//////////////////////AAAAAAAAAAAAAAAAAP//////////////////////AAAAAAAAAAAAAAAA/////////////////////////wAAAAAAAAAAAAAA/////////////////////////wAAAAAAAAAAAAAA/////////////////////////wAAAAAAAAAAAAAA/////////////////////////wAAAAAAAAAAAAD///////////////////////////8AAAAAAAAAAAD///////////////////////////8AAAAAAAAAAAD///////////////////////////8AAAAAAAAAAP//////////////////////////////AAAAAAAAAP//////////////////////////////AAAAAAAAAP//////////////////////////////AAAAAAAA/////////////////////////////////wAAAAAA/////////////////////////////////wAAAAAA/////////////////////////////////wAAAAAA/////////////////////////////////wAAAAD///////////////////////////////////8AAAD///////////////////////////////////8AgID///////////////////////////////////+AgP//////////////////////////////////////gP//////////////////////////////////////gP//////////////////////////////////////"
+  }
+ ],
+ "patterns": [
+  {
+   "id": "$p1000000-0000-4000-8000-000000000001",
+   "name": "Papel rugoso",
+   "w": 64,
+   "h": 48,
+   "lum": "yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFByMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMjIyMg8PDw8yMjIyDw8PDzIyMjIPDw8PMnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3JycnJPT09PcnJyck9PT09ycnJyT09PT3KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+ysrKyj4+Pj7KysrKPj4+PsrKyso+Pj4+y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8vLy8s/Pz8/y8vLyz8/Pz/Ly8vLPz8/P8zMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDMzMzMQEBAQMzMzMxAQEBAzMzMzEBAQEDNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFBzc3NzUFBQUHNzc3NQUFBQc3Nzc1BQUFB"
+  },
+  {
+   "id": "$p1000000-0000-4000-8000-000000000002",
+   "name": "Cuadros",
+   "w": 32,
+   "h": 32,
+   "lum": "4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSUlJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uLi4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4klJSUlJSUlJ4uLi4uLi4uJJSUlJSUlJSeLi4uLi4uLiSUlJSUlJSUni4uLi4uLi4g=="
+  }
+ ]
+}

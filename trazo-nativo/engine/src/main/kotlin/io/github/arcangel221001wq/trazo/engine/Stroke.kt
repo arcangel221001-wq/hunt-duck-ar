@@ -53,6 +53,9 @@ class StrokeRenderer(private val g: Gfx) {
     var sel: Tex? = null
     /** Textura de grano (la pone el motor). */
     var grain: Tex? = null
+    /** La textura [t] es la punta o el grano del trazo que se está pintando (no se puede soltar). */
+    fun uses(t: Tex) = layer != null && (tipTex === t || grain === t)
+
     /** Imagen de la punta del trazo (null = redonda) y cuánto más grande que el radio es su cuadro. */
     private var tipTex: Tex? = null
     private var ext = 1f
@@ -352,8 +355,9 @@ class StrokeRenderer(private val g: Gfx) {
         val gt = grain
         if (gt != null && bs.grain > 0f && kind != BrushKind.SMUDGE) {
             gt.bind(3)
-            val k = 256f * bs.grainScale.coerceIn(.2f, 8f)
-            p.i("u_grain", 3); p.f("u_grainAmt", bs.grain.coerceIn(0f, 1f)); p.f2("u_grainK", w / k, h / k)
+            // el grano se repite cada (lado de su imagen × escala) px del dibujo
+            val k = bs.grainScale.coerceIn(.05f, 10f)
+            p.i("u_grain", 3); p.f("u_grainAmt", bs.grain.coerceIn(0f, 1f)); p.f2("u_grainK", w / (gt.w * k), h / (gt.h * k))
         } else { p.i("u_grain", 3); p.f("u_grainAmt", 0f) }
         g.docPass(p, r, w, h)
         g.noBlend()
