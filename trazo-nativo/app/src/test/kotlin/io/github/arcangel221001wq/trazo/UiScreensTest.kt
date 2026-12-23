@@ -214,6 +214,20 @@ class UiScreensTest {
     }
 
     @Test
+    fun importarDesdeLaGaleria() {
+        val m = model()
+        rule.setContent { App(m, noAct) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Importar").performClick()
+        shot("46-galeria-importar", 2)
+        rule.onNodeWithText("Pinceles (.abr o .trazopincel)").performClick()
+        rule.waitForIdle()
+        m.tell("Archivo comprimido", "«pinceles.rar» está comprimido en un formato que Trazo no abre (.rar, .7z o .gz). " +
+            "Descomprímelo con una app de archivos y abre el .abr que trae. Los .zip sí se abren directo.")
+        shot("47-aviso-comprimido", 2)
+    }
+
+    @Test
     fun pincelesDePhotoshop() {
         val m = model()
         rule.setContent { App(m, noAct) }
@@ -305,7 +319,7 @@ class UiScreensTest {
         m2.importAbr(listOf(bad to "malo.abr")) { done = true }
         settle(m2) { done }
         assertEquals(before, m2.brushLib.list.size)
-        assertTrue(m2.toast?.contains("malo.abr") == true)
+        assertTrue(m2.dialog == "notice" && m2.notice?.text?.contains("malo.abr") == true)
     }
 
     @Test

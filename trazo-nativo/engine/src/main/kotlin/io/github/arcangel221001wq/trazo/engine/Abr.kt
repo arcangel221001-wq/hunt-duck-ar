@@ -193,12 +193,19 @@ object Abr {
         buf.position(0)
         val inp = In(buf, 0, buf.limit())
         if (buf.limit() < 4) throw Bad("archivo vacío")
-        return when (val version = inp.u16()) {
-            1, 2 -> legacy(inp, version)
-            6, 7, 9, 10 -> sections(inp, version)
+        val version = inp.u16()
+        return when {
+            version == 1 || version == 2 -> legacy(inp, version)
+            // 6, 7, 9 y 10 son las que se conocen; otra versión con secciones «8BIM» se lee igual
+            version in KNOWN || (version in 3..99 && sigAt(buf, 4, "8BIM")) -> sections(inp, version)
             else -> throw Bad("no es un archivo de pinceles (versión $version)")
         }
     }
+
+    private val KNOWN = setOf(6, 7, 9, 10)
+
+    private fun sigAt(b: ByteBuffer, at: Int, sig: String): Boolean =
+        at >= 0 && at + 4 <= b.limit() && (0 until 4).all { (b.get(at + it).toInt() and 255) == sig[it].code }
 
     fun read(bytes: ByteArray): File = read(ByteBuffer.wrap(bytes))
 
@@ -206,12 +213,12 @@ object Abr {
     fun looksLike(head: ByteArray): Boolean {
         if (head.size < 8) return false
         fun u16(i: Int) = ((head[i].toInt() and 255) shl 8) or (head[i + 1].toInt() and 255)
-        return when (u16(0)) {
-            // la subversión y la primera sección
-            6, 7, 9, 10 -> u16(2) in 1..2 && String(head, 4, 4, Charsets.ISO_8859_1) == "8BIM"
+        val v = u16(0)
+        return when {
             // la cantidad y el tipo del primero (calculado o muestreado)
-            1, 2 -> u16(2) in 1..5000 && u16(4) in 1..2
-            else -> false
+            v == 1 || v == 2 -> u16(2) in 1..5000 && u16(4) in 1..2
+            // las demás: la versión, la subversión (cualquiera) y la primera sección
+            else -> v in 3..99 && String(head, 4, 4, Charsets.ISO_8859_1) == "8BIM"
         }
     }
 
@@ -275,7 +282,9 @@ object Abr {
     /** Versiones 6 a 10: la subversión (1 o 2) y secciones «8BIM» + tipo + largo. */
     private fun sections(inp: In, version: Int): File {
         val minor = inp.u16()
-        if (minor != 1 && minor != 2) throw Bad("subversión $minor")
+        // cada muestra trae antes de su imagen 10 bytes (subversión 1) o 264 (2); con otra subversión se prueban las dos
+        val knownMinor = minor == 1 || minor == 2
+        var head = if (minor == 1) 10 else 264
         val samples = LinkedHashMap<String, Sample>()
         val patterns = LinkedHashMap<String, Pattern>()
         var descs: List<Any?>? = null
@@ -299,8 +308,16 @@ object Abr {
                         try {
                             val e = sec.sub(bEnd)
                             val id = e.pascal()
-                            e.skip(if (minor == 1) 10 else 264)
-                            samples[id] = sampleAt(e, id)
+                            val at = e.pos
+                            samples[id] = try {
+                                e.skip(head); sampleAt(e, id)
+                            } catch (x: Exception) {
+                                if (knownMinor) throw x
+                                // la otra forma; si con esa sale, las siguientes también la usan
+                                val other = if (head == 10) 264 else 10
+                                e.pos = at; e.skip(other)
+                                sampleAt(e, id).also { head = other }
+                            }
                         } catch (x: Bad) { skipped++ } catch (x: RuntimeException) { skipped++ }
                         sec.pos = bEnd
                     }
@@ -325,8 +342,12 @@ object Abr {
             } catch (x: RuntimeException) {
                 if (type == "desc") descs = null
             }
+            // la siguiente sección empieza alineada a 4 bytes; algunos archivos no rellenan: se busca su firma cerca
             inp.pos = end
-            while (inp.pos % 4 != 0 && inp.pos < inp.end) inp.pos++
+            if (!sigAt(inp.b, inp.pos, "8BIM")) {
+                val near = (inp.pos..min(inp.end - 4, inp.pos + 16)).firstOrNull { sigAt(inp.b, it, "8BIM") }
+                inp.pos = near ?: min((inp.pos + 3) and 3.inv(), inp.end)
+            }
         }
         if (!anySection) throw Bad("no es un archivo de pinceles")
 

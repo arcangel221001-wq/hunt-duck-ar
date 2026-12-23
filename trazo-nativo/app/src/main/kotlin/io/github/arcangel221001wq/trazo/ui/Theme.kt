@@ -273,7 +273,8 @@ class MenuItem(val label: String, val keys: String = "", val enabled: Boolean = 
 
 @Composable
 fun DropMenu(items: List<MenuItem?>, onClose: () -> Unit, offset: androidx.compose.ui.unit.IntOffset = androidx.compose.ui.unit.IntOffset(0, 0)) {
-    Popup(offset = offset, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+    val at = remember(offset) { MenuPosition(offset) }
+    Popup(popupPositionProvider = at, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
         Column(
             Modifier.widthIn(min = 230.dp, max = 340.dp).clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10)
                 .verticalScroll(rememberScrollState()).padding(vertical = 5.dp),
@@ -292,6 +293,17 @@ fun DropMenu(items: List<MenuItem?>, onClose: () -> Unit, offset: androidx.compo
             }
         }
     }
+}
+
+/** Un menú en [offset] desde su botón, pero sin salirse de la ventana (un botón cerca del borde lo abre hacia adentro). */
+private class MenuPosition(private val offset: androidx.compose.ui.unit.IntOffset) : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: androidx.compose.ui.unit.IntRect, windowSize: androidx.compose.ui.unit.IntSize,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection, popupContentSize: androidx.compose.ui.unit.IntSize,
+    ) = androidx.compose.ui.unit.IntOffset(
+        (anchorBounds.left + offset.x).coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
+        (anchorBounds.top + offset.y).coerceIn(0, maxOf(0, windowSize.height - popupContentSize.height)),
+    )
 }
 
 /** Diálogo con título, contenido y botones. */

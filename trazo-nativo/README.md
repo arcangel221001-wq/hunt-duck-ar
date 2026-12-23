@@ -6,13 +6,17 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.6 se instala **encima de la 2.5, la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos y los pinceles propios.
+- La 2.6.1 se instala **encima de la 2.6, la 2.5, la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
-> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 69 pruebas;
+> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 70 pruebas;
 > - la lectura de pinceles de Photoshop (.abr), comparada campo por campo y píxel por píxel con otro lector de código
 >   abierto (ag-psd), con archivos .abr de prueba de cada versión del formato hechos para eso (`engine/src/test/abr-fixtures`),
->   y con archivos cortados o dañados al azar. **No se probó con pinceles reales de Photoshop;**
+>   y con archivos cortados o dañados al azar, con otras versiones y subversiones y con secciones corridas.
+>   **No se probó con pinceles reales de Photoshop;**
+> - en la app, abrir cada archivo por su contenido desde «Importar» en la galería, desde Pinceles y desde otra app:
+>   un .abr sin nombre, un .zip con los .abr en carpetas o en otro .zip, nombres hechos en Windows, y los avisos de
+>   un .rar, un .psd, una imagen, pinceles de otra app y un archivo dañado;
 > - en la app, importar un .abr y un .zip con varios (abiertos desde otra app o compartidos), los grupos, el aviso,
 >   cambiar el nombre y eliminar un grupo, y que todo siga al volver a abrir la app;
 > - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
@@ -24,6 +28,22 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 >   abrir otro dibujo descarta lo que venía en camino;
 > - en la app, las medidas del indicador (cuadros por segundo, muestras del lápiz), la elección del modo de pantalla
 >   con más Hz, que la ventana lo pida al abrirse y que mover la vista no reemplace el estado del documento.
+
+## 2.6.1: arreglo al importar pinceles de Photoshop
+
+Al importar un .abr podía salir un error que decía que no era un archivo de Trazo. Ahora:
+
+- **El archivo se reconoce por lo que es, no por el botón.** Un .abr elegido desde «Importar» en la galería (que
+  antes solo aceptaba proyectos .trazo) se importa como pinceles, y también uno que llega sin nombre o sin la
+  extensión (de la nube o de Descargas). La galería tiene además «Importar» → «Pinceles (.abr o .trazopincel)».
+- **El panel de Pinceles fijo y angosto** también tiene el botón de importar.
+- **Lector más tolerante:** acepta otras versiones y subversiones del formato con secciones «8BIM», y archivos cuyas
+  secciones no vienen alineadas.
+- **Más .zip:** con los .abr en carpetas, dentro de otro .zip o con nombres hechos en Windows.
+- **Avisos que dicen qué pasa y qué hacer**, en un cuadro en lugar de un mensaje que se va: un .rar o un .7z (hay que
+  descomprimirlo primero), un dibujo .psd, una imagen, pinceles de otra app, un archivo dañado o a medio descargar.
+- La versión web (Trazo 1.3, en `trazo-rueda-color/`) tiene el mismo arreglo en su «Importar .abr»: el lector más
+  tolerante, los .zip y los mismos avisos.
 
 ## Novedades de la 2.6: pinceles de Photoshop (.abr)
 

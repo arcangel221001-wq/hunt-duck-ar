@@ -103,6 +103,7 @@ fun Home(m: AppModel, act: Actions) {
                 Box {
                     TextBtn("Importar") { importMenu = true }
                     if (importMenu) DropMenu(listOf(
+                        MenuItem("Pinceles (.abr o .trazopincel)", icon = "brush") { act.importBrush() },
                         MenuItem("Proyecto de Trazo (.trazo)", icon = "folder") { act.openProject() },
                         MenuItem("Imagen como dibujo nuevo", icon = "image") { act.openImage(false) },
                     ), { importMenu = false })

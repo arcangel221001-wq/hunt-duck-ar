@@ -252,6 +252,15 @@ class AppModel(val ctx: Context) : EngineListener {
 
     override fun onToast(msg: String) { main.post { say(msg) } }
 
+    /** Un aviso con título y explicación (p. ej. por qué no se pudo importar un archivo y qué hacer). */
+    class Notice(val title: String, val text: String)
+    var notice by mutableStateOf<Notice?>(null)
+
+    fun tell(title: String, text: String) {
+        notice = Notice(title, text)
+        dialog = "notice"
+    }
+
     fun say(msg: String) {
         toast = msg
         val at = ++toastAt
@@ -579,7 +588,13 @@ class AppModel(val ctx: Context) : EngineListener {
         brushLib.addKeys(made.mapNotNull { it.tip }.distinct(), made.mapNotNull { it.grain }.distinct())
         if (made.isEmpty()) {
             dropUnusedImages()
-            say(if (failed.isNotEmpty()) "No se pudieron leer los pinceles de «${failed.first()}»" else "No hay pinceles que se puedan usar en ese archivo")
+            if (failed.isNotEmpty()) tell("No se pudieron leer los pinceles", "«${failed.joinToString("», «")}» parece un archivo de " +
+                "pinceles de Photoshop, pero no se pudo leer: puede estar dañado o incompleto (por ejemplo, si no terminó de " +
+                "descargarse). Prueba a descargarlo otra vez.")
+            else if (skipped > 0) tell("No hay pinceles para usar", "Ese archivo de Photoshop trae pinceles que Trazo no puede " +
+                "usar: les falta la imagen de su punta o están dañados.")
+            else tell("No trae pinceles", "Ese archivo de Photoshop no trae ningún pincel. Puede que esté incompleto (por ejemplo, " +
+                "si no terminó de descargarse): prueba a descargarlo otra vez.")
             return
         }
         // un grupo nuevo por cada carpeta de cada archivo, sin repetir nombres de la biblioteca

@@ -94,7 +94,10 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
         Header(when (tool) { "smudge" -> "Difuminar con"; "erase" -> "Borrar con"; else -> "Pinceles" }, grip = docked) {
             if (narrow) {
                 // angosto: solo íconos
-                if (!edit) IconBtn("plus", size = 36.dp, iconSize = 20.dp) { m.createBrush() }
+                if (!edit) {
+                    IconBtn("import", size = 36.dp, iconSize = 20.dp) { act.importBrush() }
+                    IconBtn("plus", size = 36.dp, iconSize = 20.dp) { m.createBrush() }
+                }
                 IconBtn(if (edit) "back" else "tune", size = 36.dp, iconSize = 20.dp, on = edit) { edit = !edit }
             } else {
                 if (!edit) {

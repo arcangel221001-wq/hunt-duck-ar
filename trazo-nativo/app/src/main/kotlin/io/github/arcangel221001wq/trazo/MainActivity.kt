@@ -22,7 +22,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.warmWheel
-import io.github.arcangel221001wq.trazo.engine.Abr
 import io.github.arcangel221001wq.trazo.engine.selectNone
 
 /**
@@ -34,11 +33,11 @@ class MainActivity : ComponentActivity(), Actions {
     private var asLayer = false
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onImage(uri, asLayer) }
-    private val pickProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onProject(uri) }
+    private val pickProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) openFile(uri, From.GALLERY) }
     private val createProject = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> if (uri != null) onSaveProject(uri) }
     private val createPsd = registerForActivityResult(ActivityResultContracts.CreateDocument("image/vnd.adobe.photoshop")) { uri -> if (uri != null) onSavePsd(uri) }
     private val pickTip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onTip(uri, tipFor, false) }
-    private val pickBrushFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) onBrushFile(uri) }
+    private val pickBrushFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) openFile(uri, From.BRUSHES) }
     private var tipFor = ""
 
     private var photoUri: Uri? = null
@@ -82,12 +81,12 @@ class MainActivity : ComponentActivity(), Actions {
     /** Una imagen compartida desde otra app se abre como dibujo nuevo; un pincel (.trazopincel o .abr), en la biblioteca. */
     private fun handleIntent(i: Intent?) {
         if (i == null) return
-        if (i.action == Intent.ACTION_VIEW) { i.data?.let { onBrushFile(it) }; return }
+        if (i.action == Intent.ACTION_VIEW) { i.data?.let { openFile(it, From.OUTSIDE) }; return }
         if (i.action != Intent.ACTION_SEND) return
         val uri = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         else @Suppress("DEPRECATION") (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
         if (uri == null) return
-        if (i.type?.startsWith("image/") == true) onImage(uri, false) else onBrushFile(uri)
+        if (i.type?.startsWith("image/") == true) onImage(uri, false) else openFile(uri, From.OUTSIDE)
     }
 
     override fun onStop() {
@@ -271,91 +270,80 @@ class MainActivity : ComponentActivity(), Actions {
         }
     }
 
+    /** De dónde llega un archivo: el botón de importar pinceles, el «Importar» de la galería u otra app. */
+    private enum class From { BRUSHES, GALLERY, OUTSIDE }
+
     /**
-     * Un archivo de pinceles: un .trazopincel queda en «Mis pinceles»; los pinceles de Photoshop (.abr, o un .zip con
-     * varios), en su propio grupo de la biblioteca. Si llega un proyecto .trazo por el mismo camino, se abre.
+     * Abre un archivo por lo que es, no por el botón con que se eligió: pinceles de Photoshop (.abr, o un .zip que los
+     * traiga) a su grupo de la biblioteca, un .trazopincel a «Mis pinceles», un proyecto .trazo y las imágenes como
+     * dibujo. Si no se puede, un aviso dice qué es el archivo y qué hacer.
      */
-    private fun onBrushFile(uri: Uri) {
+    private fun openFile(uri: Uri, from: From) {
         m.busy = "Abriendo el archivo…"
         m.store.io.execute {
-            val name = displayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "Pinceles"
-            val lower = name.lowercase()
-            fun done(msg: String?, then: (() -> Unit)? = null) = m.main.post { m.busy = null; msg?.let { m.say(it) }; then?.invoke() }
-            val head = runCatching { contentResolver.openInputStream(uri)?.use { readHead(it, 8) } }.getOrNull()
-            if (head == null) { done("No se pudo abrir ese archivo"); return@execute }
-            val zip = head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
-            when {
-                Abr.looksLike(head) || (lower.endsWith(".abr") && !zip) -> {
-                    val f = runCatching { contentResolver.openInputStream(uri)?.use { copyToCache(it, MAX_IMPORT) } }.getOrNull()
-                    if (f == null) done("No se pudo leer ese archivo (¿es muy grande o no hay espacio?)")
-                    else m.main.post { m.importAbr(listOf(f to name)) }
+            val name = displayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "el archivo"
+            fun then(f: () -> Unit) = m.main.post { m.busy = null; f() }
+            fun tell(title: String, text: String) = then { m.tell(title, text) }
+            val head = runCatching { contentResolver.openInputStream(uri)?.use { ImportFiles.head(it) } }.getOrNull()
+            if (head == null) {
+                tell("No se pudo abrir el archivo", "Trazo no pudo leer «$name». Prueba a elegirlo otra vez; si está en la nube, " +
+                    "descárgalo primero a la tableta.")
+                return@execute
+            }
+            val dir = java.io.File(cacheDir, "importar")
+            when (ImportFiles.kind(head, name)) {
+                FileKind.ABR -> {
+                    val f = try {
+                        contentResolver.openInputStream(uri)?.use { ImportFiles.copyTo(it, dir, MAX_IMPORT) }
+                    } catch (x: Exception) {
+                        tell("No se pudo leer el archivo", "Trazo no pudo leer «$name» completo. Prueba a elegirlo otra vez; si está " +
+                            "en la nube, descárgalo primero a la tableta.")
+                        return@execute
+                    }
+                    if (f == null) tell("No se pudo copiar el archivo", "No hay espacio en la tableta para importar «$name», o el archivo " +
+                        "pasa de 1,5 GB.")
+                    else then { m.importAbr(listOf(f to name)) }
                 }
-                zip -> {
-                    // un .trazopincel, un proyecto .trazo o un paquete con pinceles de Photoshop
+                FileKind.ZIP -> {
+                    // un .trazopincel, o un paquete con pinceles de Photoshop (quizás en carpetas o en otro .zip)
                     val b = runCatching { contentResolver.openInputStream(uri)?.use { m.brushLib.readBrushFile(it) } }.getOrNull()
+                    if (b != null) { then { m.importBrush(b) }; return@execute }
+                    val z = runCatching { ImportFiles.scanZip({ contentResolver.openInputStream(uri) }, dir, MAX_IMPORT) }.getOrNull()
                     when {
-                        b != null -> done(null) { m.importBrush(b) }
-                        lower.endsWith(".trazo") -> done(null) { onProject(uri) }
-                        else -> {
-                            val abrs = runCatching { contentResolver.openInputStream(uri)?.use { extractAbrs(it) } }.getOrNull() ?: emptyList()
-                            if (abrs.isEmpty()) done("Ese archivo no trae pinceles de Trazo ni de Photoshop (.abr)")
-                            else m.main.post { m.importAbr(abrs) }
+                        z != null && z.abrs.isNotEmpty() -> then {
+                            m.importAbr(z.abrs)
+                            if (z.full) m.say("No hubo espacio para todos los .abr de «$name»: se importaron ${z.abrs.size}")
                         }
+                        z == null -> tell("No se pudo abrir el archivo", "Trazo no pudo leer «$name».")
+                        z.full -> tell("No se pudo copiar el archivo", "No hay espacio en la tableta para sacar los pinceles de «$name».")
+                        z.otherApp -> tell("Pinceles de otra app", "«$name» trae pinceles de otra app de dibujo (.brush o .brushset), que " +
+                            "Trazo no puede leer. Trazo importa pinceles de Photoshop (.abr) y de Trazo (.trazopincel).")
+                        z.archives -> tell("Hay otro comprimido adentro", "«$name» trae los pinceles dentro de otro archivo comprimido " +
+                            "(.rar o .7z). Descomprímelo con una app de archivos y abre el .abr que trae.")
+                        z.presets -> tell("No trae pinceles .abr", "«$name» trae ajustes de herramientas de Photoshop (.tpl), no " +
+                            "pinceles. Los pinceles de Photoshop vienen en archivos .abr.")
+                        z.damaged -> tell("El .zip está dañado", "«$name» está dañado o no terminó de descargarse. Prueba a " +
+                            "descargarlo otra vez.")
+                        else -> tell("No trae pinceles", "«$name» no trae pinceles de Photoshop (.abr) ni de Trazo (.trazopincel).")
                     }
                 }
-                lower.endsWith(".trazo") -> done(null) { onProject(uri) }
-                else -> done("Ese archivo no es un pincel de Trazo ni de Photoshop (.abr)")
+                FileKind.PROJECT -> then { onProject(uri) }
+                FileKind.IMAGE -> if (from == From.BRUSHES) {
+                    tell("Es una imagen", "«$name» es una imagen, no un pincel. Para usarla como punta de un pincel, abre el editor " +
+                        "de pinceles (toca dos veces un pincel tuyo) → Forma → Importar imagen. Para dibujar sobre ella, ábrela " +
+                        "con «Importar» en la galería.")
+                } else then { onImage(uri, false) }
+                FileKind.ARCHIVE -> tell("Archivo comprimido", "«$name» está comprimido en un formato que Trazo no abre (.rar, .7z " +
+                    "o .gz). Descomprímelo con una app de archivos y abre el .abr que trae. Los .zip sí se abren directo.")
+                FileKind.PSD -> tell("Es un dibujo de Photoshop", "«$name» es un dibujo (.psd), no un archivo de pinceles. Los " +
+                    "pinceles de Photoshop vienen en archivos .abr.")
+                FileKind.ADOBE -> tell("No es un archivo de pinceles", "«$name» es de Photoshop, pero no trae pinceles (puede ser " +
+                    "de texturas, degradados o ajustes de herramientas). Los pinceles de Photoshop vienen en archivos .abr.")
+                FileKind.UNKNOWN -> tell("Trazo no reconoce este archivo", "«$name» no es un archivo que Trazo pueda abrir. Trazo " +
+                    "importa pinceles de Photoshop (.abr, o un .zip que los traiga), pinceles de Trazo (.trazopincel), dibujos de " +
+                    "Trazo (.trazo) e imágenes.")
             }
         }
-    }
-
-    /** Hasta [n] bytes del principio. */
-    private fun readHead(input: java.io.InputStream, n: Int): ByteArray {
-        val b = ByteArray(n)
-        var k = 0
-        while (k < n) { val r = input.read(b, k, n - k); if (r < 0) break; k += r }
-        return b.copyOf(k)
-    }
-
-    /** Copia [input] (sin cerrarlo) a un archivo de la caché; null si pasa de [cap] bytes o no se puede escribir. */
-    private fun copyToCache(input: java.io.InputStream, cap: Long): java.io.File? {
-        val dir = java.io.File(cacheDir, "importar").also { it.mkdirs() }
-        val f = java.io.File.createTempFile("pinceles", ".abr", dir)
-        try {
-            f.outputStream().use { out ->
-                val buf = ByteArray(256 shl 10)
-                var total = 0L
-                while (true) {
-                    val r = input.read(buf)
-                    if (r < 0) break
-                    total += r
-                    if (total > cap) { f.delete(); return null }
-                    out.write(buf, 0, r)
-                }
-            }
-            return f
-        } catch (x: Exception) {
-            f.delete()
-            return null
-        }
-    }
-
-    /** Los .abr de un .zip, copiados a la caché con su nombre (hasta 64 archivos y [MAX_IMPORT] bytes en total). */
-    private fun extractAbrs(input: java.io.InputStream): List<Pair<java.io.File, String>> {
-        val out = ArrayList<Pair<java.io.File, String>>()
-        var total = 0L
-        java.util.zip.ZipInputStream(input.buffered()).use { z ->
-            while (out.size < 64) {
-                val e = z.nextEntry ?: break
-                val n = e.name.substringAfterLast('/')
-                // las copias de macOS («__MACOSX/», «._x.abr») no son pinceles
-                if (e.isDirectory || !n.lowercase().endsWith(".abr") || n.startsWith("._") || e.name.startsWith("__MACOSX/")) continue
-                val f = copyToCache(z, MAX_IMPORT - total) ?: break
-                total += f.length()
-                out += f to n
-            }
-        }
-        return out
     }
 
     private fun onProject(uri: Uri) {

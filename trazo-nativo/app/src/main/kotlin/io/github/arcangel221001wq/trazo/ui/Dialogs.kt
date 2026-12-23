@@ -93,6 +93,14 @@ fun Dialogs(m: AppModel, act: Actions) {
             }
         }
         "abrDone" -> AbrDoneDialog(m, close)
+        "notice" -> {
+            val n = m.notice
+            if (n == null) SideEffect(close) else Dlg(n.title, close, width = 520.dp, actions = {
+                Btn("Entendido", pri = true, onClick = close)
+            }) {
+                Txt(n.text, color = Th.mu, lines = 10)
+            }
+        }
         "deleteDrawing" -> {
             val d = m.galleryTarget
             if (d == null) SideEffect(close) else Dlg("¿Borrar «${d.name}»?", close, actions = {
@@ -279,7 +287,7 @@ fun HelpDialog(close: () -> Unit) {
             "Aceleración por hardware" to "Acciones → Preferencias → Modo de alto rendimiento. La pantalla va a su frecuencia más alta (120 Hz en las tabletas que la tienen), el procesador sigue el ritmo de la pantalla mientras dibujas (Android 12 o más nuevo) y el guardado automático y las miniaturas se copian de la GPU sin frenar el trazo. Gasta algo más de batería; apagado, todo funciona como antes. «Mostrar rendimiento» pone junto al zoom la frecuencia de la pantalla, los cuadros por segundo mientras algo se mueve, lo que tarda cada cuadro y cuántas muestras por segundo manda el S Pen (quieto, el lienzo no dibuja: «en reposo»). Si la pantalla se queda en 60 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
             "Paneles fijos" to "Toca la chincheta de Pinceles, Color o Capas para dejar ese panel siempre a la vista mientras dibujas (también en Acciones → Preferencias). Arrastra su título (los puntitos) para moverlo a donde quieras: se pega a los costados, a la barra lateral y a los otros paneles. La franja de abajo cambia el tamaño: las esquinas, el ancho y el alto; el medio, solo el alto. También puedes arrastrar el título de un panel abierto desde la barra: queda fijo donde lo sueltes. La flecha lo pliega a solo su título. «Volver a acomodarlos al costado», en Preferencias, los devuelve a la columna. Toca otra vez la chincheta para soltarlo.",
             "Pinceles propios" to "En Pinceles, «Crear» hace uno nuevo y «Mis pinceles» guarda los tuyos. Toca otra vez el pincel elegido (o mantenlo apretado → Editar) para abrir el editor: punta (o una imagen tuya), espaciado, dispersión, afilado, grano y presión, con una zona para probarlo. «Compartir» lo manda como archivo .trazopincel; ábrelo en otra tableta para importarlo.",
-            "Pinceles de Photoshop (.abr)" to "En Pinceles, el botón de importar (la flecha) abre un archivo .abr de Photoshop, o un .zip con varios; también puedes abrirlo desde la app de archivos o compartirlo con Trazo. Cada archivo queda en su propio grupo de la biblioteca (o uno por carpeta, si las trae). Pasan la punta, el tamaño, la separación, el ángulo, la redondez, la dureza, la presión, la dispersión, la variación, la textura (como grano propio), la opacidad, el flujo y la estabilización. Lo que Trazo no tiene igual (pincel doble, color dinámico, bordes húmedos, inclinación) se aproxima, y al terminar un aviso dice qué. Mantén apretado el nombre de un grupo para cambiarlo o eliminar el grupo.",
+            "Pinceles de Photoshop (.abr)" to "En Pinceles, el botón de importar (la flecha) abre un archivo .abr de Photoshop, o un .zip con varios; también «Importar» → Pinceles en la galería, o abrirlo desde la app de archivos o compartirlo con Trazo. Si los pinceles vienen en un .rar o un .7z, primero descomprímelo con una app de archivos. Cada archivo queda en su propio grupo de la biblioteca (o uno por carpeta, si las trae). Pasan la punta, el tamaño, la separación, el ángulo, la redondez, la dureza, la presión, la dispersión, la variación, la textura (como grano propio), la opacidad, el flujo y la estabilización. Lo que Trazo no tiene igual (pincel doble, color dinámico, bordes húmedos, inclinación) se aproxima, y al terminar un aviso dice qué. Mantén apretado el nombre de un grupo para cambiarlo o eliminar el grupo.",
             "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
         )) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Txt(t, weight = FontWeight.Bold); Txt(d, color = Th.mu, size = 13.5.sp, lines = 6) }

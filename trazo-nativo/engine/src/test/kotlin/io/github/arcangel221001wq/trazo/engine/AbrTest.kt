@@ -195,6 +195,35 @@ class AbrTest {
         assertEquals(2, AbrConvert.convert(c, "cortado.abr").brushes.size)
     }
 
+    /** Lo que se lee de un archivo, para comparar dos lecturas. */
+    private fun Abr.File.summary(): List<Any?> = listOf(
+        presets.map { listOf(it.name, it.tip.kind, it.tip.sample, it.tip.size, it.tip.angle, it.groups, it.texture?.id) },
+        samples.values.map { listOf(it.id, it.w, it.h, it.alpha(64).px.contentHashCode()) },
+        patterns.values.map { listOf(it.id, it.name, it.w, it.h, it.gray(64).px.contentHashCode()) },
+        skipped,
+    )
+
+    @Test fun variantesRarasDelFormato() {
+        for (name in listOf("v6-1.abr", "v6-2.abr", "v10.abr")) {
+            val o = bytes(name)
+            val want = Abr.read(o).summary()
+            // otra versión u otra subversión con las mismas secciones (la 6.1 guarda sus puntas de otra forma que la 6.2)
+            for ((at, v) in listOf(0 to 8, 0 to 11, 2 to 3, 2 to 7)) {
+                val b = o.copyOf(); b[at] = 0; b[at + 1] = v.toByte()
+                assertTrue("$name: se reconoce con ${if (at == 0) "versión" else "subversión"} $v", Abr.looksLike(b))
+                assertEquals("$name con ${if (at == 0) "versión" else "subversión"} $v", want, Abr.read(b).summary())
+            }
+            // una sección desconocida de largo impar, sin relleno: todo lo que sigue queda desalineado
+            val extra = byteArrayOf(*"8BIMzzzz".toByteArray(), 0, 0, 0, 5, 1, 2, 3, 4, 5)
+            val shifted = o.copyOfRange(0, 4) + extra + o.copyOfRange(4, o.size)
+            assertEquals("$name corrido", want, Abr.read(shifted).summary())
+        }
+        // lo que no es un .abr sigue sin serlo
+        for (junk in listOf("PK\u0003\u0004abcd", "Rar!\u001a\u0007\u0000x", "8BPS\u0000\u0001xxxx", "{\"app\":\"trazo\"}"))
+            assertTrue(junk, !Abr.looksLike(junk.toByteArray(Charsets.ISO_8859_1)))
+        assertTrue(!Abr.looksLike(byteArrayOf(0, 6, 0, 2, 'x'.code.toByte(), 'B'.code.toByte(), 'I'.code.toByte(), 'M'.code.toByte())))
+    }
+
     @Test fun archivosRotosNoRompenNada() {
         val rnd = Random(7)
         var ok = 0; var bad = 0
