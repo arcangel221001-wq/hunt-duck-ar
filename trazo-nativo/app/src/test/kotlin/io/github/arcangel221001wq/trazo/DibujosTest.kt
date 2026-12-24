@@ -12,6 +12,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /**
  * Los dibujos en el disco, con el motor de verdad: pintar, guardar, salir y volver a abrir. Lo que se ve al volver tiene que ser
@@ -22,7 +24,15 @@ import java.io.File
 @Config(sdk = [35])
 class DibujosTest {
     private val app get() = RuntimeEnvironment.getApplication()
-    private val m by lazy { AppModel(app, MesaGpu()) }
+    /** Un disco que se puede llenar: cuando [full], solo alcanza a escribir un poco. */
+    private class SmallDisk : Disk() {
+        @Volatile var full = false
+        override fun output(f: File) = if (!full) super.output(f) else object : FileOutputStream(f) {
+            override fun write(b: ByteArray, off: Int, len: Int) { super.write(b, off, minOf(len, 7)); throw IOException("write failed: ENOSPC (No space left on device)") }
+        }
+    }
+    private val disk = SmallDisk()
+    private val m by lazy { AppModel(app, MesaGpu(), disk) }
 
     @After fun close() { m.settle(); m.close(); m.rt.join(5000) }
 
@@ -43,7 +53,7 @@ class DibujosTest {
         e.doc.layers.map { l -> val p = e.readLayer(l); if (p.get(3).toInt() == 0) -1 else ((p.get(0).toInt() and 255) shl 16) or ((p.get(1).toInt() and 255) shl 8) or (p.get(2).toInt() and 255) }
     }
 
-    private fun save() { var ok: Boolean? = null; m.store.save(m.rt) { ok = it }; m.waitFor("guardar") { ok != null }; assertEquals("se guardó", true, ok) }
+    private fun save() { m.store.io.submit { m.store.save() }.get(); m.settle() }
     private fun dir(id: String) = File(m.store.root, id)
     private fun id() = m.rt.get { it.doc.id }
 
@@ -100,18 +110,22 @@ class DibujosTest {
         val id = id()
         val before = dir(id).listFiles()!!.associate { it.name to it.readBytes().toList() }
         fill(0x0000FF)
-        // la carpeta no deja escribir (como con el almacenamiento lleno)
-        assertTrue(dir(id).setWritable(false))
-        val blocked = runCatching { File(dir(id), "x").createNewFile() }.isFailure
-        if (blocked) {
-            var ok: Boolean? = null
-            m.store.save(m.rt) { ok = it }
-            m.waitFor("el guardado que falla") { ok != null }
-            assertEquals(false, ok)
-            assertEquals(before, dir(id).listFiles()!!.associate { it.name to it.readBytes().toList() })
-        }
-        dir(id).setWritable(true)
-        save()
+        // se llena la tableta
+        disk.full = true
+        var err: Throwable? = null
+        m.saveNow { err = it }
+        m.waitFor("el guardado que falla") { err != null }
+        assertEquals("No queda espacio en la tableta. Libera un poco y vuelve a intentarlo.", m.toast)
+        assertEquals("sigue habiendo algo sin guardar", false, m.saved)
+        assertEquals(before, dir(id).listFiles()!!.associate { it.name to it.readBytes().toList() })
+        // y para salir se pregunta
+        m.goHome()
+        m.waitFor("la pregunta") { m.dialog == "unsaved" }
+        assertEquals(Screen.CANVAS, m.screen); assertEquals(null, m.busy)
+        assertEquals("No queda espacio en la tableta. Libera un poco y vuelve a intentarlo.", m.unsaved)
+        m.dialog = null
+        // cuando hay lugar otra vez, se guarda todo
+        disk.full = false
         home(); open(id)
         assertEquals(listOf(0xFF0000, 0x0000FF), colors())
     }
@@ -157,9 +171,7 @@ class DibujosTest {
         m.store.io.submit { m.store.delete(id) }.get()
         m.act { it.redraw(); it.publish() }
         m.later(4000)
-        var done = false
-        m.store.save(m.rt) { done = true }
-        m.waitFor("guardar") { done }
+        save()
         assertTrue("no vuelve: ${dir(id).list()?.toList()}", !dir(id).exists())
     }
 
