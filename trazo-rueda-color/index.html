@@ -1136,7 +1136,10 @@ function near(c,x0,y0,n){const d=S.doc;if(x0>=0&&y0>=0&&x0+n<=d.w&&y0+n<=d.h)ret
  if(NB.width<n)NB.width=NB.height=n+64;else NBX.clearRect(0,0,n,n);
  NBX.drawImage(c,x0,y0,n,n,0,0,n,n);bleed(NBX,n,n,x0,y0);return[NB,0,0]}
 /* lo que arrastra el dedo; con simetría hay uno por lado (m), para que un lado no manche al otro */
-function carry(st,m,x0,y0,w){const c=st.buf[m]||(st.buf[m]=mkCanvas(st.bw,st.bw)),x=cx(c),[n,nx,ny]=near(st.s.c,x0,y0,w);x.clearRect(0,0,st.bw,st.bw);x.drawImage(n,nx,ny,w,w,0,0,st.bw,st.bw)}
+function carry(st,m,x0,y0,w){const d=S.doc;
+ /* del todo afuera no hay nada que arrastrar: se carga al entrar (si no, metería transparencia en el dibujo) */
+ if(x0>=d.w||y0>=d.h||x0+w<=0||y0+w<=0){st.buf[m]=null;return}
+ const c=st.buf[m]||(st.buf[m]=mkCanvas(st.bw,st.bw)),x=cx(c),[n,nx,ny]=near(st.s.c,x0,y0,w);x.clearRect(0,0,st.bw,st.bw);x.drawImage(n,nx,ny,w,w,0,0,st.bw,st.bw)}
 function ddab(x,y,r,t,m,an,fx,fy){const st=ST,b=st.b,s=st.s,P=st.P,R=Math.ceil(P?r*1.42:r)+1,x0=Math.floor(x)-R,y0=Math.floor(y)-R,w=Math.min(1030,2*R+1),al=Math.min(1,st.t==='dedo'?t*b.op:t*b.op*.5);
  if(al<=0)return;
  CVX.clearRect(0,0,w,w);CVX.globalAlpha=al;
@@ -1147,7 +1150,7 @@ function ddab(x,y,r,t,m,an,fx,fy){const st=ST,b=st.b,s=st.s,P=st.P,R=Math.ceil(P
  switch(st.t){
   case'desenf':{const sg=Math.max(.8,r*.12),e=Math.ceil(sg*3)+1,n=w+2*e,[c,cx0,cy0]=near(s.c,x0-e,y0-e,n);PRX.filter=`blur(${sg}px)`;PRX.drawImage(c,cx0,cy0,n,n,-e,-e,n,n);PRX.filter='none';break}
   case'enfocar':{const n=w+4,[c,cx0,cy0]=near(s.c,x0-2,y0-2,n);PRX.filter='url(#fShp)';PRX.drawImage(c,cx0,cy0,n,n,-2,-2,n,n);PRX.filter='none';break}
-  case'dedo':if(!st.buf[m])carry(st,m,x0,y0,w);PRX.drawImage(st.buf[m],0,0,st.bw,st.bw,0,0,w,w);break;
+  case'dedo':if(!st.buf[m])carry(st,m,x0,y0,w);if(!st.buf[m])return;PRX.drawImage(st.buf[m],0,0,st.bw,st.bw,0,0,w,w);break;
   case'sobreexp':case'subexp':PRX.drawImage(s.c,x0,y0,w,w,0,0,w,w);PRX.globalCompositeOperation='soft-light';PRX.fillStyle=st.t==='sobreexp'?'#fff':'#000';PRX.fillRect(0,0,w,w);PRX.globalCompositeOperation='destination-in';PRX.drawImage(s.c,x0,y0,w,w,0,0,w,w);PRX.globalCompositeOperation='source-over';break;
   case'esponja':PRX.filter=`saturate(${b.sat?1.7:.3})`;PRX.drawImage(s.c,x0,y0,w,w,0,0,w,w);PRX.filter='none';break}
  PRX.globalCompositeOperation='destination-in';PRX.drawImage(CV,0,0,w,w,0,0,w,w);PRX.globalCompositeOperation='source-over';

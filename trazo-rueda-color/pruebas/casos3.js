@@ -222,3 +222,12 @@ T(
   for (const t of ['desenf', 'dedo', 'corrector']) { vacio(); const x = cap(0).x; x.fillStyle = '#c04020'; x.beginPath(); x.arc(100, 75, 40, 0, 7); x.fill(); x.fillStyle = '#20a040'; x.fillRect(90, 40, 20, 70); __E('touch')(cap(0)); cap(0).lock = true; const a0 = alfa(), h0 = __hash(cap(0).c);
     __E("setTool('" + t + "')"); Object.assign(__E("BR['" + t + "']"), { size: 30, op: 1, flow: 1, pS: 0, pO: 0 }); __stroke([[50, 75, 1], [80, 75, 1], [120, 75, 1], [160, 75, 1]]); await __libreYa(); ok(__hash(cap(0).c) !== h0, t + ' no hizo nada'); ok(alfa() === a0, t + ' cambió la transparencia') }`),
 );
+T(
+  'W86 difuminar entrando desde afuera del lienzo no mete transparencia',
+  con(`
+  vacio(); pinta(0, '#c04020', 0, 0, 200, 150); __E('setTool("dedo")'); Object.assign(__E('BR.dedo'), { size: 20, op: 1, flow: 1, pS: 0, pO: 0 });
+  __stroke([[-60, 40, 1], [-30, 40, 1], [30, 40, 1], [60, 40, 1]]); await __libreYa();
+  /* y saliendo del todo y volviendo a entrar */
+  __stroke([[180, 90, 1], [240, 90, 1], [260, 110, 1], [180, 110, 1]]); await __libreYa();
+  for (const [x, y] of [[0, 40], [5, 40], [30, 40], [199, 90], [199, 110], [185, 110]]) { const c = px(0, x, y); ok(c[3] === 255 && Math.abs(c[0] - 0xc0) < 3 && Math.abs(c[1] - 0x40) < 3, x + ',' + y + ': ' + c) }`),
+);
