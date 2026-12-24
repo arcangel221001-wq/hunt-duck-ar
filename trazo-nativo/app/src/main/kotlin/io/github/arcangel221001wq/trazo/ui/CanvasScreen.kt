@@ -105,6 +105,8 @@ interface Actions {
     /** Agregar un pincel desde un archivo .trazopincel. */
     fun importBrush()
     fun shareBrush(id: String)
+    /** Pasa a la versión completa (la de la web, dentro de la misma app); con [carry], el dibujo abierto pasa con ella. */
+    fun openFull(carry: Boolean) {}
 }
 
 /** Dónde está el lienzo en la ventana (para abrir la rueda donde se tocó). */

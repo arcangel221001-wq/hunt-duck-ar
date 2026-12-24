@@ -6,4 +6,6 @@
     <cache-path name="camera" path="camera/" />
     <!-- pinceles (.trazopincel) que se preparan para compartir -->
     <cache-path name="pinceles" path="pinceles/" />
+    <!-- lo que comparte la versión completa -->
+    <cache-path name="web" path="web/" />
 </paths>

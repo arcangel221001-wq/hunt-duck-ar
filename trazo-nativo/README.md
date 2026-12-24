@@ -1,12 +1,15 @@
 # Trazo 2 (nativo)
 
-Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la tableta con S Pen.
+Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la tableta con S Pen. Desde la 2.7 trae
+**dos versiones en la misma app**: la **versión tablet** (la nativa) y la **versión completa** (la de fotos, 3D,
+texto, filtros y selecciones), y se pasa de una a otra sin salir.
 
 - **Kotlin**, con el lienzo dibujado en la **GPU (OpenGL ES 3)** en su propio hilo, sincronizado con la pantalla.
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
-- Se instala **junto a** la versión web (paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2»), sin tocar sus dibujos.
-- La 2.6.1 se instala **encima de la 2.6, la 2.5, la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos y los pinceles propios.
+- Paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2». La app «Trazo» de antes (la web sola) ya no hace
+  falta: su versión completa viene dentro (ver abajo cómo pasar los dibujos).
+- La 2.7 se instala **encima de la 2.6.1, la 2.6, la 2.5, la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
 > - el motor de dibujo en una GPU por software (Mesa llvmpipe), 70 pruebas;
@@ -27,7 +30,48 @@ Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la ta
 > - en el motor, que leer de la GPU sin esperarla (PBO y valla) da los mismos píxeles y las mismas miniaturas, y que
 >   abrir otro dibujo descarta lo que venía en camino;
 > - en la app, las medidas del indicador (cuadros por segundo, muestras del lápiz), la elección del modo de pantalla
->   con más Hz, que la ventana lo pida al abrirse y que mover la vista no reemplace el estado del documento.
+>   con más Hz, que la ventana lo pida al abrirse y que mover la vista no reemplace el estado del documento;
+> - las dos versiones (13 pruebas): pasar de una a otra y abrir en la última que se usó, el «atrás» de la versión
+>   completa, la página servida desde la app (y nada fuera de ella), su puente (guardar en Imágenes o Descargas,
+>   compartir, pantalla completa, pasar el dibujo por partes, cancelar), la página que se cierra y vuelve, los
+>   archivos de otras apps, y el .trazo escrito y leído por partes (420 capas);
+> - el .trazo entre las dos versiones, en los dos sentidos: uno escrito por la versión tablet se abre en la versión
+>   completa (en Chromium, con un puente de prueba) con sus capas, máscaras y píxeles, y uno guardado por la versión
+>   completa se lee en la versión tablet (`app/src/test/resources/trazo/completa.trazo`);
+> - sin tope de tamaño: un .abr de 267 MB (solo y dentro de un .zip) y un proyecto de 160 MB, leídos por partes en
+>   la versión completa.
+
+## Novedades de la 2.7: una app, dos versiones
+
+### Versión tablet y versión completa
+
+- **Versión tablet:** la nativa, hecha para dibujar con el S Pen (rápida, en la GPU).
+- **Versión completa:** la de siempre de Trazo, con edición de fotos, 3D, texto, filtros y selecciones. Viene dentro de
+  la app y funciona sin conexión.
+- **Cambiar de versión:** arriba en la galería, «Tablet | Completa»; en la versión completa, el mismo cambio está en su
+  inicio. La app abre en la versión que usaste por última vez.
+- **Llevar el dibujo abierto:**
+  - de la versión tablet a la completa: Acciones → Compartir → «Abrir este dibujo en la versión completa»;
+  - de la completa a la versión tablet: Archivo → «Abrir en la versión tablet».
+  El dibujo pasa entero (capas, máscaras, opacidad y modos de fusión) como .trazo y se abre como dibujo nuevo.
+- **Cada versión tiene su galería.** Los dibujos de la app «Trazo» de antes no se pueden leer desde otra app: para
+  traerlos, ábrelos allá y usa Archivo → «Guardar proyecto (.trazo)»; después, en «Completa», Archivo → «Abrir
+  proyecto (.trazo)» (o ábrelo desde la app de archivos). Cuando los tengas, puedes desinstalar la app de antes.
+- **Archivos de otras apps:** lo que se abre o se comparte con Trazo va a la versión que esté abierta (un pincel
+  .trazopincel siempre va a la versión tablet). Los .trazo guardados por la versión completa (que Android ve como
+  JSON) también se pueden abrir con Trazo desde la app de archivos.
+- Lo que la versión completa guarda va a **Imágenes › Trazo** (imágenes) o **Descargas › Trazo** (lo demás), como en
+  la app de antes. Si Android cierra la página por falta de memoria, se vuelve a abrir con lo último guardado.
+
+### Sin tope de tamaño ni de cantidad al importar
+
+- **Versión tablet:** se quitaron los topes de 1,5 GB para los .abr y los .zip, de 300 capas al abrir un .trazo, y
+  de tamaño para las puntas y texturas de un .trazopincel (las muy grandes se achican al leerlas). Los .trazo se leen y se escriben por partes (capa por
+  capa), y las imágenes se leen desde una copia en la tableta, achicadas al leerlas si son más grandes que el lienzo.
+  El único límite es el espacio libre (y la memoria de la tableta).
+- **Versión completa:** se quitaron los topes de 256 MB por archivo de pinceles, de 3000 pinceles por archivo y de 300
+  capas por proyecto. Los .abr y los .zip se leen por partes (también los .zip grandes, «zip64»), y los proyectos
+  .trazo se leen y se escriben capa por capa.
 
 ## 2.6.1: arreglo al importar pinceles de Photoshop
 
@@ -256,6 +300,8 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 |---|---|
 | `engine/` | El motor, en Kotlin puro sobre una interfaz de OpenGL: documento y capas, pinceles, trazos con máscara, dedo, modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas, selección, transformar, ajustes, guías, cambio de tamaño del lienzo y PSD. |
 | `app/` | La app de Android: hilo de OpenGL, entrada del lápiz y de los dedos, gestos, guardado, formas y vértices, interfaz (galería, barras, paneles, acciones, diálogos, rueda de color de 4 dedos). |
+| `app/…/FullStudio.kt` | La versión completa: la WebView con la página de `../trazo-rueda-color/index.html` (se copia dentro de la app al compilar) y el puente «TrazoAndroid» (guardar, compartir, pantalla completa, pasar archivos). |
+| `app/…/TrazoFile.kt` | El formato .trazo (el mismo en las dos versiones), leído y escrito por partes. |
 
 ## Compilar y probar
 
@@ -264,6 +310,9 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 ./gradlew :app:testDebugUnitTest    # compone cada pantalla y guarda capturas en app/build/ui-shots
 ./gradlew assembleRelease           # APK sin firmar en app/build/outputs/apk/release
 ```
+
+La compilación toma la versión completa de `../trazo-rueda-color/index.html` (la página de Trazo de este mismo
+repositorio).
 
 ## Lo que ya tenía la 2.0
 
@@ -283,7 +332,8 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 
 - grabar el proceso (video del dibujo) y animación;
 - licuar, clonar y corregir;
-- importar pinceles hechos en otras apps (por ahora, solo archivos .trazopincel);
+- importar pinceles de otras apps de dibujo (.brush, .brushset); los de Photoshop (.abr) y los de Trazo (.trazopincel) sí;
 - texto que se pueda editar después (ahora se vuelve imagen al ponerlo);
 - histograma en Curvas;
-- estilos de capa y 3D (se conservan al abrir y guardar un .trazo, pero no se ven ni se editan).
+- estilos de capa y 3D en la versión tablet (se conservan al abrir y guardar un .trazo, pero no se ven ni se editan;
+  en la versión completa, sí).

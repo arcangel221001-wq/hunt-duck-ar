@@ -1,5 +1,6 @@
 package io.github.arcangel221001wq.trazo
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.graphics.Color
 import android.hardware.display.DisplayManager
@@ -8,6 +9,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.view.Display
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -25,10 +30,12 @@ import io.github.arcangel221001wq.trazo.ui.warmWheel
 import io.github.arcangel221001wq.trazo.engine.selectNone
 
 /**
- * La única pantalla. El estado (y el hilo de dibujo con el documento abierto) vive en [AppModel], que sobrevive si
- * Android recrea la actividad. Aquí solo están las cosas del sistema: elegir archivos, compartir y pantalla completa.
+ * La única pantalla, con las dos versiones de Trazo: la versión tablet (la nativa, en Compose, con su estado y el hilo de
+ * dibujo en [AppModel], que sobrevive si Android recrea la actividad) y la versión completa ([FullStudio], la de la web,
+ * en una WebView encima). Se pasa de una a otra sin salir de la app, y la última que se usó es la que abre al volver.
+ * Aquí están además las cosas del sistema: elegir archivos, compartir y pantalla completa.
  */
-class MainActivity : ComponentActivity(), Actions {
+class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     private lateinit var m: AppModel
     private var asLayer = false
 
@@ -42,6 +49,23 @@ class MainActivity : ComponentActivity(), Actions {
 
     private var photoUri: Uri? = null
     private val takePic = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> val u = photoUri; if (ok && u != null) onImage(u, true) }
+
+    // ---------- la versión completa ----------
+    /** La versión completa (se crea la primera vez que se abre). */
+    internal var studio: FullStudio? = null
+        private set
+    /** La versión tablet: la vista de Compose. */
+    private var nativeView: View? = null
+    private var webPick: ((Array<Uri>?) -> Unit)? = null
+    private val pickWebOne = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val f = webPick; webPick = null; f?.invoke(u?.let { arrayOf(it) }) }
+    private val pickWebMany = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { l ->
+        val f = webPick; webPick = null; f?.invoke(l.takeIf { it.isNotEmpty() }?.toTypedArray())
+    }
+    /** Atrás en la versión completa: lo decide la página; en su inicio, la app pasa a segundo plano (como la de antes). */
+    private val webBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { val st = studio; if (st == null) moveTaskToBack(true) else st.back { moveTaskToBack(true) } }
+    }
+    internal val isFull get() = studio?.root?.visibility == View.VISIBLE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +89,10 @@ class MainActivity : ComponentActivity(), Actions {
             }
             App(m, this)
         }
+        nativeView = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        onBackPressedDispatcher.addCallback(this, webBack)
+        // se abre en la versión que se usó la última vez
+        if (m.pref("modo", "tablet") == "completa") showFull(null)
         if (savedInstanceState == null) handleIntent(intent)
     }
 
@@ -78,15 +106,133 @@ class MainActivity : ComponentActivity(), Actions {
         handleIntent(intent)
     }
 
-    /** Una imagen compartida desde otra app se abre como dibujo nuevo; un pincel (.trazopincel o .abr), en la biblioteca. */
+    /**
+     * Una imagen compartida desde otra app se abre como dibujo nuevo; un pincel (.trazopincel o .abr), en la biblioteca.
+     * En la versión completa, lo abre ella (salvo los .trazopincel, que son de la versión tablet).
+     */
     private fun handleIntent(i: Intent?) {
         if (i == null) return
-        if (i.action == Intent.ACTION_VIEW) { i.data?.let { openFile(it, From.OUTSIDE) }; return }
-        if (i.action != Intent.ACTION_SEND) return
-        val uri = if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        else @Suppress("DEPRECATION") (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
-        if (uri == null) return
-        if (i.type?.startsWith("image/") == true) onImage(uri, false) else openFile(uri, From.OUTSIDE)
+        val uri = when (i.action) {
+            Intent.ACTION_VIEW -> i.data
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
+            else -> null
+        } ?: return
+        if (isFull) { toFull(uri); return }
+        if (i.action == Intent.ACTION_SEND && i.type?.startsWith("image/") == true) onImage(uri, false) else openFile(uri, From.OUTSIDE)
+    }
+
+    /** Un archivo de otra app, para la versión completa: se copia a la tableta y la página lo abre. */
+    private fun toFull(uri: Uri) {
+        m.store.io.execute {
+            val name = displayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "archivo"
+            val head = runCatching { contentResolver.openInputStream(uri)?.use { ImportFiles.head(it) } }.getOrNull()
+            val brush = head != null && ImportFiles.kind(head, name) == FileKind.ZIP &&
+                runCatching { contentResolver.openInputStream(uri)?.use { m.brushLib.readBrushFile(it) } }.getOrNull() != null
+            if (brush) { m.main.post { showTablet(null); openFile(uri, From.OUTSIDE) }; return@execute }
+            val f = try { contentResolver.openInputStream(uri)?.use { ImportFiles.copyTo(it, java.io.File(cacheDir, "llevar")) } } catch (e: Exception) { null }
+            m.main.post { if (f == null) say("No se pudo abrir «$name»") else studio?.receive(f, name) }
+        }
+    }
+
+    // ---------- versión tablet y versión completa ----------
+
+    /** Muestra la versión completa; [carry] es un archivo (y su nombre) que se le pasa al abrirse. */
+    private fun showFull(carry: Pair<java.io.File, String>?) {
+        val st = studio ?: try {
+            FullStudio(this, this).also {
+                studio = it
+                findViewById<ViewGroup>(android.R.id.content).addView(it.root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+        } catch (e: Exception) {
+            // sin WebView en el sistema (o actualizándose): se sigue en la versión tablet
+            android.util.Log.e("Trazo", "versión completa", e)
+            carry?.first?.delete()
+            m.setPref("modo", "tablet")
+            m.tell("No se pudo abrir la versión completa", "La versión completa usa «Android System WebView». Actualízalo (o actívalo) " +
+                "en Play Store y vuelve a intentarlo. Mientras, sigues en la versión tablet.")
+            return
+        }
+        nativeView?.visibility = View.GONE
+        st.show()
+        // el atrás de la página va primero
+        webBack.remove(); onBackPressedDispatcher.addCallback(this, webBack); webBack.isEnabled = true
+        m.setPref("modo", "completa")
+        applyFullscreen(st.immersive)
+        androidx.core.view.ViewCompat.requestApplyInsets(st.root)
+        if (carry != null) st.receive(carry.first, carry.second)
+    }
+
+    /** Vuelve a la versión tablet; con [project] (un .trazo que llega de la versión completa), lo abre como dibujo. */
+    override fun showTablet(project: java.io.File?) {
+        studio?.hide()
+        webBack.isEnabled = false
+        nativeView?.visibility = View.VISIBLE
+        m.setPref("modo", "tablet")
+        applyFullscreen(m.fullscreen)
+        nativeView?.requestFocus()
+        if (project == null) return
+        // se abre como dibujo nuevo y la copia que dejó la versión completa se borra
+        val input = runCatching { java.io.FileInputStream(project) }.getOrNull()
+        if (input == null) { m.say("No se pudo abrir el dibujo"); return }
+        m.importDoc("Abriendo el dibujo…") { done ->
+            m.store.importTrazo(input, m.rt) { err -> project.delete(); project.parentFile?.delete(); done(err) }
+        }
+    }
+
+    /** Pasa a la versión completa; con [carry], el dibujo abierto pasa con ella (como .trazo). */
+    override fun openFull(carry: Boolean) {
+        val d = m.doc
+        if (!carry || d == null || m.screen != Screen.CANVAS) { if (m.screen == Screen.CANVAS) m.goHome(); showFull(null); return }
+        m.shapes.commit()
+        m.busy = "Pasando el dibujo a la versión completa…"
+        val dir = java.io.File(cacheDir, "llevar").also { it.mkdirs() }
+        val f = java.io.File(dir, "dibujo-${System.nanoTime()}.trazo")
+        val out = runCatching { java.io.FileOutputStream(f) }.getOrNull()
+        if (out == null) { m.busy = null; m.say("No hay espacio para pasar el dibujo"); return }
+        m.store.exportTrazo(m.rt, out) { ok ->
+            m.main.post {
+                m.busy = null
+                if (!ok) { f.delete(); m.say("No se pudo pasar el dibujo a la versión completa"); return@post }
+                m.goHome()
+                showFull(f to Store.safeName(d.name) + ".trazo")
+            }
+        }
+    }
+
+    override fun webImmersive(on: Boolean) = applyFullscreen(on)
+
+    override fun pickForWeb(mimes: Array<String>, multiple: Boolean, done: (Array<Uri>?) -> Unit) {
+        webPick?.invoke(null)
+        webPick = done
+        try { if (multiple) pickWebMany.launch(mimes) else pickWebOne.launch(mimes) }
+        catch (e: Exception) { webPick = null; done(null); say("No hay un selector de archivos disponible") }
+    }
+
+    override fun openOutside(uri: Uri) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { say("No hay una app para abrir ese enlace") }
+    }
+
+    /** Un aviso corto: en la versión completa, encima de la página (los de la versión tablet quedan detrás). */
+    override fun say(msg: String) { if (isFull) Toast.makeText(this, msg, Toast.LENGTH_LONG).show() else m.say(msg) }
+
+    override fun onPause() {
+        super.onPause()
+        studio?.pause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        studio?.resume()
+    }
+
+    /** Con poca memoria, la versión completa que no se está usando se cierra (al volver se abre otra vez). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val st = studio ?: return
+        if (!isFull && level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            st.destroy(); (st.root.parent as? ViewGroup)?.removeView(st.root); studio = null
+        }
     }
 
     override fun onStop() {
@@ -96,13 +242,14 @@ class MainActivity : ComponentActivity(), Actions {
 
     override fun onDestroy() {
         super.onDestroy()
+        studio?.destroy()
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displays)
         if (isFinishing) { m.close(); Holder.model = null }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && m.fullscreen) applyFullscreen(true)
+        if (hasFocus && (if (isFull) studio?.immersive == true else m.fullscreen)) applyFullscreen(true)
         if (hasFocus) applyHwAccel(m.hwAccel)
     }
 
@@ -294,21 +441,21 @@ class MainActivity : ComponentActivity(), Actions {
             when (ImportFiles.kind(head, name)) {
                 FileKind.ABR -> {
                     val f = try {
-                        contentResolver.openInputStream(uri)?.use { ImportFiles.copyTo(it, dir, MAX_IMPORT) }
+                        contentResolver.openInputStream(uri)?.use { ImportFiles.copyTo(it, dir) }
                     } catch (x: Exception) {
                         tell("No se pudo leer el archivo", "Trazo no pudo leer «$name» completo. Prueba a elegirlo otra vez; si está " +
                             "en la nube, descárgalo primero a la tableta.")
                         return@execute
                     }
-                    if (f == null) tell("No se pudo copiar el archivo", "No hay espacio en la tableta para importar «$name», o el archivo " +
-                        "pasa de 1,5 GB.")
+                    if (f == null) tell("No hay espacio", "No hay espacio libre en la tableta para importar «$name». Libera espacio " +
+                        "y vuelve a intentarlo.")
                     else then { m.importAbr(listOf(f to name)) }
                 }
                 FileKind.ZIP -> {
                     // un .trazopincel, o un paquete con pinceles de Photoshop (quizás en carpetas o en otro .zip)
                     val b = runCatching { contentResolver.openInputStream(uri)?.use { m.brushLib.readBrushFile(it) } }.getOrNull()
                     if (b != null) { then { m.importBrush(b) }; return@execute }
-                    val z = runCatching { ImportFiles.scanZip({ contentResolver.openInputStream(uri) }, dir, MAX_IMPORT) }.getOrNull()
+                    val z = runCatching { ImportFiles.scanZip({ contentResolver.openInputStream(uri) }, dir) }.getOrNull()
                     when {
                         z != null && z.abrs.isNotEmpty() -> then {
                             m.importAbr(z.abrs)
@@ -375,8 +522,4 @@ class MainActivity : ComponentActivity(), Actions {
     /** El modelo sobrevive a la recreación de la actividad, mientras viva el proceso (y las pruebas lo pueden mirar). */
     internal object Holder { var model: AppModel? = null }
 
-    companion object {
-        /** Lo más que se copia para importar pinceles (un .abr, o todos los de un .zip). */
-        const val MAX_IMPORT = 1536L shl 20
-    }
 }

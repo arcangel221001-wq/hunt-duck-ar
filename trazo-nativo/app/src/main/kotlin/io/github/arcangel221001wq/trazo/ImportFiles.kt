@@ -53,10 +53,11 @@ object ImportFiles {
     }
 
     /**
-     * Copia [input] (sin cerrarlo) a un archivo nuevo en [dir]. null si pasa de [cap] bytes o no se puede escribir (sin
-     * espacio); si lo que falla es leer [input] (un archivo cortado o dañado), la IOException sigue de largo.
+     * Copia [input] (sin cerrarlo) a un archivo nuevo en [dir], del tamaño que sea: el único límite es el espacio libre.
+     * null si no se puede escribir (sin espacio) o si pasa de [cap] bytes (solo para pruebas); si lo que falla es leer
+     * [input] (un archivo cortado o dañado), la IOException sigue de largo.
      */
-    fun copyTo(input: InputStream, dir: File, cap: Long): File? {
+    fun copyTo(input: InputStream, dir: File, cap: Long = Long.MAX_VALUE): File? {
         val f = runCatching { dir.mkdirs(); File.createTempFile("pinceles", ".abr", dir) }.getOrNull() ?: return null
         var ok = false
         try {
@@ -87,11 +88,12 @@ object ImportFiles {
                   val full: Boolean, val damaged: Boolean)
 
     /**
-     * Revisa un .zip (y los .zip que traiga adentro, un nivel); hasta [maxFiles] .abr y [cap] bytes en total. [open]
-     * abre el archivo cada vez que hace falta: si los nombres no están en UTF-8 (los .zip hechos en Windows), se lee
-     * otra vez con la codificación de Windows. null si no se pudo abrir.
+     * Revisa un .zip (y los .zip que traiga adentro, un nivel) y saca todos sus .abr, sin límite de cantidad ni de tamaño
+     * (salvo el espacio libre; [cap] y [maxFiles] son para pruebas). [open] abre el archivo cada vez que hace falta: si
+     * los nombres no están en UTF-8 (los .zip hechos en Windows), se lee otra vez con la codificación de Windows. null si
+     * no se pudo abrir.
      */
-    fun scanZip(open: () -> InputStream?, dir: File, cap: Long, maxFiles: Int = 64): ZipScan? {
+    fun scanZip(open: () -> InputStream?, dir: File, cap: Long = Long.MAX_VALUE, maxFiles: Int = Int.MAX_VALUE): ZipScan? {
         val utf8 = scanOnce(open() ?: return null, Charsets.UTF_8, dir, cap, maxFiles)
         if (!utf8.second) return utf8.first
         utf8.first.abrs.forEach { it.first.delete() }

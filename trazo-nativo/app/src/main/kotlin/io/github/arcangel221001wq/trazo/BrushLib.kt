@@ -334,60 +334,66 @@ class BrushLib(private val ctx: Context) {
 
     fun readBrushFile(input: InputStream): Imported? {
         var json: JSONObject? = null
-        var png: ByteArray? = null
-        var grainPng: ByteArray? = null
-        ZipInputStream(input.buffered()).use { z ->
-            while (true) {
-                val e = z.nextEntry ?: break
-                // solo se leen las partes del pincel, y con un tope (un archivo raro no llena la memoria)
-                when (e.name.substringAfterLast('/')) {
-                    "pincel.json" -> json = runCatching { JSONObject(String(readCapped(z, 256L shl 10) ?: return null)) }.getOrNull()
-                    "punta.png" -> png = readCapped(z, 8L shl 20) ?: return null
-                    "grano.png" -> grainPng = readCapped(z, 16L shl 20) ?: return null
+        // las imágenes van a archivos temporales: no hay tope de tamaño y no llenan la memoria
+        val dir = File(ctx.cacheDir, "importar").also { it.mkdirs() }
+        var png: File? = null
+        var grainPng: File? = null
+        try {
+            ZipInputStream(input.buffered()).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    when (e.name.substringAfterLast('/')) {
+                        "pincel.json" -> json = runCatching { JSONObject(z.readBytes().toString(Charsets.UTF_8)) }.getOrNull()
+                        "punta.png" -> { png?.delete(); png = ImportFiles.copyTo(z, dir) ?: return null }
+                        "grano.png" -> { grainPng?.delete(); grainPng = ImportFiles.copyTo(z, dir) ?: return null }
+                    }
                 }
             }
-        }
-        val o = json ?: return null
-        if (o.optString("formato") != "trazo-pincel") return null
-        val sj = o.optJSONObject("s") ?: return null
-        val s = BrushJson.fromJson(sj, BASE)
-        var tip: Pair<Int, ByteArray>? = null
-        val p = png
-        if (s.tip == "punta.png" && p != null) {
-            val bm = BitmapFactory.decodeByteArray(p, 0, p.size)
-            if (bm != null) { tip = TipImport.fromAlpha(bm); bm.recycle() }
-        }
-        if (s.tip.isNotEmpty() && !Tips.isBuiltin(s.tip) && tip == null) s.tip = ""
-        var grain: Abr.Gray? = null
-        val gp = grainPng
-        if (s.grainImg == "grano.png" && gp != null) {
-            val bm = BitmapFactory.decodeByteArray(gp, 0, gp.size)
-            if (bm != null) {
-                val w = bm.width; val h = bm.height
-                if (w in 2..2048 && h in 2..2048) {
-                    val px = IntArray(w * h)
-                    bm.getPixels(px, 0, w, 0, 0, w, h)
-                    grain = Abr.Gray(w, h, ByteArray(w * h) { (px[it] ushr 24).toByte() })
-                }
-                bm.recycle()
+            val o = json ?: return null
+            if (o.optString("formato") != "trazo-pincel") return null
+            val sj = o.optJSONObject("s") ?: return null
+            val s = BrushJson.fromJson(sj, BASE)
+            var tip: Pair<Int, ByteArray>? = null
+            val p = png
+            if (s.tip == "punta.png" && p != null) {
+                val bm = decodeFit(p, 2048)
+                if (bm != null) { tip = TipImport.fromAlpha(bm); bm.recycle() }
             }
+            if (s.tip.isNotEmpty() && !Tips.isBuiltin(s.tip) && tip == null) s.tip = ""
+            var grain: Abr.Gray? = null
+            val gp = grainPng
+            if (s.grainImg == "grano.png" && gp != null) {
+                val bm = decodeFit(gp, 2048)
+                if (bm != null) {
+                    val w = bm.width; val h = bm.height
+                    if (w >= 2 && h >= 2) {
+                        val px = IntArray(w * h)
+                        bm.getPixels(px, 0, w, 0, 0, w, h)
+                        grain = Abr.Gray(w, h, ByteArray(w * h) { (px[it] ushr 24).toByte() })
+                    }
+                    bm.recycle()
+                }
+            }
+            if (grain == null) s.grainImg = ""
+            return Imported(o.optString("name", "Pincel").ifBlank { "Pincel" }.take(60), BrushJson.kindOf(o.optString("kind")), s, tip, grain)
+        } finally {
+            png?.delete(); grainPng?.delete()
         }
-        if (grain == null) s.grainImg = ""
-        return Imported(o.optString("name", "Pincel").ifBlank { "Pincel" }.take(60), BrushJson.kindOf(o.optString("kind")), s, tip, grain)
     }
 
-    private fun readCapped(input: InputStream, cap: Long): ByteArray? {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(16 shl 10)
-        var n = 0L
-        while (true) {
-            val r = input.read(buf)
-            if (r < 0) break
-            n += r
-            if (n > cap) return null
-            out.write(buf, 0, r)
-        }
-        return out.toByteArray()
+    /** Una imagen de un archivo, achicada al leerla si pasa de [maxSide] px por lado (así cualquier tamaño se puede abrir). */
+    private fun decodeFit(f: File, maxSide: Int): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var sample = 1
+        while (max(o.outWidth, o.outHeight) / sample > maxSide) sample *= 2
+        val bm = runCatching { BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample }) }.getOrNull() ?: return null
+        val big = max(bm.width, bm.height)
+        if (big <= maxSide) return bm
+        val r = Bitmap.createScaledBitmap(bm, max(1, bm.width * maxSide / big), max(1, bm.height * maxSide / big), true)
+        if (r !== bm) bm.recycle()
+        return r
     }
 
     companion object {

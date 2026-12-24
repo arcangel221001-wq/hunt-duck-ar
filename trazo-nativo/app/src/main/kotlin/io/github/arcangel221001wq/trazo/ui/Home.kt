@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,6 +89,8 @@ fun Home(m: AppModel, act: Actions) {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Wordmark(26.dp, fontSize = 22.sp)
+            Gap(w = 14.dp)
+            ModeSwitch(full = false) { act.openFull(false) }
             Spacer(Modifier.weight(1f))
             if (selecting) {
                 Txt(if (selected.isEmpty()) "Toca las obras" else "${selected.size} seleccionada" + if (selected.size == 1) "" else "s", color = Th.mu, size = 13.5.sp)
@@ -147,6 +150,22 @@ fun Home(m: AppModel, act: Actions) {
                 m.store.io.execute { ids.forEach { m.store.delete(it) }; m.refreshGallery() }
             }
         }) { Txt("Se borran de este dispositivo y no se pueden recuperar.", color = Th.mu, lines = 3) }
+    }
+}
+
+/**
+ * Las dos versiones de Trazo en la misma app: la versión tablet (esta, la nativa) y la versión completa (con fotos, 3D,
+ * texto y filtros). Tocar la otra pasa a ella.
+ */
+@Composable
+fun ModeSwitch(full: Boolean, toOther: () -> Unit) {
+    Row(Modifier.height(36.dp).clip(RoundedCornerShape(11.dp)).background(Th.pn).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((label, on) in listOf("Tablet" to !full, "Completa" to full)) {
+            Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(if (on) Th.ac else Color.Transparent)
+                .tap(!on, toOther).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                Txt(label, color = if (on) Color.White else Th.mu, weight = FontWeight.SemiBold, size = 14.sp)
+            }
+        }
     }
 }
 

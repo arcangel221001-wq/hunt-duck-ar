@@ -1,5 +1,16 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+/** La versión completa: la página de Trazo (../trazo-rueda-color/index.html) va dentro de la app, en assets/web. */
+abstract class WebPage : DefaultTask() {
+    @get:InputFile abstract val page: RegularFileProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun copy() {
+        val d = out.get().asFile
+        d.deleteRecursively()
+        page.get().asFile.copyTo(File(d, "web/index.html"), overwrite = true)
+    }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,8 +26,8 @@ android {
         applicationId = "io.github.arcangel221001wq.trazo2"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "2.6.1"
+        versionCode = 11
+        versionName = "2.7"
     }
 
     buildTypes {
@@ -48,6 +59,11 @@ android {
 
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+}
+
+val webPage = tasks.register<WebPage>("webPage") { page.set(rootProject.file("../trazo-rueda-color/index.html")) }
+androidComponents {
+    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(webPage, WebPage::out) }
 }
 
 dependencies {

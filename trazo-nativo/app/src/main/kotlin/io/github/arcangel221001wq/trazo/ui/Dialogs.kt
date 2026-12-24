@@ -289,6 +289,7 @@ fun HelpDialog(close: () -> Unit) {
             "Pinceles propios" to "En Pinceles, «Crear» hace uno nuevo y «Mis pinceles» guarda los tuyos. Toca otra vez el pincel elegido (o mantenlo apretado → Editar) para abrir el editor: punta (o una imagen tuya), espaciado, dispersión, afilado, grano y presión, con una zona para probarlo. «Compartir» lo manda como archivo .trazopincel; ábrelo en otra tableta para importarlo.",
             "Pinceles de Photoshop (.abr)" to "En Pinceles, el botón de importar (la flecha) abre un archivo .abr de Photoshop, o un .zip con varios; también «Importar» → Pinceles en la galería, o abrirlo desde la app de archivos o compartirlo con Trazo. Si los pinceles vienen en un .rar o un .7z, primero descomprímelo con una app de archivos. Cada archivo queda en su propio grupo de la biblioteca (o uno por carpeta, si las trae). Pasan la punta, el tamaño, la separación, el ángulo, la redondez, la dureza, la presión, la dispersión, la variación, la textura (como grano propio), la opacidad, el flujo y la estabilización. Lo que Trazo no tiene igual (pincel doble, color dinámico, bordes húmedos, inclinación) se aproxima, y al terminar un aviso dice qué. Mantén apretado el nombre de un grupo para cambiarlo o eliminar el grupo.",
             "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
+            "Versión tablet y versión completa" to "Trazo trae dos versiones en la misma app: la versión tablet (esta, hecha para dibujar con el S Pen, rápida y fluida) y la versión completa (con edición de fotos, 3D, texto, filtros y selecciones). Arriba en la galería, «Tablet» y «Completa» pasan de una a otra; la app abre la que usaste por última vez. Cada una tiene su galería. Para llevar un dibujo: Acciones → Compartir → «Abrir este dibujo en la versión completa», o en la versión completa, Archivo → «Abrir en la versión tablet». Al importar no hay tope de tamaño ni de cantidad: el límite es el espacio libre de la tableta.",
         )) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Txt(t, weight = FontWeight.Bold); Txt(d, color = Th.mu, size = 13.5.sp, lines = 6) }
         }
@@ -298,10 +299,13 @@ fun HelpDialog(close: () -> Unit) {
 @Composable
 fun AboutDialog(close: () -> Unit) {
     Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
         Wordmark(34.dp, fontSize = 28.sp)
-        Txt("Trazo 2.5 (nativo)", weight = FontWeight.SemiBold)
-        Txt("Versión nativa de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
-        Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo de la versión web, y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
+        Txt("Trazo $version · versión tablet", weight = FontWeight.SemiBold)
+        Txt("La versión tablet de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
+        Txt("La versión completa (fotos, 3D, texto, filtros y selecciones) está en la misma app: «Completa», arriba en la galería.", color = Th.mu, size = 13.5.sp, lines = 3)
+        Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo (los mismos de la versión completa), y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
     }
 }
 

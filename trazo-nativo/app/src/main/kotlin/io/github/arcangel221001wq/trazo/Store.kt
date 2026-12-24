@@ -30,6 +30,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
@@ -272,24 +273,29 @@ class Store(private val ctx: Context) {
         }
     }
 
-    // ---------- proyectos .trazo (versión web) ----------
+    // ---------- proyectos .trazo (los mismos de la versión completa) ----------
 
-    /** Lee un .trazo de la versión web y lo abre como dibujo nuevo. */
+    /**
+     * Lee un .trazo (de esta app o de la versión completa) y lo abre como dibujo nuevo. Se lee por partes, capa por capa,
+     * desde una copia en la tableta: el tamaño del archivo y la cantidad de capas no tienen tope.
+     */
     fun importTrazo(input: InputStream, rt: RenderThread, done: (String?) -> Unit) {
         io.execute {
             var err: String? = null
+            var tmp: File? = null
             try {
-                val j = JSONObject(input.bufferedReader().use { it.readText() })
-                if (j.optString("app") != "trazo" || !j.has("layers")) throw IllegalArgumentException("formato")
-                val w = j.optInt("w", 2048).coerceIn(16, Engine.MAX_DOC); val h = j.optInt("h", 2048).coerceIn(16, Engine.MAX_DOC)
+                tmp = try { input.use { ImportFiles.copyTo(it, File(ctx.cacheDir, "importar")) } }
+                    catch (x: IOException) { err = "No se pudo leer el proyecto completo: prueba a elegirlo otra vez"; throw x }
+                if (tmp == null) { err = "No hay espacio en la tableta para abrir ese proyecto"; throw IOException("copia") }
+                val head = TrazoFile.head(tmp) ?: throw IllegalArgumentException("formato")
+                val w = head.optInt("w", 2048).coerceIn(16, Engine.MAX_DOC); val h = head.optInt("h", 2048).coerceIn(16, Engine.MAX_DOC)
                 val id = newId()
                 onGl(rt) { e ->
-                    e.beginDoc(w, h, j.optDouble("dpi", 72.0).toFloat(), parseHex(j.optString("paper"), 0xFFFFFF), j.optBoolean("paperOn", true),
-                        j.optString("name", "Sin título").take(60), id, System.currentTimeMillis())
+                    e.beginDoc(w, h, head.optDouble("dpi", 72.0).toFloat(), parseHex(head.optString("paper"), 0xFFFFFF), head.optBoolean("paperOn", true),
+                        head.optString("name", "Sin título").take(60), id, System.currentTimeMillis())
                 }
-                val arr = j.getJSONArray("layers")
-                for (i in 0 until minOf(arr.length(), 300)) {
-                    val o = arr.optJSONObject(i) ?: continue
+                // capa por capa: cada imagen se lee y pasa a la GPU antes de leer la siguiente
+                TrazoFile.layers(tmp) { o ->
                     val px = dataUrlPixels(o.optString("png"), w, h)
                     val m = o.optJSONObject("mask")
                     val mpx = m?.let { dataUrlPixels(it.optString("png"), w, h) ?: solid(w, h) }
@@ -300,16 +306,21 @@ class Store(private val ctx: Context) {
                         if (extra.length() > 0) extra.toString() else null)
                     onGl(rt) { e -> e.appendLayer(ll, saved = false) }
                 }
-                onGl(rt) { e -> e.finishDoc(j.optInt("cur", 0)) }
-            } catch (e: Exception) {
+                onGl(rt) { e -> e.finishDoc(head.optInt("cur", 0)) }
+            } catch (e: Throwable) {
                 android.util.Log.e("Trazo", "importar", e)
-                err = "Ese archivo no es un proyecto de Trazo válido"
+                if (err == null) err = if (e is OutOfMemoryError) "No hay memoria suficiente para abrir ese proyecto" else "Ese archivo no es un proyecto de Trazo válido"
+            } finally {
+                tmp?.delete()
             }
             done(err)
         }
     }
 
-    /** Escribe el documento como .trazo (el mismo formato de la versión web). */
+    /**
+     * Escribe el documento como .trazo (el mismo formato de la versión completa). Se escribe por partes, capa por capa:
+     * un dibujo grande no tiene que entrar entero en la memoria.
+     */
     fun exportTrazo(rt: RenderThread, out: OutputStream, done: (Boolean) -> Unit) {
         io.execute {
             var ok = false
@@ -323,18 +334,11 @@ class Store(private val ctx: Context) {
                     Triple(j, d.layers.map { it.id }, d.w to d.h)
                 } ?: throw IllegalStateException()
                 val (j, ids, wh) = meta
-                val arr = JSONArray()
-                for (lid in ids) {
-                    val info = onGl(rt) { e -> e.doc.layer(lid)?.let { l -> layerJson(l) to (e.readLayer(l) to l.mask?.read()) } } ?: continue
-                    val (o, pxs) = info
-                    o.put("png", pngDataUrl(pxs.first, wh.first, wh.second))
-                    if (pxs.second != null) o.getJSONObject("mask").put("png", pngDataUrl(pxs.second!!, wh.first, wh.second))
-                    arr.put(o)
+                TrazoFile.write(out, j, ids.size, wh.first, wh.second) { i ->
+                    onGl(rt) { e -> e.doc.layer(ids[i])?.let { l -> TrazoFile.Layer(layerJson(l), e.readLayer(l), l.mask?.read()) } }
                 }
-                j.put("layers", arr)
-                out.use { it.write(j.toString().toByteArray()) }
                 ok = true
-            } catch (e: Exception) { android.util.Log.e("Trazo", "exportar .trazo", e) }
+            } catch (e: Throwable) { android.util.Log.e("Trazo", "exportar .trazo", e) }
             done(ok)
         }
     }
@@ -381,8 +385,7 @@ class Store(private val ctx: Context) {
     }
 
     /** Gira la foto según su EXIF (las de la cámara suelen venir de costado). */
-    private fun oriented(bytes: ByteArray, bm: Bitmap): Bitmap {
-        val o = runCatching { android.media.ExifInterface(bytes.inputStream()).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
+    private fun oriented(o: Int, bm: Bitmap): Bitmap {
         val mx = android.graphics.Matrix()
         when (o) {
             3 -> mx.postRotate(180f); 6 -> mx.postRotate(90f); 8 -> mx.postRotate(270f)
@@ -401,12 +404,9 @@ class Store(private val ctx: Context) {
         b.position(0); return b
     }
 
+    /** Los píxeles de una imagen «data:image/…;base64,…», llevados a w×h (ver [TrazoFile.decodeDataUrl]). */
     private fun dataUrlPixels(url: String?, w: Int, h: Int): ByteBuffer? {
-        if (url == null || !url.startsWith("data:image/")) return null
-        val comma = url.indexOf(',')
-        if (comma < 0) return null
-        val bytes = Base64.decode(url.substring(comma + 1), Base64.DEFAULT)
-        val bm = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inScaled = false }) ?: return null
+        val bm = TrazoFile.decodeDataUrl(url, w, h) ?: return null
         return bitmapPixels(bm, w, h).also { bm.recycle() }
     }
 
@@ -432,30 +432,36 @@ class Store(private val ctx: Context) {
         return buf
     }
 
-    private fun pngDataUrl(px: ByteBuffer, w: Int, h: Int): String {
-        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        px.position(0); bm.copyPixelsFromBuffer(px)
-        val o = ByteArrayOutputStream()
-        bm.compress(Bitmap.CompressFormat.PNG, 100, o)
-        bm.recycle()
-        return "data:image/png;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
-    }
-
     // ---------- imágenes ----------
 
-    /** Abre una imagen como dibujo nuevo (hasta 4096 px por lado). */
+    /**
+     * Una imagen elegida, copiada a la tableta y leída de ahí: el archivo puede pesar lo que sea. Si mide más de [maxSide] px
+     * por lado, se achica al leerla (no hace falta tenerla entera en la memoria). Ya derecha, según su EXIF.
+     */
+    private fun readImage(input: InputStream, maxSide: Int): Bitmap {
+        // si falla leer, la IOException sigue de largo; null es que no hubo espacio para la copia
+        val f = input.use { ImportFiles.copyTo(it, File(ctx.cacheDir, "importar")) } ?: throw IOException("copia")
+        try {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            if (o.outWidth <= 0 || o.outHeight <= 0) throw IllegalArgumentException("imagen")
+            var sample = 1
+            while (o.outWidth / sample > maxSide * 2 || o.outHeight / sample > maxSide * 2) sample *= 2
+            val bm = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 })
+                ?: throw IllegalArgumentException("imagen")
+            val orientation = runCatching { android.media.ExifInterface(f.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
+            return oriented(orientation, bm)
+        } finally {
+            f.delete()
+        }
+    }
+
+    /** Abre una imagen como dibujo nuevo (hasta 4096 px por lado: si es más grande, se achica). */
     fun importImage(input: InputStream, name: String, rt: RenderThread, done: (String?) -> Unit) {
         io.execute {
             var err: String? = null
             try {
-                val bytes = input.use { it.readBytes() }
-                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-                if (o.outWidth <= 0) throw IllegalArgumentException("imagen")
-                var sample = 1
-                while (o.outWidth / sample > Engine.MAX_DOC * 2 || o.outHeight / sample > Engine.MAX_DOC * 2) sample *= 2
-                val bm = oriented(bytes, BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 })
-                    ?: throw IllegalArgumentException("imagen"))
+                val bm = readImage(input, Engine.MAX_DOC)
                 val k = minOf(1f, Engine.MAX_DOC.toFloat() / maxOf(bm.width, bm.height))
                 val w = maxOf(1, (bm.width * k).toInt()); val h = maxOf(1, (bm.height * k).toInt())
                 val px = bitmapPixels(bm, w, h)
@@ -466,9 +472,9 @@ class Store(private val ctx: Context) {
                     e.appendLayer(LoadedLayer("Imagen", 1f, true, Blend.NORMAL, false, false, px), saved = false)
                     e.finishDoc(0)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 android.util.Log.e("Trazo", "abrir imagen", e)
-                err = "No se pudo abrir esa imagen"
+                err = if (e is IOException && e.message == "copia") "No hay espacio en la tableta para abrir esa imagen" else "No se pudo abrir esa imagen"
             }
             done(err)
         }
@@ -479,16 +485,14 @@ class Store(private val ctx: Context) {
         io.execute {
             var err: String? = null
             try {
-                val bytes = input.use { it.readBytes() }
-                val bm = oriented(bytes, BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
-                    ?: throw IllegalArgumentException("imagen"))
                 val wh = onGl(rt) { e -> e.doc.w to e.doc.h } ?: throw IllegalStateException()
+                val bm = readImage(input, maxOf(wh.first, wh.second))
                 val px = bitmapPixels(bm, wh.first, wh.second, fit = true)
                 bm.recycle()
                 onGl(rt) { e -> e.addImageLayer("Imagen", px) }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 android.util.Log.e("Trazo", "colocar imagen", e)
-                err = "No se pudo abrir esa imagen"
+                err = if (e is IOException && e.message == "copia") "No hay espacio en la tableta para abrir esa imagen" else "No se pudo abrir esa imagen"
             }
             done(err)
         }

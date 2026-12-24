@@ -96,6 +96,8 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                     ActLabel("Con capas")
                     ActRow("PSD (Photoshop y otras apps)", "layers") { close(); m.shapes.commit(); act.exportPsd() }
                     ActRow("Proyecto Trazo (.trazo)", "folder") { close(); m.shapes.commit(); act.saveProject() }
+                    ActLabel("Versión completa")
+                    ActRow("Abrir este dibujo en la versión completa", "swap") { close(); act.openFull(true) }
                 }
                 "prefs" -> {
                     ActLabel("Aceleración por hardware")
