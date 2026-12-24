@@ -656,6 +656,10 @@ function icons(root){for(const b of(root||document).querySelectorAll('[data-i]')
 
 /* ---------- preferencias y herramientas ---------- */
 const LS={get(k,d){try{const v=localStorage.getItem('trazo.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('trazo.'+k,JSON.stringify(v))}catch(e){}}};
+/* lo que cambia muchas veces por segundo (el color mientras se arrastra) se guarda un momento después */
+const LSQ=new Map();let lsT=0;
+const lsNow=()=>{clearTimeout(lsT);lsT=0;for(const[k,v]of LSQ)LS.set(k,v);LSQ.clear()};
+const lsSoon=(k,v)=>{LSQ.set(k,v);if(!lsT)lsT=setTimeout(lsNow,300)};
 const TL={
  mover:{n:'Mover',i:'move',k:'V',g:0},transf:{n:'Transformación libre',i:'transform',k:'Ctrl+T',g:0},
  mrect:{n:'Marco rectangular',i:'mrect',k:'M',g:1},mell:{n:'Marco elíptico',i:'mell',k:'M',g:1},
@@ -707,7 +711,9 @@ const BR=JSON.parse(JSON.stringify(BR0));
   else if(f==='mode'){if(typeof v==='string'&&(k==='reemplazo'?RMODES[v]:BMODES[v]))BR[k].mode=v}
   else if(typeof v==='number'&&isFinite(v))BR[k][f]=f==='size'?clamp(v,1,500):f==='op'||f==='hard'||f==='min'?clamp(v,0,1):f==='sp'?clamp(v,.01,10):v}}
 let brT=0;
-const saveBr=()=>{clearTimeout(brT);brT=setTimeout(()=>LS.set('br2',Object.fromEntries(Object.entries(BR).map(([k,b])=>[k,Object.fromEntries(KEEP.filter(f=>f in b).map(f=>[f,b[f]]))]))),300)};
+const brPut=()=>{brT=0;LS.set('br2',Object.fromEntries(Object.entries(BR).map(([k,b])=>[k,Object.fromEntries(KEEP.filter(f=>f in b).map(f=>[f,b[f]]))])))};
+const saveBr=()=>{clearTimeout(brT);brT=setTimeout(brPut,300)};
+const brNow=()=>{if(brT){clearTimeout(brT);brPut()}};
 const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,qsD:600,qsE:false,vsA:false,vxB:'pincel',vxS:false,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:100,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
 const OPT=Object.assign({},OPT0,LS.get('opt',{}));
 for(const k in OPT0)if(typeof OPT[k]!==typeof OPT0[k])OPT[k]=OPT0[k];
@@ -731,8 +737,10 @@ const cx=c=>c.X||(c.X=c.getContext('2d'));
 function rs(x){x.globalAlpha=1;x.globalCompositeOperation='source-over';x.filter='none';x.shadowColor='rgba(0,0,0,0)';x.shadowBlur=0;x.shadowOffsetX=0;x.shadowOffsetY=0;x.setTransform(1,0,0,1,0,0);x.imageSmoothingEnabled=true}
 function clr(c){const x=cx(c);rs(x);x.clearRect(0,0,c.width,c.height);return x}
 function copyC(src){const c=mkCanvas(src.width,src.height);cx(c).drawImage(src,0,0);return c}
-function surf(w,h){const c=mkCanvas(w,h);return{c,x:cx(c),ver:1,sv:0,aid:null,blob:null}}
-function mkLayer(name,w,h){return Object.assign(surf(w,h),{id:nid(),name,op:1,vis:true,blend:'source-over',lock:false,clip:false,mask:null,em:false,text:null,fx:null,d3:null})}
+function surf(w,h){const c=mkCanvas(w,h);return{c,x:cx(c),ver:1,sv:0,bv:0,aid:null,av:0,blob:null}}
+/* ver: cambia con cada cambio de píxeles; blob/bv: la imagen ya comprimida y de qué versión es; sv: la versión que quedó guardada.
+   text, d3 y fx no se modifican en su lugar: se cambia el objeto entero. ex: datos de otras versiones de Trazo que esta no usa */
+function mkLayer(name,w,h){return Object.assign(surf(w,h),{id:nid(),name,op:1,vis:true,blend:'source-over',lock:false,clip:false,mask:null,em:false,text:null,fx:null,d3:null,ex:null})}
 function mkMask(w,h,white){const m=surf(w,h);m.on=true;if(white){m.x.fillStyle='#fff';m.x.fillRect(0,0,w,h)}return m}
 function mkSel(){const d=S.doc,c=mkCanvas(d.w,d.h);return{c,x:cx(c),ver:1}}
 /* ---------- resolución (ppp) ----------
@@ -755,7 +763,7 @@ function fitPx(w,h,u,dpi){const W0=toPx(w,u,dpi),H0=toPx(h,u,dpi),m=Math.max(W0,
 const dpiChips=()=>`<div class="seg dpis" role="group" aria-label="Resoluciones comunes">${[72,150,300,600].map(v=>`<button type="button" data-d="${v}" aria-pressed="false">${v}</button>`).join('')}</div>`;
 const numIn=i=>{const v=parseFloat(String(i.value).replace(',','.'));return isFinite(v)&&v>0?v:0};
 /* deshacer: {t:'dpi',v:ppp de antes} */
-function setDpi(r){const d=S.doc;if(!dpiOk(r)||r===d.dpi)return;settle();pushU({t:'dpi',v:d.dpi},'Resolución: '+fmtN(r,1)+' ppp');d.dpi=r;meta();after();
+function setDpi(r){const d=S.doc;if(!dpiOk(r)||r===d.dpi||!ready())return;pushU({t:'dpi',v:d.dpi},'Resolución: '+fmtN(r,1)+' ppp');d.dpi=r;meta();after();
  toast(fmtN(r,1)+' ppp · en papel '+paperTxt(d.w,d.h,r))}
 /* CRC-32 de PNG */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -815,11 +823,14 @@ function grow(B,x,y,r){if(x-r<B[0])B[0]=x-r;if(y-r<B[1])B[1]=y-r;if(x+r>B[2])B[2
 
 /* ---------- deshacer e historia ---------- */
 const U={s:[],r:[],b:0};
-function eb(e){const sz=c=>c?c.width*c.height*4:0;switch(e.t){case'px':return e.r.w*e.r.h*4;case'grp':return e.l.reduce((a,x)=>a+eb(x),0);case'doc':return e.st.ls.reduce((a,o)=>a+sz(o.c)+sz(o.mc),0)+(e.st.sel?sz(e.st.sel.c):0);case'sel':return e.s?sz(e.s.c):0;case'lay':return e.p.mask?sz(e.p.mask.c):0;case'add':case'del':return sz(e.L.c);default:return 0}}
+/* memoria que retiene un paso: solo cuenta lo que ya no está en el dibujo */
+function eb(e){const sz=c=>c?c.width*c.height*4:0;switch(e.t){case'px':return e.r.w*e.r.h*4;case'grp':return e.l.reduce((a,x)=>a+eb(x),0);
+ case'doc':{const on=new Set();for(const L of S.doc.layers){on.add(L.c);if(L.mask)on.add(L.mask.c)}return e.st.ls.reduce((a,o)=>a+(on.has(o.c)?0:sz(o.c))+(on.has(o.mc)?0:sz(o.mc)),0)+(e.st.sel?sz(e.st.sel.c):0)}
+ case'sel':return e.s?sz(e.s.c):0;case'lay':return e.p.mask?sz(e.p.mask.c):0;case'add':case'del':return sz(e.L.c)+(e.L.mask?sz(e.L.mask.c):0);default:return 0}}
 function pushU(e,n){if(n)e.n=n;U.s.push(e);U.r=[];U.b=U.s.reduce((a,x)=>a+eb(x),0);while(U.s.length>1&&(U.s.length>80||U.b>3.2e8))U.b-=eb(U.s.shift());updUndo();renderHist()}
-function docState(){const d=S.doc;return{w:d.w,h:d.h,dpi:d.dpi,cur:d.cur,layers:[...d.layers],sel:S.sel,ls:d.layers.map(L=>({L,c:L.c,x:L.x,mask:L.mask,mc:L.mask&&L.mask.c,mx:L.mask&&L.mask.x,text:L.text&&{...L.text},d3:L.d3}))}}
+function docState(){const d=S.doc;return{w:d.w,h:d.h,dpi:d.dpi,cur:d.cur,layers:[...d.layers],sel:S.sel,ls:d.layers.map(L=>({L,c:L.c,x:L.x,mask:L.mask,mc:L.mask&&L.mask.c,mx:L.mask&&L.mask.x,text:L.text,d3:L.d3}))}}
 function docRestore(st){const d=S.doc;d.w=st.w;d.h=st.h;if(dpiOk(st.dpi))d.dpi=st.dpi;d.layers=[...st.layers];d.cur=clamp(st.cur,0,d.layers.length-1);
- for(const o of st.ls){const L=o.L;L.c=o.c;L.x=o.x;L.mask=o.mask;if(o.mask){o.mask.c=o.mc;o.mask.x=o.mx;touch(o.mask)}L.text=o.text&&{...o.text};L.d3=o.d3||null;L._fxc=null;touch(L)}
+ for(const o of st.ls){const L=o.L;L.c=o.c;L.x=o.x;L.mask=o.mask;if(o.mask){o.mask.c=o.mc;o.mask.x=o.mx;touch(o.mask)}L.text=o.text||null;L.d3=o.d3||null;L._fxc=null;touch(L)}
  S.sel=st.sel;scratch(d.w,d.h);meta()}
 function apply(e,dir){const d=S.doc,Ls=d.layers;
  switch(e.t){
@@ -836,8 +847,9 @@ function apply(e,dir){const d=S.doc,Ls=d.layers;
 const busyU=()=>!!(D||S.te||S.pw||S.modal);
 function undo(){if(S.d3)return d3Undo();if(S.vs&&!D){vsCancel();flash('Forma descartada');return true}if(S.tf&&!D){tfCancel();return true}if(S.vx&&!D){vxBack();return true}if(S.poly&&!D){polyBack();return true}if(busyU())return false;const e=U.s.pop();if(!e)return false;apply(e,-1);U.r.push(e);after();return true}
 function redo(){if(S.d3)return d3Redo();if(S.tf||S.poly||S.vs||S.vx||busyU())return false;const e=U.r.pop();if(!e)return false;apply(e,1);U.s.push(e);after();return true}
-function histTo(n){if(S.d3)d3Close(true);if(S.tf)tfCancel();if(busyU())return;let k=0;while(U.s.length>n&&k++<200){const e=U.s.pop();apply(e,-1);U.r.push(e)}while(U.s.length<n&&U.r.length&&k++<400){const e=U.r.pop();apply(e,1);U.s.push(e)}after()}
-function after(){updUndo();renderLayers();renderHist();S.dirty=true;sched()}
+/* ir a un punto de la historia descarta lo que está a medias, como «Deshacer»; el texto que se escribe se queda */
+function histTo(n){if(busyM())return;if(D)interrupt();if(S.d3)d3Close(true);if(S.vs)vsCancel();if(S.vx)vxCancel();if(S.tf)tfCancel();if(S.poly)polyCancel();if(S.te)textCommit();let k=0;while(U.s.length>n&&k++<200){const e=U.s.pop();apply(e,-1);U.r.push(e)}while(U.s.length<n&&U.r.length&&k++<400){const e=U.r.pop();apply(e,1);U.s.push(e)}after()}
+function after(){retext();updUndo();renderLayers();renderHist();S.dirty=true;sched()}
 function updUndo(){const E=S.d3;$('#bUndo').disabled=E?!E.u.length:!U.s.length&&!S.vs&&!S.vx;$('#bRedo').disabled=E?!E.r.length:!U.r.length}
 
 /* ---------- selección ---------- */
@@ -862,7 +874,9 @@ function outline(c){const d=S.doc,W=d.w,H=d.h;RX.clearRect(0,0,W,H);RX.drawImage
   for(let i=1;i<pts.length;i++){const p=pts[i],q=pts[i+1];if(q&&Math.abs((p[0]-lx)*(q[1]-ly)-(p[1]-ly)*(q[0]-lx))<1e-6)continue;path.lineTo(p[0],p[1]);lx=p[0];ly=p[1]}
   path.closePath()}
  return{path,bb}}
-function selChanged(){S.selPath=null;S.selBB=null;if(S.sel){const o=outline(S.sel.c);if(o){S.selPath=o.path;S.selBB=o.bb}}S.dirty=true}
+function selChanged(){S.selPath=null;S.selBB=null;if(S.sel){const o=outline(S.sel.c);if(o){S.selPath=o.path;S.selBB=o.bb}}else if(S.qm)qmOff();S.dirty=true}
+/* la máscara rápida solo existe mientras hay una selección que pintar */
+function qmOff(){S.qm=false;S.qmAuto=null;$('#bQm').setAttribute('aria-pressed','false');renderOpts()}
 function setSel(n,label){const prev=S.sel;if(prev&&S.selBB)S.lastSel=prev;S.sel=n;selChanged();if(n&&!S.selBB){S.sel=null;selChanged()}if(prev===S.sel)return;pushU({t:'sel',s:prev},label||'Selección')}
 function shapeTmp(){const c=tmpC('shape');clr(c);return c}
 function combineSel(sh,mode,feather,label){const prev=hasSel()?S.sel:null;if(!prev&&mode==='sub')return;
@@ -926,10 +940,14 @@ function drawLayer(ctx,L,img,o){const f=L.fx&&!o.noFx?L.fx:null;
  if(f&&(f.sh.on||f.gl.on||f.st.on)){const e=fxCanvas(L,img,o);ctx.globalAlpha=L.op;ctx.globalCompositeOperation='source-over';ctx.drawImage(e,0,0)}
  if(f&&f.co.on){const c=tmpC('co'),x=clr(c);x.drawImage(img,0,0);x.globalCompositeOperation='source-atop';x.globalAlpha=f.co.o;x.fillStyle=f.co.c;x.fillRect(0,0,c.width,c.height);rs(x);img=c}
  ctx.globalAlpha=L.op;ctx.globalCompositeOperation=L.blend;ctx.drawImage(img,0,0)}
-function drawDoc(ctx,o={}){const d=S.doc,Ls=o.layers||d.layers;
- if(o.paper&&d.paperOn){ctx.fillStyle=d.paper;ctx.fillRect(0,0,d.w,d.h)}
+/* o.paper: con el fondo (si está visible; con 'si', siempre). o.live: con lo que está a medias. S.lv.nw: la forma a medio hacer irá en
+   una capa nueva encima de esa, así que se ve como quedará, sin la opacidad ni el modo de la capa actual */
+function drawDoc(ctx,o={}){const d=S.doc,Ls=o.layers||d.layers,nw=o.live&&S.lv&&S.lv.nw?S.lv:null,
+  ghost=()=>{ctx.globalAlpha=nw.op;ctx.globalCompositeOperation='source-over';ctx.drawImage(nw.c,0,0)};
+ if(o.paper&&(d.paperOn||o.paper==='si')){ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle=d.paper;ctx.fillRect(0,0,d.w,d.h)}
  let base=null,bimg=null;
  for(let i=0;i<Ls.length;i++){const L=Ls[i],nx=Ls[i+1],isClip=L.clip&&!!base;
+  if(nw&&i&&Ls[i-1]===nw.nw)ghost();
   if(!isClip){base=L;bimg=null}
   if(!L.vis||(isClip&&!base.vis))continue;
   if(o.live&&S.te&&S.te.L===L)continue;
@@ -937,6 +955,7 @@ function drawDoc(ctx,o={}){const d=S.doc,Ls=o.layers||d.layers;
   if(!isClip)bimg=img;
   else{if(!bimg)continue;KX.clearRect(0,0,d.w,d.h);KX.drawImage(img,0,0);KX.globalCompositeOperation='destination-in';KX.drawImage(bimg,0,0);KX.globalCompositeOperation='source-over';img=KC}
   drawLayer(ctx,L,img,o)}
+ if(nw&&Ls[Ls.length-1]===nw.nw)ghost();
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
 function compositeCanvas(paper){const d=S.doc,c=mkCanvas(d.w,d.h);drawDoc(cx(c),{paper});return c}
 function readComposite(paper){const d=S.doc;RX.clearRect(0,0,d.w,d.h);drawDoc(RX,{paper});return RX.getImageData(0,0,d.w,d.h)}
@@ -949,6 +968,8 @@ const niceStep=v=>{const p=Math.pow(10,Math.floor(Math.log10(v))),n=v/p;return(n
 /* mientras se pinta solo cambia una capa: lo de abajo (y lo de arriba, si se mezcla en modo normal) se dibuja una vez
    en un lienzo del tamaño de la pantalla y en cada cuadro solo se copia. VH guarda el último cuadro para mover el cursor del lápiz. */
 const VK={c:null,k:''},VA={c:null,k:''},VH={c:null,k:''},FL={c:null,k:''};let VWK='';
+/* otro dibujo: lo guardado de la vista anterior no vale (al reabrir un dibujo, sus capas vuelven a empezar por la misma versión) */
+const viewReset=()=>{VK.k=VA.k=VH.k=FL.k=VWK='';LVK.lv=null};
 const vkC=(o,W,H)=>{if(!o.c||o.c.width!==W||o.c.height!==H){o.c=mkCanvas(W,H);o.k=''}return o.c};
 const vmat=(x,m,dpr)=>x.setTransform(m[0]*dpr,m[1]*dpr,m[2]*dpr,m[3]*dpr,m[4]*dpr,m[5]*dpr);
 function sceneBase(x,W,H,dpr,m,k,d){rs(x);x.fillStyle='#17181b';x.fillRect(0,0,W,H);vmat(x,m,dpr);
@@ -964,7 +985,7 @@ function scene(X,W,H,dpr,m,k){const d=S.doc,lv=S.lv,Ls=d.layers,live=!!(lv&&D),c
  const vk=W+'x'+H+'|'+dpr+'|'+m.join(',')+'|',moving=vk!==VWK;VWK=vk;
  /* con fondo transparente y zoom de 2× o más el damero se dibuja suavizado: ahí se sigue como antes */
  if(moving&&calm&&!live&&(d.paperOn||k<2)&&!window.__noFL){flScene(X,W,H,dpr,m,k,d);return}
- if(calm){if(live)i=Ls.findIndex(L=>L===lv.s||L.mask===lv.s);else if(VK.k)i=d.cur}
+ if(calm){if(live)i=lv.nw?Ls.indexOf(lv.nw):Ls.findIndex(L=>L===lv.s||L.mask===lv.s);else if(VK.k)i=d.cur}
  const kb=i<0||Ls[i].clip?'':'b|'+vk+d.w+'x'+d.h+'|'+d.paper+d.paperOn+'|'+Ls.slice(0,i).map(lsig).join(';');
  /* sin trazo en curso solo se usa la caché si sigue valiendo (por ejemplo, el cuadro justo después de soltar el lápiz) */
  if(!kb||!live&&VK.k!==kb){sceneBase(X,W,H,dpr,m,k,d);drawDoc(X,{live:true});return}
@@ -1048,19 +1069,26 @@ const DB=mkCanvas(1030,1030),DBX=cx(DB),CV=mkCanvas(1030,1030),CVX=cx(CV),PR=mkC
 function target(){const L=curL();if(S.qm&&S.sel)return{s:S.sel,k:'sel',L};if(L.em&&L.mask)return{s:L.mask,k:'mask',L};return{s:L,k:'px',L}}
 function canEdit(tg,t){if(tg.k!=='sel'&&!tg.L.vis){toast('Esta capa está oculta: actívala para trabajar en ella');return false}
  if(tg.k!=='px'&&t&&!GRAYOK.has(t)){toast(tg.k==='sel'?'En la máscara rápida usa pinceles, borrador, degradado o bote de pintura':'Esta herramienta trabaja sobre los píxeles: toca la miniatura de la capa');return false}
- if(tg.k==='px'&&(tg.L.text||tg.L.d3))rasterize(tg.L,1);return true}
-/* las capas de texto y 3D se vuelven píxeles normales antes de pintarlas */
-function rasterize(L,quiet){if(L.d3){pushU({t:'lay',L,p:{d3:L.d3}},'Rasterizar capa 3D');L.d3=null;meta();renderLayers();if(quiet)toast('La capa 3D se convirtió en píxeles');return}
- if(!L.text)return;pushU({t:'lay',L,p:{text:L.text}},'Rasterizar texto');L.text=null;meta();renderLayers();if(quiet)toast('La capa de texto se convirtió en píxeles')}
+ return true}
+function rasterize(L){if(!L.text&&!L.d3||!ready())return;pushU({t:'lay',L,p:{text:L.text,d3:L.d3}},L.d3?'Rasterizar capa 3D':'Rasterizar texto');L.text=L.d3=null;meta();renderLayers();sched()}
+/* las capas de texto y 3D se vuelven píxeles al pintarlas, en el mismo paso: al deshacer, el texto se puede volver a editar.
+   Devuelve lo que ese paso tiene que guardar */
+function toPixels(L){if(!L.text&&!L.d3)return[];const e={t:'lay',L,p:{text:L.text,d3:L.d3}};toast(L.d3?'La capa 3D se convirtió en píxeles':'La capa de texto se convirtió en píxeles');L.text=L.d3=null;meta();return[e]}
+/* anota un cambio de píxeles en la zona r (d: cómo estaba) */
+function pushPx(tg,r,d,label){const l=tg.k==='px'?toPixels(tg.L):[],e={t:'px',L:tg.s,r,d};pushU(l.length?{t:'grp',l:[e,...l]}:e,label);if(l.length)renderLayers()}
+/* después de cambiar los píxeles */
+function pxDone(s){touch(s);if(s===S.sel)selChanged();thumbCur();S.dirty=true;sched()}
 
 /* ---------- trazos ---------- */
 let ST=null;
-function startStroke(X,Y,p,t){const b=BR[t],kind=KIND[t],tg=target(),L=tg.L,d=S.doc;
+/* deja el lienzo de trabajo vacío y sin nada heredado (opacidad, modo, giro…) del trazo anterior */
+const sxNew=()=>clr(SC);
+function startStroke(X,Y,p,t){const b=BR[t],kind=KIND[t],tg=target(),L=tg.L;
  if(!canEdit(tg,t))return false;
  if(kind==='clone'&&!S.cs){toast('Primero fija el origen: toca «Fijar origen» y luego el lienzo, o mantén el botón del S Pen y toca');return false}
- SX.clearRect(0,0,d.w,d.h);
  const P=kind==='heal'?null:presetOf(b);
  if(P&&P.tp&&!P.tp.mips){tipLoad(P.tp).catch(()=>toast('No se pudo cargar ese pincel'));if(!P.tp.mips){toast('Cargando el pincel…');return false}}
+ sxNew();
  const st={t,b,kind,tg,s:tg.s,bb:[1e9,1e9,-1e9,-1e9],sm:{x:X,y:Y,p},last:{x:X,y:Y,p},raw:null,next:0,k:b.smooth/100*.93,len:0,dir:0,P},gray=tg.k!=='px';
  const col=kind==='heal'?'#ff5a36':gray?'#ffffff':kind==='erase'?'#000000':S.fg;st.col=col;
  if(kind==='paint'||kind==='erase'||kind==='heal'){st.tip=tint(col,b.hard);SX.fillStyle=col}
@@ -1116,19 +1144,18 @@ function endStroke(){if(!ST)return;const R=ST.raw;
  if(R)for(let i=0;i<40&&Math.hypot(ST.sm.x-R.x,ST.sm.y-R.y)>.5;i++)addPoint(R.x,R.y,R.p);
  const st=ST,lv=S.lv,r=clipR(st.bb);ST=null;S.lv=null;S.dirty=true;
  if(!r)return;const nm=st.nm||TL[st.t].n;
- if(st.kind==='direct'){pushU({t:'px',L:st.s,r,d:snap(st.bk,r)},nm);touch(st.s)}
- else if(st.kind==='heal')healStroke(st,r);
- else{pushU({t:'px',L:st.s,r,d:snap(st.s,r)},nm);lv.r=r;commitTo(st.s.x,lv);touch(st.s)}
- if(st.s===S.sel)selChanged();
+ if(st.kind==='heal')healStroke(st,r);
+ else{if(st.kind==='direct')pushPx(st.tg,r,snap(st.bk,r),nm);else{pushPx(st.tg,r,snap(st.s,r),nm);lv.r=r;commitTo(st.s.x,lv)}
+  pxDone(st.s)}
  if(st.kind==='paint'&&st.tg.k==='px')addRecent(S.fg);
- thumbCur();sched();hideHint()}
-function cancelStroke(){if(ST&&ST.kind==='direct'){const d=S.doc;ST.s.x.clearRect(0,0,d.w,d.h);ST.s.x.drawImage(ST.bk,0,0)}ST=null;S.lv=null;S.dirty=true}
+ hideHint()}
+function cancelStroke(){if(ST&&ST.kind==='direct'){const s=ST.s,d=S.doc;s.x.clearRect(0,0,d.w,d.h);s.x.drawImage(ST.bk,0,0);touch(s)}ST=null;S.lv=null;S.dirty=true}
 
 /* ---------- pincel corrector y relleno según el contenido ---------- */
 function healStroke(st,r){const d=S.doc,p=4,rr={x:Math.max(0,r.x-p),y:Math.max(0,r.y-p)};rr.w=Math.min(d.w,r.x+r.w+p)-rr.x;rr.h=Math.min(d.h,r.y+r.h+p)-rr.y;
  const a=readPx(SC,rr).data,sl=hasSel()?readPx(S.sel.c,rr).data:null,W=new Float32Array(rr.w*rr.h);
  for(let i=0;i<W.length;i++)W[i]=a[i*4+3]/255*(sl?sl[i*4+3]/255:1);
- healRegion(st.s,W,rr,TL[st.t].n)}
+ healRegion(st.tg,W,rr,TL[st.t].n)}
 function pullPush(F,K,W,H){const lv=[{F,K,W,H}];
  while(lv.length<24){const p=lv[lv.length-1];if(p.W<=1&&p.H<=1)break;const w=Math.ceil(p.W/2),h=Math.ceil(p.H/2),f=new Float32Array(w*h*4),k=new Float32Array(w*h);
   for(let y=0;y<p.H;y++)for(let x=0;x<p.W;x++){const i=y*p.W+x,kw=p.K[i];if(!kw)continue;const j=(y>>1)*w+(x>>1);k[j]+=kw;for(let c=0;c<4;c++)f[j*4+c]+=p.F[i*4+c]*kw}
@@ -1138,12 +1165,16 @@ function pullPush(F,K,W,H){const lv=[{F,K,W,H}];
   for(let y=0;y<p.H;y++){const qy=(y+.5)/2-.5,y0=clamp(Math.floor(qy),0,q.H-1),y1=Math.min(q.H-1,y0+1),fy=clamp(qy-y0,0,1);
    for(let x=0;x<p.W;x++){const i=y*p.W+x,kw=p.K[i];if(kw>=1)continue;const qx=(x+.5)/2-.5,x0=clamp(Math.floor(qx),0,q.W-1),x1=Math.min(q.W-1,x0+1),fx=clamp(qx-x0,0,1);
     for(let c=0;c<4;c++){const v=(q.F[(y0*q.W+x0)*4+c]*(1-fx)+q.F[(y0*q.W+x1)*4+c]*fx)*(1-fy)+(q.F[(y1*q.W+x0)*4+c]*(1-fx)+q.F[(y1*q.W+x1)*4+c]*fx)*fy;p.F[i*4+c]=p.F[i*4+c]*kw+v*(1-kw)}}}}}
-function healRegion(s,Wt,rr,label){const d=S.doc;let mx0=1e9,my0=1e9,mx1=-1,my1=-1;
+/* rellena los píxeles marcados en Wt (de la zona rr) con la textura de un lugar cercano y funde las orillas */
+function healRegion(tg,Wt,rr,label){const s=tg.s,d=S.doc;let mx0=1e9,my0=1e9,mx1=-1,my1=-1;
  for(let y=0;y<rr.h;y++)for(let x=0;x<rr.w;x++)if(Wt[y*rr.w+x]>.02){if(x<mx0)mx0=x;if(x>mx1)mx1=x;if(y<my0)my0=y;if(y>my1)my1=y}
  if(mx1<0)return false;
  const mw=mx1-mx0+1,mh=my1-my0+1,sz=Math.max(mw,mh),E=Math.ceil(sz*2.3)+10;
- const A={x:Math.max(0,rr.x+mx0-E),y:Math.max(0,rr.y+my0-E)};A.w=Math.min(d.w,rr.x+mx1+1+E)-A.x;A.h=Math.min(d.h,rr.y+my1+1+E)-A.y;
- const P=readPx(s.c,A),px=P.data,AW=A.w,AH=A.h,N=AW*AH,M=new Uint8Array(N),WA=new Float32Array(N);
+ /* A: zona de trabajo; en las orillas del lienzo sobra un píxel por fuera, para poder corregir hasta el borde. I: lo que sí es lienzo */
+ const A={x:Math.max(-1,rr.x+mx0-E),y:Math.max(-1,rr.y+my0-E)};A.w=Math.min(d.w+1,rr.x+mx1+1+E)-A.x;A.h=Math.min(d.h+1,rr.y+my1+1+E)-A.y;
+ const I={x:Math.max(0,A.x),y:Math.max(0,A.y)};I.w=Math.min(d.w,A.x+A.w)-I.x;I.h=Math.min(d.h,A.y+A.h)-I.y;
+ const AW=A.w,AH=A.h,N=AW*AH,M=new Uint8Array(N),WA=new Float32Array(N),wc=mkCanvas(AW,AH),wx=wc.X=wc.getContext('2d',{willReadFrequently:true});
+ wx.drawImage(s.c,-A.x,-A.y);const P=wx.getImageData(0,0,AW,AH),px=P.data,fuera=i=>{const x=i%AW+A.x,y=(i/AW|0)+A.y;return x<0||y<0||x>=d.w||y>=d.h};
  for(let y=0;y<rr.h;y++)for(let x=0;x<rr.w;x++){const w=Wt[y*rr.w+x];if(w<=.02)continue;const ax=x+rr.x-A.x,ay=y+rr.y-A.y;if(ax<1||ay<1||ax>=AW-1||ay>=AH-1)continue;const i=ay*AW+ax;M[i]=1;WA[i]=w}
  let R=M;for(let k=0;k<3;k++){const n=R.slice();for(let y=1;y<AH-1;y++)for(let x=1,i=y*AW+1;x<AW-1;x++,i++)if(!R[i]&&(R[i-1]||R[i+1]||R[i-AW]||R[i+AW]))n[i]=1;R=n}
  const inner=[],ring=[];for(let i=0;i<N;i++){if(M[i])inner.push(i);else if(R[i])ring.push(i)}
@@ -1155,13 +1186,17 @@ function healRegion(s,Wt,rr,label){const d=S.doc;let mx0=1e9,my0=1e9,mx1=-1,my1=
   const stp=ring.length>6000?3:1;
   for(let j=0;j<ring.length;j+=stp){const i=ring[j],x=i%AW+ox,y=(i/AW|0)+oy;if(x<0||y<0||x>=AW||y>=AH){ok=false;break}const a=i*4,b=(i+o)*4;for(let c=0;c<4;c++){const df=px[a+c]-px[b+c];sc+=df*df}}
   if(ok&&sc<bs){bs=sc;best=o}}
- const off=best||0,F=new Float32Array(N*4),Kn=new Uint8Array(N);
- for(const i of inner)for(const n of[i-1,i+1,i-AW,i+AW])if(!M[n]&&!Kn[n]){Kn[n]=1;for(let c=0;c<4;c++)F[n*4+c]=px[n*4+c]-(best!==null?px[(n+off)*4+c]:0)}
+ const off=best||0,F=new Float32Array(N*4),Kn=new Uint8Array(N),orilla=[];let kn=0;
+ for(const i of inner)for(const n of[i-1,i+1,i-AW,i+AW])if(!M[n]&&!Kn[n]){if(fuera(n)){orilla.push(n,i);continue}Kn[n]=1;kn++;for(let c=0;c<4;c++)F[n*4+c]=px[n*4+c]-(best!==null?px[(n+off)*4+c]:0)}
+ if(!kn)return false;
  pullPush(F,Kn,AW,AH);
  const it=Math.round(Math.min(inner.length>40000?50:260,16+sz*2.5)),om=1.85,W4=AW*4;
- for(let k=0;k<it;k++)for(const i of inner){const a=i*4;for(let c=0;c<4;c++){const j=a+c,v=(F[j-4]+F[j+4]+F[j-W4]+F[j+W4])*.25;F[j]+=om*(v-F[j])}}
+ for(let k=0;k<it;k++){
+  /* más allá del borde del lienzo no hay nada que conocer: se copia lo de adentro */
+  for(let q=0;q<orilla.length;q+=2)for(let c=0;c<4;c++)F[orilla[q]*4+c]=F[orilla[q+1]*4+c];
+  for(const i of inner){const a=i*4;for(let c=0;c<4;c++){const j=a+c,v=(F[j-4]+F[j+4]+F[j-W4]+F[j+W4])*.25;F[j]+=om*(v-F[j])}}}
  for(const i of inner){const a=i*4,w=WA[i],b=(i+off)*4;for(let c=0;c<4;c++){const v=(best!==null?px[b+c]:0)+F[a+c];px[a+c]=px[a+c]*(1-w)+v*w}}
- const c=pxCanvas(P);pushU({t:'px',L:s,r:A,d:snap(s,A)},label);s.x.clearRect(A.x,A.y,A.w,A.h);s.x.drawImage(c,A.x,A.y);touch(s);return true}
+ const c=pxCanvas(P);pushPx(tg,I,snap(s,I),label);s.x.clearRect(I.x,I.y,I.w,I.h);s.x.drawImage(c,A.x,A.y);pxDone(s);return true}
 
 /* ---------- relleno, varita y cuentagotas ---------- */
 function flood(px,W,H,X,Y,tol,cont){const c0=px[Y*W+X],t=Math.round(tol*2.55),r0=c0&255,g0=c0>>>8&255,b0=c0>>>16&255,a0=c0>>>24,m=new Uint8Array(W*H);
@@ -1187,10 +1222,10 @@ function bucketFill(X,Y){const d=S.doc,tg=target();X=Math.floor(X);Y=Math.floor(
  let F=flood(pxOf(OPT.fAll&&tg.k==='px'?readComposite(false):readPx(tg.s.c,fullR())),d.w,d.h,X,Y,OPT.fTol,OPT.fCont);if(!F)return;if(OPT.fGrow)F=dilate(F,d.w,d.h,OPT.fGrow);
  const gray=tg.k!=='px',c=maskToCanvas(F,d.w,gray?'#ffffff':S.fg),r=F.bb;
  const lv=gray?{s:tg.s,k:'g',c,op:OPT.fOp,g:lum(S.fg),r,noSel:tg.k==='sel'}:{s:tg.s,k:'n',c,op:OPT.fOp,mode:tg.L.lock?'source-atop':'source-over',r};
- pushU({t:'px',L:tg.s,r,d:snap(tg.s,r)},'Bote de pintura');commitTo(tg.s.x,lv);touch(tg.s);if(tg.s===S.sel)selChanged();if(!gray)addRecent(S.fg);thumbCur();S.dirty=true;sched();hideHint()}
+ pushPx(tg,r,snap(tg.s,r),'Bote de pintura');commitTo(tg.s.x,lv);pxDone(tg.s);if(!gray)addRecent(S.fg);hideHint()}
 function magicErase(X,Y){const d=S.doc,tg=target();X=Math.floor(X);Y=Math.floor(Y);if(!inDoc(X,Y)||!canEdit(tg,'borrmag'))return;
  let F=flood(pxOf(OPT.eAll?readComposite(false):readPx(tg.s.c,fullR())),d.w,d.h,X,Y,OPT.eTol,OPT.eCont);if(!F)return;F=dilate(F,d.w,d.h,1);
- const c=maskToCanvas(F,d.w,'#000000'),r=F.bb;pushU({t:'px',L:tg.s,r,d:snap(tg.s,r)},'Borrador mágico');commitTo(tg.s.x,{s:tg.s,k:'n',c,op:OPT.eOp,mode:'destination-out',r});touch(tg.s);thumbCur();S.dirty=true;sched();hideHint()}
+ const c=maskToCanvas(F,d.w,'#000000'),r=F.bb;pushPx(tg,r,snap(tg.s,r),'Borrador mágico');commitTo(tg.s.x,{s:tg.s,k:'n',c,op:OPT.eOp,mode:'destination-out',r});pxDone(tg.s);hideHint()}
 function wandSelect(X,Y){const d=S.doc;X=Math.floor(X);Y=Math.floor(Y);if(!inDoc(X,Y))return;
  const F=flood(pxOf(OPT.wAll?readComposite(false):readPx(curL().c,fullR())),d.w,d.h,X,Y,OPT.wTol,OPT.wCont);if(!F)return;
  combineSel(maskToCanvas(F,d.w,'#ffffff'),OPT.selMode,OPT.feather>0?OPT.feather:1,'Varita mágica');hideHint()}
@@ -1201,7 +1236,7 @@ function pick1(X,Y){const d=S.doc;X=Math.floor(X);Y=Math.floor(Y);if(!PK||!inDoc
  if(n<8)return;setColor(rgb2hex(Math.round(r/n),Math.round(g/n),Math.round(b/n)))}
 
 /* ---------- degradado y formas ---------- */
-function gradPaint(){const d=S.doc,G=S.gr,tg=G.tg,gray=tg.k!=='px',a=G.a,b=G.b;SX.clearRect(0,0,d.w,d.h);
+function gradPaint(){const d=S.doc,G=S.gr,tg=G.tg,gray=tg.k!=='px',a=G.a,b=G.b;sxNew();
  let c1,c2;if(gray){c1=`rgba(255,255,255,${lum(S.fg)})`;c2=`rgba(255,255,255,${lum(S.bg)})`}else if(OPT.gCol==='ft'){c1=S.fg;c2=rgba(S.fg,0)}else if(OPT.gCol==='bw'){c1='#000000';c2='#ffffff'}else{c1=S.fg;c2=S.bg}
  if(OPT.gRev)[c1,c2]=[c2,c1];
  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;let g;
@@ -1214,7 +1249,7 @@ function gradPaint(){const d=S.doc,G=S.gr,tg=G.tg,gray=tg.k!=='px',a=G.a,b=G.b;S
  S.lv=gray?{s:tg.s,k:'g2',c:SC,op:OPT.gOp,noSel:tg.k==='sel'}:{s:tg.s,k:'n',c:SC,op:OPT.gOp,mode:tg.L.lock?'source-atop':OPT.gMode};S.dirty=true}
 function gradEnd(){const G=S.gr,lv=S.lv;S.gr=null;S.lv=null;S.dirty=true;if(!G||!lv||Math.hypot(G.b[0]-G.a[0],G.b[1]-G.a[1])*S.v.s<4)return;
  const s=G.tg.s,r=hasSel()&&!lv.noSel?{...S.selBB}:fullR();lv.r=r;
- pushU({t:'px',L:s,r,d:snap(s,r)},'Degradado');commitTo(s.x,lv);touch(s);if(s===S.sel)selChanged();thumbCur();sched();hideHint()}
+ pushPx(G.tg,r,snap(s,r),'Degradado');commitTo(s.x,lv);pxDone(s);hideHint()}
 function shapePath(x,t,a,b){let[x0,y0]=a,[x1,y1]=b;
  if((t==='frect'||t==='fell')&&OPT.shSq){const s=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));x1=x0+(x1<x0?-s:s);y1=y0+(y1<y0?-s:s)}
  x.beginPath();
@@ -1227,7 +1262,9 @@ function drawShape(x,t,a,b){shapePath(x,t,a,b);x.lineJoin='round';x.lineCap='rou
  if(OPT.shFill){x.fillStyle=S.fg;x.fill()}
  if(OPT.shStroke){x.strokeStyle=S.bg;x.stroke()}
  if(!OPT.shFill&&!OPT.shStroke){x.strokeStyle=S.fg;x.stroke()}}
-function shapePaint(){const d=S.doc,q=S.sh;SX.clearRect(0,0,d.w,d.h);drawShape(SX,q.t,q.a,q.b);S.lv={s:curL(),k:'n',c:SC,op:1,mode:'source-over',noSel:true};S.dirty=true}
+/* una forma va en una capa nueva: mientras se dibuja se ve como quedará, encima de la capa actual */
+const lvNew=L=>({s:null,nw:L,k:'n',c:SC,op:1,mode:'source-over',noSel:true});
+function shapePaint(){const q=S.sh;sxNew();drawShape(SX,q.t,q.a,q.b);S.lv=lvNew(S.doc.layers[aboveGroup()-1]);S.dirty=true}
 /* al soltar, la forma queda editable: sus puntos se mueven hasta aplicarla */
 function shapeEnd(){const q=S.sh;S.sh=null;S.lv=null;S.dirty=true;if(!q||Math.hypot(q.b[0]-q.a[0],q.b[1]-q.a[1])*S.v.s<4)return;vsFromTool(q)}
 
@@ -1236,25 +1273,44 @@ const FONTS=['Figtree','Bebas Neue','Anton','Bangers','Pacifico','Caveat','Playf
 const FB={Bangers:'cursive',Pacifico:'cursive',Caveat:'cursive','Playfair Display':'serif',Merriweather:'serif','Roboto Mono':'monospace'};
 const fontStr=t=>`${t.ital?'italic ':''}${t.bold?700:400} ${t.size}px "${t.font}", ${FB[t.font]||'sans-serif'}`;
 const TXM=cx(mkCanvas(4,4));
+/* textos dibujados con una letra de reemplazo porque la suya todavía no había cargado: cuando llega, se vuelven a dibujar */
+const FBK=new WeakSet();
+const fontOk=t=>{try{return document.fonts.check(fontStr(t),String(t.s||'A'))}catch(e){return true}};
+const cpText=(t,p)=>{const n={...t,...p};if(FBK.has(t))FBK.add(n);return n};
 const textName=t=>(String(t.s).split('\n')[0].trim()||'Texto').slice(0,30);
 function textBox(t){TXM.font=fontStr(t);const ls=String(t.s).split('\n'),w=Math.max(1,...ls.map(l=>TXM.measureText(l).width)),h=ls.length*t.size*1.2;return{x:t.align==='center'?t.x-w/2:t.align==='right'?t.x-w:t.x,y:t.y,w,h}}
 function renderText(L){const t=L.text,d=S.doc,x=L.x;rs(x);x.clearRect(0,0,d.w,d.h);x.font=fontStr(t);x.fillStyle=t.color;x.textBaseline='top';x.textAlign=t.align;
- String(t.s).split('\n').forEach((ln,i)=>x.fillText(ln,t.x,t.y+i*t.size*1.2+t.size*.1));x.textAlign='left';touch(L)}
+ String(t.s).split('\n').forEach((ln,i)=>x.fillText(ln,t.x,t.y+i*t.size*1.2+t.size*.1));x.textAlign='left';touch(L);
+ if(fontOk(t))FBK.delete(t);else{FBK.add(t);fontReady(t).then(fontsIn)}}
 async function fontReady(t){try{await document.fonts.load(fontStr(t),String(t.s||'A'))}catch(e){}}
-const TA=$('#txEd');
+function retext(){let n=0;for(const L of S.doc.layers)if(L.text&&FBK.has(L.text)&&!(S.tf&&S.tf.L===L)&&fontOk(L.text)){renderText(L);n++}return n}
+function fontsIn(){if(S.doc&&retext()){renderLayers();S.dirty=true;sched()}}
+const TA=$('#txEd');TA.maxLength=5000;
 function textOpen(L,X,Y){const t=L?{...L.text}:{s:'',font:OPT.tFont,size:OPT.tSize,bold:OPT.tBold,ital:OPT.tItal,align:OPT.tAlign,color:S.fg,x:Math.round(X),y:Math.round(Y-OPT.tSize*.6)};
- S.te={L,t,orig:L?{...L.text}:null};TA.value=t.s;TA.hidden=false;textStyle();renderOpts();S.dirty=true;
+ S.te={L,t,orig:L?L.text:null};TA.value=t.s;TA.hidden=false;textStyle();renderOpts();S.dirty=true;
+ if(!fontOk(t))fontReady(t).then(()=>{if(S.te)textStyle()});
  TA.focus({preventScroll:true});try{TA.setSelectionRange(TA.value.length,TA.value.length)}catch(e){}hideHint()}
 function textStyle(){const te=S.te;if(!te)return;const t=te.t,m=mat(),b=textBox({...t,s:TA.value||' '}),W=b.w+t.size*.6,left=t.align==='center'?t.x-W/2:t.align==='right'?t.x-W:t.x;
  TA.style.font=fontStr(t);TA.style.lineHeight='1.2';TA.style.color=t.color;TA.style.textAlign=t.align;TA.style.width=Math.ceil(W)+'px';TA.style.height=Math.ceil(b.h)+'px';
  TA.style.transform=`matrix(${m.join(',')}) translate(${left}px,${t.y}px)`}
 TA.addEventListener('input',()=>{if(S.te){S.te.t.s=TA.value;textStyle()}});
 TA.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();textCancel()}else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();textCommit()}e.stopPropagation()});
-async function textCommit(){const te=S.te;if(!te)return;S.te=null;const t=te.t;t.s=TA.value.replace(/\s+$/,'');TA.hidden=true;TA.blur();S.dirty=true;const d=S.doc;
- if(!t.s.trim()){if(te.L){const i=d.layers.indexOf(te.L);if(i>=0&&d.layers.length>1){d.layers.splice(i,1);d.cur=Math.max(0,i-1);pushU({t:'del',L:te.L,i},'Borrar texto');meta()}}after();renderOpts();return}
- await fontReady(t);
- if(te.L){const L=te.L,r=fullR();pushU({t:'grp',l:[{t:'px',L,r,d:snap(L,r)},{t:'lay',L,p:{text:te.orig,name:L.name}}]},'Editar texto');L.text=t;L.name=textName(t);renderText(L);meta();after()}
- else{const L=mkLayer(textName(t),d.w,d.h);L.text=t;renderText(L);insertLayer(L,d.cur+1,'Texto')}
+const eqText=(a,b)=>['s','font','size','bold','ital','align','color','x','y'].every(k=>a[k]===b[k]);
+function eqPx(a,b){const p=pxOf(cx(a).getImageData(0,0,a.width,a.height)),q=pxOf(cx(b).getImageData(0,0,a.width,a.height));for(let i=0;i<p.length;i++)if(p[i]!==q[i])return false;return true}
+/* pasa el texto a su capa en el acto: quien guarde, exporte o pinte justo después ya lo encuentra ahí */
+function textCommit(){const te=S.te;if(!te)return;S.te=null;TA.hidden=true;TA.blur();S.dirty=true;const d=S.doc,t=te.t,L=te.L;t.s=TA.value.replace(/\s+$/,'');
+ if(L&&!d.layers.includes(L)){renderOpts();return}
+ if(!t.s.trim()){if(L){const i=d.layers.indexOf(L);
+   if(d.layers.length>1){d.layers.splice(i,1);d.cur=Math.max(0,i-1);pushU({t:'del',L,i},'Borrar texto')}
+   /* la única capa no se borra: queda vacía */
+   else{const r=fullR();pushU({t:'grp',l:[{t:'px',L,r,d:snap(L,r)},{t:'lay',L,p:{text:L.text}}]},'Borrar texto');L.text=null;L.x.clearRect(0,0,d.w,d.h);touch(L)}
+   meta();after()}
+  renderOpts();return}
+ if(L){const r=fullR(),px=snap(L,r),was={text:L.text,name:L.name},v=L.ver;L.text=t;renderText(L);
+  /* abrir un texto y cerrarlo sin cambiar nada no cuenta como un cambio */
+  if(eqText(te.orig,t)&&eqPx(px,L.c)){L.text=was.text;L.ver=v}
+  else{pushU({t:'grp',l:[{t:'px',L,r,d:px},{t:'lay',L,p:was}]},'Editar texto');if(L.name===textName(te.orig))L.name=textName(t);meta();after()}}
+ else{const N=mkLayer(textName(t),d.w,d.h);N.text=t;renderText(N);insertLayer(N,aboveGroup(),'Texto')}
  addRecent(t.color);renderOpts()}
 function textCancel(){if(!S.te)return;S.te=null;TA.hidden=true;TA.blur();S.dirty=true;renderOpts()}
 function textAt(X,Y){const Ls=S.doc.layers;for(let i=Ls.length-1;i>=0;i--){const L=Ls[i];if(!L.text||!L.vis)continue;const b=textBox(L.text),m=8/S.v.s;if(X>=b.x-m&&X<=b.x+b.w+m&&Y>=b.y-m&&Y<=b.y+b.h+m)return i}return-1}
@@ -1264,16 +1320,21 @@ const HS=[[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]];
 function contentBB(c){const d=S.doc,a=pxOf(readPx(c,fullR()));let x0=d.w,y0=d.h,x1=-1,y1=-1;
  for(let y=0;y<d.h;y++){const o=y*d.w;let f=-1,l=-1;for(let x=0;x<d.w;x++)if(a[o+x]>>>24){if(f<0)f=x;l=x}if(f>=0){if(f<x0)x0=f;if(l>x1)x1=l;if(y<y0)y0=y;y1=y}}
  return x1<0?null:{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1}}
-function tfStart(mv){if(S.tf)return true;const L=curL(),d=S.doc;if(!L.vis){toast('Esta capa está oculta');return false}
+function tfStart(mv){if(S.tf)return true;if(busyM())return false;const L=curL(),d=S.doc;if(!L.vis){toast('Esta capa está oculta');return false}
  if(L.em&&L.mask){toast('Toca la miniatura de la capa para transformar sus píxeles');return false}
- if(L.text||L.d3)rasterize(L,1);
  const hs=hasSel();let bb;
  if(hs)bb={...S.selBB};else{bb=contentBB(L.c);if(!bb){toast('La capa está vacía: no hay nada que mover');return false}}
  const src=mkCanvas(bb.w,bb.h),sx=cx(src);sx.drawImage(L.c,bb.x,bb.y,bb.w,bb.h,0,0,bb.w,bb.h);
  const base=mkCanvas(d.w,d.h),bx=cx(base);
  if(hs){sx.globalCompositeOperation='destination-in';sx.drawImage(S.sel.c,bb.x,bb.y,bb.w,bb.h,0,0,bb.w,bb.h);sx.globalCompositeOperation='source-over';bx.drawImage(L.c,0,0);bx.globalCompositeOperation='destination-out';bx.drawImage(S.sel.c,0,0);bx.globalCompositeOperation='source-over'}
  S.tf={L,src,base,sel:hs?S.sel:null,bb,cx:bb.x+bb.w/2,cy:bb.y+bb.h/2,sx:1,sy:1,r:0,fx:1,fy:1,mv:!!mv};S.dirty=true;return true}
-function tfDraw(x,t,img){x.save();x.translate(t.cx,t.cy);x.rotate(t.r);x.scale(t.sx*t.fx,t.sy*t.fy);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(img,-t.bb.w/2,-t.bb.h/2);x.restore()}
+/* cuartos de vuelta exactos (0 a 3) si no hay escala ni otro giro; si no, −1 */
+function tfQ(t){if(t.sx!==1||t.sy!==1)return-1;const q=t.r/(Math.PI/2),k=Math.round(q);return Math.abs(q-k)<1e-9?(k%4+4)%4:-1}
+/* moverla o girarla 90° no debe emborronarla: cae en píxeles enteros. Al girar una de lados desparejos sobra medio píxel, y el lado
+   que se ajusta depende de su tamaño: así, girarla y volverla a girar al revés la deja donde estaba */
+function tfDraw(x,t,img){const q=tfQ(t),w=t.bb.w,h=t.bb.h;let X=t.cx,Y=t.cy,c=Math.cos(t.r),s=Math.sin(t.r);
+ if(q>=0){c=[1,0,-1,0][q];s=[0,1,0,-1][q];const W=q&1?h:w,H=q&1?w:h,al=v=>{const f=Math.floor(v),r=v-f;return Math.abs(r-.5)<1e-6?f+(w&1):Math.round(v)};X=al(X-W/2)+W/2;Y=al(Y-H/2)+H/2}
+ x.save();x.transform(c,s,-s,c,X,Y);x.scale(t.sx*t.fx,t.sy*t.fy);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(img,-w/2,-h/2);x.restore()}
 function tfLive(){const t=S.tf,d=S.doc;TX.clearRect(0,0,d.w,d.h);TX.drawImage(t.base,0,0);tfDraw(TX,t,t.src);return TC}
 function tfPt(t,u,v){const c=Math.cos(t.r),s=Math.sin(t.r),X=u*t.sx,Y=v*t.sy;return[t.cx+c*X-s*Y,t.cy+s*X+c*Y]}
 function tfCorners(){const t=S.tf,w=t.bb.w/2,h=t.bb.h/2;return[tfPt(t,-w,-h),tfPt(t,w,-h),tfPt(t,w,h),tfPt(t,-w,h)]}
@@ -1295,19 +1356,23 @@ function tfMove(X,Y){const t=S.tf,g=t&&t.drag;if(!g)return;
   t.cx=o.cx+c*ncx-s*ncy;t.cy=o.cy+s*ncx+c*ncy;t.sx=W/t.bb.w;t.sy=H/t.bb.h}
  S.dirty=true;tfInfo()}
 function tfApply(label){const t=S.tf;if(!t)return;S.tf=null;S.dirty=true;const L=t.L,d=S.doc,r=fullR();
- if(t.cx===t.bb.x+t.bb.w/2&&t.cy===t.bb.y+t.bb.h/2&&t.sx===1&&t.sy===1&&!t.r&&t.fx===1&&t.fy===1){renderOpts();return}
- const l=[{t:'px',L,r,d:snap(L,r)}];
+ if(!d.layers.includes(L)||t.cx===t.bb.x+t.bb.w/2&&t.cy===t.bb.y+t.bb.h/2&&tfQ(t)===0&&t.fx===1&&t.fy===1){renderOpts();return}
+ const l=[{t:'px',L,r,d:snap(L,r)},...toPixels(L)];
  L.x.clearRect(0,0,d.w,d.h);L.x.drawImage(t.base,0,0);tfDraw(L.x,t,t.src);touch(L);
  if(t.sel&&S.sel===t.sel){const n=mkSel(),sc=mkCanvas(t.bb.w,t.bb.h);cx(sc).drawImage(t.sel.c,t.bb.x,t.bb.y,t.bb.w,t.bb.h,0,0,t.bb.w,t.bb.h);tfDraw(n.x,t,sc);S.sel=n;selChanged();l.push({t:'sel',s:t.sel})}
- pushU({t:'grp',l},label||(t.mv?'Mover':'Transformación libre'));thumbCur();sched();renderOpts()}
+ pushU({t:'grp',l},label||(t.mv?'Mover':'Transformación libre'));renderLayers();sched();renderOpts()}
 function tfCancel(){if(!S.tf)return;S.tf=null;S.dirty=true;renderOpts()}
-function tfQuick(k,label){if(!S.tf&&!tfStart())return;const t=S.tf;if(k==='h')t.fx*=-1;else if(k==='v')t.fy*=-1;else t.r+=k*Math.PI/180;tfApply(label)}
-function mvCommit(){const m=S.mv;S.mv=null;S.dirty=true;if(!m||(!m.dx&&!m.dy))return;const L=m.L,r=fullR();
- if(L.text){pushU({t:'grp',l:[{t:'px',L,r,d:snap(L,r)},{t:'lay',L,p:{text:{...L.text}}}]},'Mover');L.text={...L.text,x:L.text.x+m.dx,y:L.text.y+m.dy};renderText(L);after();return}
- const l=[{t:'px',L,r,d:snap(L,r)}];shiftS(L,m.dx,m.dy);if(L.mask){l.push({t:'px',L:L.mask,r,d:snap(L.mask,r)});shiftS(L.mask,m.dx,m.dy)}
+function tfQuick(k,label){if(busyM())return;if(!S.tf){settle();if(!tfStart())return}const t=S.tf;if(k==='h')t.fx*=-1;else if(k==='v')t.fy*=-1;else t.r+=k*Math.PI/180;tfApply(label)}
+function mvCommit(){const m=S.mv;S.mv=null;S.dirty=true;if(!m||(!m.dx&&!m.dy)||!S.doc.layers.includes(m.L))return;const L=m.L,r=fullR();
+ const l=[{t:'px',L,r,d:snap(L,r)}];
+ /* el texto se vuelve a escribir en su lugar nuevo (así reaparece lo que se había salido del lienzo) y sigue siendo texto */
+ if(L.text){l.push({t:'lay',L,p:{text:L.text}});L.text=cpText(L.text,{x:L.text.x+m.dx,y:L.text.y+m.dy});meta();
+  if(fontOk(L.text))renderText(L);else{shiftS(L,m.dx,m.dy);FBK.add(L.text);fontReady(L.text).then(fontsIn)}}
+ else shiftS(L,m.dx,m.dy);
+ if(L.mask){l.push({t:'px',L:L.mask,r,d:snap(L.mask,r)});shiftS(L.mask,m.dx,m.dy)}
  /* la escena 3D se mueve con sus píxeles */
  if(L.d3){l.push({t:'lay',L,p:{d3:L.d3}});const v=L.d3.vp;L.d3={...L.d3,vp:[v[0]+m.dx,v[1]+m.dy,v[2],v[3]]};meta()}
- pushU({t:'grp',l},'Mover');thumbCur();sched();renderLayers()}
+ pushU({t:'grp',l},'Mover');sched();renderLayers()}
 function shiftS(s,dx,dy){const d=S.doc,c=copyC(s.c);s.x.clearRect(0,0,d.w,d.h);s.x.drawImage(c,dx,dy);touch(s)}
 
 /* ---------- recortar ---------- */
@@ -1364,12 +1429,13 @@ const HLZ={co:1,down(X,Y){S.mq={t:'lasso',pts:[[X,Y]]};return true},
  move(X,Y){const P=S.mq.pts,l=P[P.length-1];if(Math.hypot(X-l[0],Y-l[1])*S.v.s>=2){P.push([X,Y]);S.dirty=true}},
  up(){const q=S.mq;S.mq=null;S.dirty=true;if(!q)return;if(q.pts.length<3){noSelTap();return}polyFill(q.pts,'Lazo')},
  cancel(){S.mq=null;S.dirty=true}};
-const HPL={down(X,Y,e,p){const P=S.poly,now=performance.now();
+const HPL={fin:false,down(X,Y,e,p){const P=S.poly,now=performance.now();this.fin=false;
   if(!P){S.poly={pts:[[X,Y]],t:now};S.dirty=true;renderOpts();return true}
   const f=toScr(P.pts[0][0],P.pts[0][1]),l=toScr(...P.pts[P.pts.length-1]);
-  if(P.pts.length>=3&&(Math.hypot(f[0]-p[0],f[1]-p[1])<22||(now-P.t<350&&Math.hypot(l[0]-p[0],l[1]-p[1])<26))){polyClose();return false}
+  if(P.pts.length>=3&&(Math.hypot(f[0]-p[0],f[1]-p[1])<22||(now-P.t<350&&Math.hypot(l[0]-p[0],l[1]-p[1])<26))){this.fin=true;return true}
   P.pts.push([X,Y]);P.t=now;S.dirty=true;renderOpts();return true},
- move(X,Y){const P=S.poly;if(P){P.pts[P.pts.length-1]=[X,Y];S.dirty=true}},up(){},cancel(){}};
+ move(X,Y){const P=S.poly;if(P&&!this.fin){P.pts[P.pts.length-1]=[X,Y];S.dirty=true}},
+ up(){if(this.fin){this.fin=false;polyClose()}},cancel(){if(this.fin)this.fin=false;else polyBack()}};
 const HWAND={down(X,Y){wandSelect(X,Y);return false}};
 const HFILL={down(X,Y){bucketFill(X,Y);return false}};
 const HME={down(X,Y){magicErase(X,Y);return false}};
@@ -1384,8 +1450,9 @@ const HMV={down(X,Y){const L=curL();if(!L.vis){toast('Esta capa está oculta');r
  move(X,Y){const t=S.tf;if(t&&t.mv){tfMove(X,Y);const c0x=t.bb.x+t.bb.w/2,c0y=t.bb.y+t.bb.h/2;t.cx=c0x+Math.round(t.cx-c0x);t.cy=c0y+Math.round(t.cy-c0y)}else if(S.mv){S.mv.dx=Math.round(X-S.mv.X);S.mv.dy=Math.round(Y-S.mv.Y);S.dirty=true}},
  up(){if(S.tf&&S.tf.mv)tfApply('Mover');else mvCommit()},
  cancel(){if(S.tf&&S.tf.mv)tfCancel();S.mv=null;S.dirty=true}};
-const HTF={down(X,Y,e,p){if(!S.tf){if(!tfStart())return false;renderOpts()}return tfDown(X,Y,p)},move(X,Y){tfMove(X,Y)},up(){if(S.tf)S.tf.drag=null},cancel(){if(S.tf)S.tf.drag=null}};
-const HCR={down(X,Y,e,p){if(!S.crop)S.crop=fullR();return cropDown(X,Y,p)},move(X,Y){cropMove(X,Y)},up(){cropUp()},cancel(){cropUp()}};
+const HTF={o:null,down(X,Y,e,p){if(!S.tf){if(!tfStart())return false;renderOpts()}const{cx,cy,sx,sy,r}=S.tf;this.o={cx,cy,sx,sy,r};return tfDown(X,Y,p)},
+ move(X,Y){tfMove(X,Y)},up(){if(S.tf)S.tf.drag=null},cancel(){if(S.tf){Object.assign(S.tf,this.o,{drag:null});S.dirty=true;tfInfo()}}};
+const HCR={o:null,down(X,Y,e,p){if(!S.crop)S.crop=fullR();const{x,y,w,h}=S.crop;this.o={x,y,w,h};return cropDown(X,Y,p)},move(X,Y){cropMove(X,Y)},up(){cropUp()},cancel(){if(S.crop){S.crop=this.o;S.dirty=true}}};
 const HHAND={down(X,Y,e,p){this.s={x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};return true},move(X,Y,e,p){S.v.x=this.s.vx+p[0]-this.s.x;S.v.y=this.s.vy+p[1]-this.s.y;S.fitted=false;S.dirty=true},up(){},cancel(){}};
 const HROT={down(X,Y,e,p){const w=V.clientWidth,h=V.clientHeight;this.c=[w/2,h/2];this.P=toDoc(w/2,h/2);this.a0=Math.atan2(p[1]-h/2,p[0]-w/2);this.r0=S.v.r;return true},
  move(X,Y,e,p){let r=this.r0+Math.atan2(p[1]-this.c[1],p[0]-this.c[0])-this.a0;r=Math.atan2(Math.sin(r),Math.cos(r));const deg=r*180/Math.PI,sn=Math.round(deg/15)*15;if(Math.abs(deg-sn)<3)r=sn*Math.PI/180;S.v.r=r;anchor(this.P[0],this.P[1],this.c[0],this.c[1]);S.fitted=false;flash()},up(){},cancel(){}};
@@ -1395,24 +1462,35 @@ const HZ={down(X,Y,e,p){this.p=p;this.s=S.v.s;this.P=[X,Y];this.m=false;return t
 function handlerFor(t){if(KIND[t])return HB;if(t==='fvert')return HVX;if(SHAPES.has(t))return HSH;
  return{gotero:HPICK,mrect:HMQ,mell:HMQ,lazo:HLZ,lazopol:HPL,varita:HWAND,cubeta:HFILL,borrmag:HME,degradado:HGR,texto:HTX,mover:HMV,transf:HTF,recorte:HCR,mano:HHAND,rotvista:HROT,zoom:HZ}[t]||null}
 function setCloneSrc(X,Y){S.cs=[X,Y];S.co=null;S.cArm=false;renderOpts();flash('Origen fijado');S.dirty=true}
-function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]);let h;
+/* con el dedo, lo que se hace con un toque espera a que se levante: así, el primer dedo de un gesto de dos no rellena, ni selecciona,
+   ni suelta la forma que se está editando */
+const HTAP={f:null,move(){},up(){const f=this.f;this.f=null;if(f)f()},cancel(){this.f=null}},TAPH=new Set([HWAND,HFILL,HME,HTX]);
+function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]),fing=e.pointerType==='touch',tap=f=>{if(!fing){f();return}HTAP.f=f;D={id:e.pointerId,ty:e.pointerType,h:HTAP,t0:performance.now()}};let h;
  if(S.modal)h=HHAND;
  else{if(S.te&&S.tool!=='texto')textCommit();
-  if(S.vs&&!barrel){const ed=S.vs.ed,hit=ed?vsHit(p,e.pointerType==='touch'):null;if(hit){HVS.h=hit;h=HVS}else{vsCommit();if(ed)return}}
+  if(S.vs&&!barrel){const ed=S.vs.ed,hit=ed?vsHit(p,fing):null;if(hit){HVS.h=hit;h=HVS}else if(ed){tap(vsCommit);return}else vsCommit()}
   if(!h){
-  if(S.tool==='clon'&&(barrel||S.cArm||e.altKey)){setCloneSrc(X,Y);return}
+  if(S.tool==='clon'&&(barrel||S.cArm||e.altKey)){tap(()=>setCloneSrc(X,Y));return}
   if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'){if(S.vx)vxDone(false);if(S.vs)vsCommit();h=HBE}else{h=HPICK;h.tmp=true}}
   else if(S.tf)h=HTF;
   else{h=handlerFor(S.tool);if(h===HPICK)h.tmp=false}}}
+ if(h&&TAPH.has(h)){tap(()=>h.down(X,Y,e,p));return}
  if(h&&h.down(X,Y,e,p))D={id:e.pointerId,ty:e.pointerType,h,t0:performance.now()}}
 function interrupt(force){if(!D)return;const d=D;D=null;
- if(d.h===HB&&ST){qsStop();if(ST.qs&&!force)vsFromStroke();else if(force||performance.now()-d.t0<300||ST.len<24)cancelStroke();else endStroke()}
+ if((d.h===HB||d.h===HBE)&&ST){qsStop();if(ST.qs&&!force)vsFromStroke();else if(force||performance.now()-d.t0<300||ST.len<24)cancelStroke();else endStroke()}
  else if(d.h.cancel)d.h.cancel();S.dirty=true}
+/* algo falló a mitad de una acción: se avisa y no queda nada a medias */
+function inputFail(err){console.warn(err);D=null;qsStop();if(ST&&!S.vs&&!S.vx)cancelStroke();if(!S.vs&&!S.vx)S.lv=null;S.gr=S.sh=S.mq=S.mv=null;S.dirty=true;toast('Algo salió mal con esa acción')}
+/* se perdió el final de los dedos que estaban apoyados (Android se los llevó, o la página pasó al fondo) */
+function touchLost(){if(D&&D.ty==='touch')interrupt();if(PAN&&T.has(PAN.id))PAN=null;T.clear();QSF.clear();G=null;TAP=null;holdStop()}
+function inputReset(){interrupt();touchLost();IGN.clear();PAN=null;KEY.sp=false}
+addEventListener('blur',()=>{KEY.sp=false});
 function two(){const[a,b]=[...T.values()];return{m:[(a.x+b.x)/2,(a.y+b.y)/2],d:Math.hypot(b.x-a.x,b.y-a.y),a:Math.atan2(b.y-a.y,b.x-a.x)}}
 function startG(){const g=two();G={...g,v:{...S.v},P:toDoc(g.m[0],g.m[1])}}
 function moveG(){const g=two(),v=S.v;v.s=clamp(G.v.s*g.d/Math.max(G.d,1),.02,40);let r=G.v.r+g.a-G.a;r=Math.atan2(Math.sin(r),Math.cos(r));if(Math.abs(r)<.07)r=0;v.r=r;anchor(G.P[0],G.P[1],g.m[0],g.m[1]);S.fitted=false;flash()}
 V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);hideMenus();
  if(e.pointerType==='touch'){
+  if(e.isPrimary)touchLost();
   if(qsFinger(e))return;
   if(D&&D.ty!=='touch'){IGN.add(e.pointerId);return}
   if(palmWhy(e)){IGN.add(e.pointerId);if(TAP)TAP.bad=true;return}
@@ -1420,20 +1498,23 @@ V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);hide
   T.set(e.pointerId,{x:p[0],y:p[1],x0:p[0],y0:p[1],cx:e.clientX,cy:e.clientY});
   if(T.size===1)TAP={n:1,t:performance.now(),mv:false,bad:false,c:[e.clientX,e.clientY]};else if(TAP&&T.size>TAP.n){TAP.n=T.size;TAP.c=tapC(T)}
   if(T.size>=2){holdStop();interrupt();PAN=null;startG();return}
-  if(fingerDraws()||S.modal){beginInput(e,p,0);if(D)D.c0=[e.clientX,e.clientY]}else{PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};holdArm(e)}
+  if(fingerDraws()||S.modal){try{beginInput(e,p,0)}catch(err){inputFail(err)}if(D)D.c0=[e.clientX,e.clientY]}else{PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};holdArm(e)}
   return}
  if(e.pointerType==='pen'){
   if(!S.pen){S.pen=true;if(S.finger==='auto')toast('S Pen detectado: con el dedo ahora mueves, giras y haces zoom')}
   for(const id of T.keys())IGN.add(id);T.clear();G=null;PAN=null;TAP=null;holdStop();
   if(D&&D.ty==='touch')interrupt(true);
   palmRetro(e)}
+ /* el mismo lápiz (o ratón) vuelve a apoyarse: el final del trazo anterior no llegó */
+ if(D&&D.ty===e.pointerType)interrupt();
+ if(PAN&&!T.has(PAN.id))PAN=null;
  if(D)return;
  const bar=e.pointerType==='pen'&&!!(e.buttons&2);
  if(bar&&penAct(e,V))return;
  try{V.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='mouse'&&(e.button===1||KEY.sp)){PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};return}
  if(e.pointerType==='mouse'&&e.button>0)return;
- beginInput(e,p,bar&&S.tool!=='gotero'&&(OPT.gp!=='none'||S.tool==='clon'))});
+ try{beginInput(e,p,bar&&S.tool!=='gotero'&&(OPT.gp!=='none'||S.tool==='clon'))}catch(err){inputFail(err)}});
 V.addEventListener('pointermove',e=>{if(IGN.has(e.pointerId))return;const p=pos(e);
  if(e.pointerType!=='touch'){S.hover=toDoc(p[0],p[1]);if(S.poly||S.vx)S.dirty=true;else S.hd=true}
  else{const q=T.get(e.pointerId);if(!q)return;if(palmBig(e)){palmDrop(e.pointerId);return}holdMove(e);
@@ -1441,14 +1522,16 @@ V.addEventListener('pointermove',e=>{if(IGN.has(e.pointerId))return;const p=pos(
  if(PAN&&PAN.id===e.pointerId){S.v.x=PAN.vx+p[0]-PAN.x;S.v.y=PAN.vy+p[1]-PAN.y;S.fitted=false;S.dirty=true;return}
  if(!D||D.id!==e.pointerId)return;
  const evs=D.h.co&&e.getCoalescedEvents?e.getCoalescedEvents():[];
- for(const c of evs.length?evs:[e]){const q=pos(c),[X,Y]=toDoc(q[0],q[1]);D.h.move(X,Y,c,q);if(!D)break}
+ try{for(const c of evs.length?evs:[e]){const q=pos(c),[X,Y]=toDoc(q[0],q[1]);D.h.move(X,Y,c,q);if(!D)break}}catch(err){inputFail(err)}
  S.dirty=true});
-function up(e){if(qsFingerUp(e))return;if(IGN.delete(e.pointerId))return;
- if(e.pointerType==='touch'){T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();
-  if(G&&T.size<2){G=null;if(T.size===1&&!fingerDraws()){const[[id,q]]=[...T];PAN={id,x:q.x,y:q.y,vx:S.v.x,vy:S.v.y}}}
+function up(e){if(qsFingerUp(e))return;if(IGN.delete(e.pointerId))return;const off=e.type==='pointercancel'&&e.pointerType==='touch';
+ if(e.pointerType==='touch'){T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();if(off&&TAP)TAP.bad=true;
+  /* con tres dedos, si se levanta uno el gesto sigue con los otros dos desde donde está */
+  if(G){if(T.size>=2)startG();else{G=null;if(T.size===1&&!fingerDraws()){const[[id,q]]=[...T];PAN={id,x:q.x,y:q.y,vx:S.v.x,vy:S.v.y}}}}
   if(!T.size){const tp=TAP;TAP=null;tapEnd(tp)}}
  if(PAN&&PAN.id===e.pointerId)PAN=null;
- if(D&&D.id===e.pointerId){const d=D;D=null;const p=pos(e),[X,Y]=toDoc(p[0],p[1]),u0=U.s[U.s.length-1];try{d.h.up(X,Y,e,p)}catch(err){console.warn(err);toast('Algo salió mal con esa acción')}
+ if(D&&D.id===e.pointerId){if(off){interrupt();return}
+  const d=D;D=null;const p=pos(e),[X,Y]=toDoc(p[0],p[1]),u0=U.s[U.s.length-1];try{d.h.up(X,Y,e,p)}catch(err){inputFail(err)}
   const u1=U.s[U.s.length-1];if(d.ty==='touch'&&d.h===HB&&u1&&u1!==u0)palmMark(d,e,{u:u1});S.dirty=true}}
 /* un contacto que creció hasta parecer la palma: se ignora y se deshace lo que movió */
 function palmDrop(id){IGN.add(id);if(HOLD&&HOLD.id===id)holdStop();if(TAP)TAP.bad=true;
@@ -1469,13 +1552,13 @@ V.addEventListener('wheel',e=>{e.preventDefault();const p=pos(e);if(e.shiftKey){
 const TKEY={v:'mover',m:1,l:2,w:'varita',c:'recorte',i:'gotero',j:'corrector',s:'clon',b:7,e:8,g:9,o:11,t:'texto',u:13,h:'mano',r:'rotvista',z:'zoom'};
 function keyTool(k,sh){const v=TKEY[k];if(v==null)return false;if(typeof v==='string'){setTool(v);return true}
  const g=GR[v],cur=grpTool(v);setTool(sh&&TL[S.tool].g===v?g[(g.indexOf(cur)+1)%g.length]:cur);return true}
-function nudge(dx,dy){const L=curL();if(!L.vis)return;if(hasSel()){if(!tfStart(true))return;S.tf.cx+=dx;S.tf.cy+=dy;tfApply('Mover')}else{S.mv={L,dx,dy,X:0,Y:0};mvCommit()}}
+function nudge(dx,dy){if(!ready())return;const L=curL();if(!L.vis){toast('Esta capa está oculta');return}if(hasSel()){if(!tfStart(true))return;S.tf.cx+=dx;S.tf.cy+=dy;tfApply('Mover')}else{S.mv={L,dx,dy,X:0,Y:0};mvCommit()}}
 function shortcuts(){return{
  z:undo,Sz:redo,y:redo,a:selAll,d:deselect,Sd:reselect,Si:invertSel,t:()=>setTool('transf'),j:()=>layerVia(false),Sj:()=>layerVia(true),
  e:mergeDown,Se:mergeVisible,c:()=>copySel(false),Sc:()=>copySel(true),x:cutSel,n:newFlow,Sn:newLayer,o:()=>$('#fOpen').click(),s:quickSave,Ss:exportDlg,
  '0':()=>fit(),'1':()=>setZoom(1),'+':()=>setZoom(S.v.s*1.25),'=':()=>setZoom(S.v.s*1.25),'-':()=>setZoom(S.v.s/1.25),
  l:adjLevels,m:adjCurves,u:adjHS,b:adjCB,i:adjInvert,SAb:adjBW,Su:adjBW,Sl:autoTone,SAl:autoContrast,AI:imageSizeDlg,Ai:imageSizeDlg,Ac:canvasSizeDlg,
- "'":toggleGrid,Ag:toggleClip,']':()=>moveLayerTo(S.doc.cur+1),'[':()=>moveLayerTo(S.doc.cur-1),'S]':()=>moveLayerTo(S.doc.layers.length-1),'S[':()=>moveLayerTo(0),
+ "'":toggleGrid,Ag:toggleClip,']':layerUp,'[':layerDown,'S]':layerTop,'S[':layerBottom,
  k:settingsDlg}}
 addEventListener('keydown',e=>{
  if(!$('#dlg').hidden)return;
@@ -1483,7 +1566,7 @@ addEventListener('keydown',e=>{
  if(e.target.closest&&e.target.closest('input,select,textarea'))return;
  if(S.d3){d3Key(e);return}
  const k=e.key.length===1?e.key.toLowerCase():e.key,m=e.ctrlKey||e.metaKey,sh=e.shiftKey,al=e.altKey;
- if(m){if(k==='v')return;const f=shortcuts()[(sh?'S':'')+(al?'A':'')+k];if(f){e.preventDefault();closeMenu();try{f()}catch(err){console.warn(err)}}return}
+ if(m){if(k==='v')return;const f=shortcuts()[(sh?'S':'')+(al?'A':'')+k];if(f){e.preventDefault();closeMenu();try{const r=f();if(r&&typeof r.catch==='function')r.catch(err=>console.warn(err))}catch(err){console.warn(err)}}return}
  if(al)return;
  switch(e.key){
   case' ':KEY.sp=true;e.preventDefault();return;
@@ -1699,11 +1782,11 @@ vslider($('#vsOp'),t=>{const c=opCfg();if(!c)return;c.set(Math.max(.01,Math.roun
 function hsv2rgb(h,s,v){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))};return[f(5),f(3),f(1)]}
 function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),n=Math.min(r,g,b),d=M-n;let h=0;if(d){h=M===r?((g-b)/d)%6:M===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,M?d/M:0,M]}
 function hsvOf(hex){const h=rgb2hsv(...hex2rgb(hex));if(h[1]===0||h[2]===0)h[0]=S.hsv[0];return h}
-function setColor(hex,keepHsv){S.fg=hex.toLowerCase();if(!keepHsv)S.hsv=hsvOf(S.fg);tipK='';colorUI();LS.set('color',S.fg);
+function setColor(hex,keepHsv){S.fg=hex.toLowerCase();if(!keepHsv)S.hsv=hsvOf(S.fg);tipK='';colorUI();lsSoon('color',S.fg);
  if(S.te){S.te.t.color=S.fg;textStyle()}S.dirty=true}
-function setBg(hex){S.bg=hex.toLowerCase();LS.set('bg',S.bg);colorUI()}
-function swapColors(){const f=S.fg;S.fg=S.bg;S.bg=f;S.hsv=hsvOf(S.fg);tipK='';LS.set('color',S.fg);LS.set('bg',S.bg);colorUI();if(S.te){S.te.t.color=S.fg;textStyle()}S.dirty=true}
-function defColors(){S.bg='#ffffff';LS.set('bg',S.bg);setColor('#000000')}
+function setBg(hex){S.bg=hex.toLowerCase();lsSoon('bg',S.bg);colorUI()}
+function swapColors(){const f=S.fg;S.fg=S.bg;S.bg=f;S.hsv=hsvOf(S.fg);tipK='';lsSoon('color',S.fg);lsSoon('bg',S.bg);colorUI();if(S.te){S.te.t.color=S.fg;textStyle()}S.dirty=true}
+function defColors(){S.bg='#ffffff';lsSoon('bg',S.bg);setColor('#000000')}
 function colorUI(){const[h,s,v]=S.hsv,hx=$('#hex'),k=$('#svk');$('#cur').style.background=S.fg;if(document.activeElement!==hx)hx.value=S.fg;$('#hue').value=Math.round(h);
  k.style.left=s*100+'%';k.style.top=(1-v)*100+'%';k.style.background=S.fg;$('#cFg').style.background=S.fg;$('#cBg').style.background=S.bg;drawSV()}
 let svH=-1;
@@ -1725,7 +1808,7 @@ $('#sw').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)
 $('#sw').addEventListener('contextmenu',e=>{const b=e.target.closest('[data-c]');if(!b)return;e.preventDefault();setBg(b.dataset.c);flash('Color secundario')});
 $('#cFg').onclick=()=>{if($('#side').classList.contains('off'))toggleSide(true);$('#side').scrollTop=0;const s=$('#secColor');if(s.animate)s.animate([{background:'#3d3e45'},{background:'transparent'}],{duration:700})};
 $('#cBg').onclick=swapColors;$('#cSwap').onclick=swapColors;$('#cDef').onclick=defColors;
-function toggleQM(){if(D)return;if(S.tf)tfApply();if(S.te)textCommit();
+function toggleQM(){if(D||!ready())return;
  if(!S.qm){S.qm=true;if(!S.sel){const n=mkSel();n.x.fillStyle='#fff';n.x.fillRect(0,0,S.doc.w,S.doc.h);setSel(n,'Máscara rápida');S.qmAuto={sel:n,ver:n.ver,top:U.s[U.s.length-1]}}else S.qmAuto=null;flash('Máscara rápida: el rojo no está seleccionado')}
  else{S.qm=false;const q=S.qmAuto;S.qmAuto=null;
   if(q&&S.sel===q.sel&&S.sel.ver===q.ver&&U.s[U.s.length-1]===q.top){U.s.pop();S.sel=null;selChanged();updUndo();renderHist()}else selChanged();
@@ -1740,13 +1823,16 @@ function thumbTo(c,src,isMask){const x=cx(c),d=S.doc,s=Math.min(c.width/d.w,c.he
  if(isMask){x.fillStyle='#000';x.fillRect(ox,oy,w,h)}x.imageSmoothingQuality='medium';let img=src;const q=Math.min(1,512/Math.max(d.w,d.h));
  if(q<.5){const tw=Math.max(1,Math.round(d.w*q)),th=Math.max(1,Math.round(d.h*q));if(!TMB||TMB.width!==tw||TMB.height!==th)TMB=mkCanvas(tw,th);const t=cx(TMB);rs(t);t.clearRect(0,0,tw,th);t.imageSmoothingQuality='medium';t.drawImage(src,0,0,tw,th);img=TMB}
  x.drawImage(img,ox,oy,w,h)}
+const THC=new WeakMap();
+function thumbOf(s,isMask){const d=S.doc,k=s.ver+'|'+d.w+'x'+d.h;let t=THC.get(s);if(!t)THC.set(s,t={c:mkCanvas(104,80),k:''});if(t.k!==k){thumbTo(t.c,s.c,isMask);t.k=k}return t.c}
+const thumbPut=(cv,s,isMask)=>{const x=cx(cv);x.clearRect(0,0,cv.width,cv.height);x.drawImage(thumbOf(s,isMask),0,0)};
 function renderLayers(){const d=S.doc,box=$('#layers');if(!d)return;
  const rows=d.layers.map((L,i)=>{const on=i===d.cur,cl=L.clip&&i>0,vt=(L.vis?'Ocultar':'Mostrar')+' capa';
   return`<div class="ly${on?' on':''}" data-n="${i}"${cl?' style="padding-left:20px"':''}><button type="button" class="vis" title="${vt}" aria-label="${vt}">${ic(L.vis?'eye':'eyeoff')}</button><canvas class="lt${on&&!(L.em&&L.mask)?' act':''}" width="104" height="80" title="Píxeles de la capa"></canvas>${L.mask?`<canvas class="mt${on&&L.em?' act':''}${L.mask.on?'':' moff'}" width="104" height="80" title="Máscara de capa"></canvas>`:''}<span class="nm"></span><span class="bd">${L.d3?'<button type="button" class="e3" title="Editar en 3D" aria-label="Editar en 3D">3D</button>':''}${L.text?'<b>T</b>':''}${fxAny(L.fx)?ic('fx'):''}${L.clip?ic('clip'):''}${L.lock?ic('lock'):''}</span></div>`}).reverse();
  const bt=(d.paperOn?'Ocultar':'Mostrar')+' el fondo';
  rows.push(`<div class="ly bgr"><button type="button" class="vis" data-bgv title="${bt}" aria-label="${bt}">${ic(d.paperOn?'eye':'eyeoff')}</button><span class="sw2" style="background:${d.paperOn?d.paper:'transparent'}"><input type="color" id="paperColor" value="${d.paper}" aria-label="Color del fondo" title="Color del fondo"></span><span class="nm">Fondo</span></div>`);
  box.innerHTML=rows.join('');
- for(const row of box.querySelectorAll('[data-n]')){const L=d.layers[+row.dataset.n];row.querySelector('.nm').textContent=L.name;thumbTo(row.querySelector('.lt'),L.c);const m=row.querySelector('.mt');if(m)thumbTo(m,L.mask.c,1)}
+ for(const row of box.querySelectorAll('[data-n]')){const L=d.layers[+row.dataset.n];row.querySelector('.nm').textContent=L.name;thumbPut(row.querySelector('.lt'),L);const m=row.querySelector('.mt');if(m)thumbPut(m,L.mask,1)}
  propsUI()}
 function propsUI(){const d=S.doc,L=curL(),n=d.layers.length,i=d.cur,bl=$('#lblend');
  $('#lop').value=Math.round(L.op*100);$('#oLop').textContent=Math.round(L.op*100)+'%';
@@ -1757,15 +1843,16 @@ function propsUI(){const d=S.doc,L=curL(),n=d.layers.length,i=d.cur,bl=$('#lblen
 let thT=0;
 function thumbCur(){clearTimeout(thT);thT=setTimeout(thumbRun,350)}
 /* se espera a que no haya un trazo en curso */
-function thumbRun(){thT=0;if(D){thT=setTimeout(thumbRun,350);return}const d=S.doc;if(!d)return;const row=$(`#layers [data-n="${d.cur}"]`);if(!row)return;const L=curL(),c=row.querySelector('.lt'),m=row.querySelector('.mt');if(c)thumbTo(c,L.c);if(m&&L.mask)thumbTo(m,L.mask.c,1)}
-function selectLayer(i,em){const d=S.doc,L=d.layers[i];if(!L)return;if(S.d3){if(S.d3.L===L)return;d3Close(true)}if(S.tf)tfApply();if(S.te)textCommit();
+function thumbRun(){thT=0;if(D){thT=setTimeout(thumbRun,350);return}const d=S.doc;if(!d)return;const row=$(`#layers [data-n="${d.cur}"]`);if(!row)return;const L=curL(),c=row.querySelector('.lt'),m=row.querySelector('.mt');if(c)thumbPut(c,L);if(m&&L.mask)thumbPut(m,L.mask,1)}
+function selectLayer(i,em){const d=S.doc,L=d.layers[i];if(!L||S.d3&&S.d3.L===L)return;
+ if(L!==curL()||em!==null&&L.mask&&!!em!==!!L.em){if(!ready())return;i=d.layers.indexOf(L);if(i<0)return}
  const was=d.cur!==i||!!L.em!==(em!==null&&L.mask?em:!!L.em);d.cur=i;if(em!==null&&L.mask)L.em=em;if(!L.mask)L.em=false;
  if(was){renderLayers();renderOpts();if(em!==null&&L.mask)flash(L.em?'Pintando la máscara':'Pintando la capa')}}
 let lastTap={n:-1,t:0},dragged=false;
 $('#layers').addEventListener('click',e=>{if(dragged){dragged=false;return}const d=S.doc;
  if(e.target.closest('[data-bgv]')){d.paperOn=!d.paperOn;meta();renderLayers();S.dirty=true;sched();return}
  const row=e.target.closest('[data-n]');if(!row)return;const i=+row.dataset.n,L=d.layers[i];if(!L)return;
- if(e.target.closest('.e3')){d3Open(L);return}
+ if(e.target.closest('.e3')){if(!busyM())d3Open(L);return}
  if(e.target.closest('.vis')){L.vis=!L.vis;meta();renderLayers();S.dirty=true;sched();return}
  const mt=e.target.closest('.mt'),lt=e.target.closest('.lt');
  if((e.ctrlKey||e.metaKey)&&(mt||lt)){selFromLayer(i,mt?'mask':'px');return}
@@ -1776,23 +1863,23 @@ $('#layers').addEventListener('input',e=>{if(e.target.id!=='paperColor')return;c
 $('#layers').addEventListener('change',e=>{if(e.target.id!=='paperColor')return;meta();renderLayers();sched()});
 function dropTarget(y){const rows=[...$('#layers').querySelectorAll('[data-n]')];for(const r of rows){const b=r.getBoundingClientRect();if(y<b.bottom)return{r,above:y<b.top+b.height/2}}const l=rows[rows.length-1];return l?{r:l,above:false}:null}
 {let dr=null;const box=$('#layers'),clean=()=>{for(const r of box.querySelectorAll('.drag,.dropA,.dropB'))r.classList.remove('drag','dropA','dropB')};
- box.addEventListener('pointerdown',e=>{const c=e.target.closest('.lt,.mt');if(!c||e.button>0)return;const row=c.closest('[data-n]');dr={id:e.pointerId,row,i:+row.dataset.n,y:e.clientY,on:false}});
+ box.addEventListener('pointerdown',e=>{const c=e.target.closest('.lt,.mt');if(!c||e.button>0)return;const row=c.closest('[data-n]');dr={id:e.pointerId,row,L:S.doc.layers[+row.dataset.n],y:e.clientY,on:false}});
  box.addEventListener('pointermove',e=>{if(!dr||e.pointerId!==dr.id)return;
   if(!dr.on){if(Math.abs(e.clientY-dr.y)<8)return;dr.on=true;dr.row.classList.add('drag');try{box.setPointerCapture(e.pointerId)}catch(_){}}
   for(const r of box.querySelectorAll('.dropA,.dropB'))r.classList.remove('dropA','dropB');
   const t=dropTarget(e.clientY);if(t&&t.r!==dr.row)t.r.classList.add(t.above?'dropA':'dropB');
   const b=box.getBoundingClientRect();if(e.clientY<b.top+28)box.scrollTop-=10;else if(e.clientY>b.bottom-28)box.scrollTop+=10});
  const end=e=>{if(!dr||e.pointerId!==dr.id)return;const g=dr;dr=null;if(!g.on)return;dragged=true;setTimeout(()=>{dragged=false},120);clean();
-  if(e.type!=='pointerup')return;const t=dropTarget(e.clientY);if(!t||t.r===g.row)return;
-  const from=g.i,j0=+t.r.dataset.n,j=j0>from?j0-1:j0,to=clamp(t.above?j+1:j,0,S.doc.layers.length-1);if(to===from)return;
+  if(e.type!=='pointerup')return;const Ls=S.doc.layers,t=dropTarget(e.clientY),B=t&&Ls[+t.r.dataset.n];if(!B||B===g.L||!Ls.includes(g.L)||!ready())return;
+  const from=Ls.indexOf(g.L),j0=Ls.indexOf(B);if(from<0||j0<0)return;const j=j0>from?j0-1:j0,to=clamp(t.above?j+1:j,0,Ls.length-1);if(to===from)return;
   selectLayer(from,null);moveLayerTo(to)};
  box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end)}
 let opOld=null;
-$('#lop').addEventListener('input',e=>{const L=curL();if(!opOld||opOld.L!==L)opOld={L,op:L.op};L.op=e.target.value/100;$('#oLop').textContent=e.target.value+'%';S.dirty=true});
+$('#lop').addEventListener('input',e=>{if(busyM()){propsUI();return}const L=curL();if(!opOld||opOld.L!==L)opOld={L,op:L.op};L.op=e.target.value/100;$('#oLop').textContent=e.target.value+'%';S.dirty=true});
 $('#lop').addEventListener('change',()=>{const o=opOld;opOld=null;if(o&&o.L.op!==o.op){pushU({t:'lay',L:o.L,p:{op:o.op}},'Opacidad de capa');meta();sched()}});
-$('#lblend').addEventListener('change',e=>{const L=curL(),v=BLENDS[e.target.value]?e.target.value:'source-over';if(v===L.blend)return;pushU({t:'lay',L,p:{blend:L.blend}},'Modo de fusión');L.blend=v;meta();S.dirty=true;sched()});
+$('#lblend').addEventListener('change',e=>{if(busyM()){propsUI();return}const L=curL(),v=BLENDS[e.target.value]?e.target.value:'source-over';if(v===L.blend)return;pushU({t:'lay',L,p:{blend:L.blend}},'Modo de fusión');L.blend=v;meta();S.dirty=true;sched()});
 $('#llock').onclick=()=>toggleLock();$('#lclip').onclick=()=>toggleClip();
-$('#lUp').onclick=()=>moveLayerTo(S.doc.cur+1);$('#lDown').onclick=()=>moveLayerTo(S.doc.cur-1);
+$('#lUp').onclick=()=>layerUp();$('#lDown').onclick=()=>layerDown();
 $('#lClear').onclick=()=>clearSel();
 $('#lAdd').onclick=()=>newLayer();$('#lDup').onclick=()=>dupLayer();$('#lFx').onclick=()=>fxDlg();$('#lMerge').onclick=()=>mergeDown();$('#lDel').onclick=()=>delLayer();
 function maskItems(){const L=curL(),m=L.mask;return['#Máscara de capa',
@@ -1857,10 +1944,10 @@ function menuDefs(){const hs=()=>!!S.doc&&hasSel(),ms=()=>!!curL().mask,top=()=>
   ['Estilo de capa…','',fxDlg],['Máscara de recorte','Alt+Ctrl+G',toggleClip,bot,()=>curL().clip],['Bloquear transparencia','',toggleLock,null,()=>curL().lock],
   '#Capa 3D',['Editar en 3D','',()=>d3Open(curL()),()=>!!curL().d3],['Exportar modelo 3D (.glb)','',()=>d3ExportGlb(curL()),()=>!!curL().d3],
   ['Rasterizar capa','',()=>rasterize(curL()),()=>!!(curL().text||curL().d3)],'-',
-  ['Traer al frente','Mayús+Ctrl+]',()=>moveLayerTo(S.doc.layers.length-1),top],['Subir','Ctrl+]',()=>moveLayerTo(S.doc.cur+1),top],
-  ['Bajar','Ctrl+[',()=>moveLayerTo(S.doc.cur-1),bot],['Enviar al fondo','Mayús+Ctrl+[',()=>moveLayerTo(0),bot],'-',
+  ['Traer al frente','Mayús+Ctrl+]',layerTop,top],['Subir','Ctrl+]',layerUp,top],
+  ['Bajar','Ctrl+[',layerDown,bot],['Enviar al fondo','Mayús+Ctrl+[',layerBottom,bot],'-',
   ['Combinar hacia abajo','Ctrl+E',mergeDown,bot],['Combinar visibles','Mayús+Ctrl+E',mergeVisible,()=>S.doc.layers.length>1],['Acoplar imagen','',flatten]]],
- ['Selección',[['Todo','Ctrl+A',selAll],['Deseleccionar','Ctrl+D',deselect,hs],['Volver a seleccionar','Mayús+Ctrl+D',reselect,()=>!!S.lastSel],['Invertir','Mayús+Ctrl+I',invertSel],'-',
+ ['Selección',[['Todo','Ctrl+A',selAll],['Deseleccionar','Ctrl+D',deselect,hs],['Volver a seleccionar','Mayús+Ctrl+D',reselect,lastOk],['Invertir','Mayús+Ctrl+I',invertSel],'-',
   ['Cargar desde la capa','',()=>selFromLayer(S.doc.cur,'px')],['Cargar desde la máscara','',()=>selFromLayer(S.doc.cur,'mask'),ms],'-',
   '#Modificar',['Expandir…','',()=>selModify('expand'),hs],['Contraer…','',()=>selModify('contract'),hs],['Borde…','',()=>selModify('border'),hs],['Suavizar…','',()=>selModify('smooth'),hs],['Calar…','',selFeather,hs],'-',
   ['Modo máscara rápida','Q',toggleQM,null,()=>S.qm]]],
@@ -1923,8 +2010,11 @@ function aboutDlg(){const f=mk('div'),where=Store.mode==='cloud'?'en tu cuenta d
  return dialog('Acerca de Trazo',f,[{t:'Cerrar',c:'pri',v:true}])}
 
 /* ---------- base para ajustes y filtros ---------- */
-function busyM(){if(S.modal){toast('Primero acepta o cancela el ajuste abierto');return true}return false}
+/* S.modal: un ajuste abierto, o un trabajo que no deja tocar el dibujo (m: qué avisar) */
+function busyM(){if(S.modal){toast(S.modal.m||'Primero acepta o cancela el ajuste abierto');return true}return false}
 function settle(){if(S.d3)d3Close(true);if(D)interrupt();if(S.vx)vxDone(false);if(S.vs)vsCommit();if(S.tf)tfApply();if(S.te)textCommit();if(S.poly)polyCancel()}
+/* antes de cambiar el dibujo: con un ajuste abierto avisa y no deja; si no, termina lo que esté a medias */
+function ready(){if(busyM())return false;settle();return true}
 function procTarget(){const tg=target();return canEdit(tg)?tg:null}
 function selR(){const b=S.selBB;return b?clipR([b.x,b.y,b.x+b.w,b.y+b.h]):null}
 function regionOf(tg){return hasSel()&&tg.k!=='sel'?selR()||fullR():fullR()}
@@ -1947,8 +2037,8 @@ function composeR(X,orig,out,r,tg){X.save();rs(X);X.clearRect(r.x,r.y,r.w,r.h);
   X.globalCompositeOperation='destination-out';X.drawImage(S.sel.c,r.x,r.y,r.w,r.h,r.x,r.y,r.w,r.h);X.globalCompositeOperation='lighter';X.drawImage(MC,r.x,r.y,r.w,r.h,r.x,r.y,r.w,r.h)}
  else X.drawImage(out,r.x,r.y);
  X.restore()}
-function commitOp(tg,r,orig,out,title){const s=tg.s;pushU({t:'px',L:s,r,d:orig},title);composeR(s.x,orig,out,r,tg);touch(s);if(s===S.sel)selChanged();thumbCur();S.dirty=true;sched();hideHint()}
-function runOp(title,op,P){settle();if(busyM())return;const tg=procTarget();if(!tg)return;P=P||{};
+function commitOp(tg,r,orig,out,title){const s=tg.s;pushPx(tg,r,orig,title);composeR(s.x,orig,out,r,tg);pxDone(s);hideHint()}
+function runOp(title,op,P){if(!ready())return;const tg=procTarget();if(!tg)return;P=P||{};
  const r=regionOf(tg),orig=snap(tg.s,r),p=op.pad?Math.ceil(op.pad(P)):0;let out;
  try{out=fromWork(op.fn(workSrc(tg,r,p),P,{r,p,tg}),tg,p,r,orig)}catch(e){console.warn(e);toast('No se pudo aplicar «'+title+'»');return}
  commitOp(tg,r,orig,out,title)}
@@ -1964,7 +2054,7 @@ function ctrlEl(c,P,ch){
  const toV=t=>{const v=pw?c.min+(c.max-c.min)*Math.pow(t/1000,pw):t;return+(Math.round(v/st)*st).toFixed(4)},toT=v=>pw?Math.round(Math.pow(clamp((v-c.min)/(c.max-c.min),0,1),1/pw)*1000):v;
  i.type='range';if(pw){i.min=0;i.max=1000;i.step=1}else{i.min=c.min;i.max=c.max;i.step=st}i.value=toT(c.v);o.textContent=f(c.v);
  i.oninput=()=>{const v=toV(+i.value);P[c.k]=v;o.textContent=f(v);ch()};w.append(c.l,i,o);w._set=v=>{i.value=toT(v);P[c.k]=v;o.textContent=f(v)};return w}
-function previewOp(title,ctrls,op,o={}){settle();if(busyM())return;const tg=procTarget();if(!tg)return;
+function previewOp(title,ctrls,op,o={}){if(!ready())return;const tg=procTarget();if(!tg)return;
  const doc=S.doc,r=regionOf(tg),s=tg.s,orig=snap(s,r),P={},tok={},pc=tmpC('pw'),px=cx(pc);
  let wk=null,wp=-1,w0=null,out=null,pend=0,stale=true;
  const work=p=>{if(!wk||wp!==p){wk=workSrc(tg,r,p);wp=p}return wk};
@@ -2057,7 +2147,9 @@ const OPS={
   return cpu(s,a=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++){const dx=x+.5-X0,dy=y+.5-Y0,d=Math.hypot(dx,dy);if(d>=R)continue;
    const t=1-d/R,th=ang*t*t,c=Math.cos(th),sn=Math.sin(th),sx=X0+c*dx-sn*dy-.5,sy=Y0+sn*dx+c*dy-.5,x0=Math.floor(sx),y0=Math.floor(sy),fx=sx-x0,fy=sy-y0;
    const xa=clamp(x0,0,W-1),xb=clamp(x0+1,0,W-1),ya=clamp(y0,0,H-1),yb=clamp(y0+1,0,H-1),p00=(ya*W+xa)*4,p10=(ya*W+xb)*4,p01=(yb*W+xa)*4,p11=(yb*W+xb)*4,i=(y*W+x)*4;
-   for(let k=0;k<4;k++)a[i+k]=(o[p00+k]*(1-fx)+o[p10+k]*fx)*(1-fy)+(o[p01+k]*(1-fx)+o[p11+k]*fx)*fy}})}},
+   /* se mezcla con la opacidad de cada píxel: el color de los transparentes (negro) no debe manchar las orillas */
+   const w0=(1-fx)*(1-fy)*o[p00+3],w1=fx*(1-fy)*o[p10+3],w2=(1-fx)*fy*o[p01+3],w3=fx*fy*o[p11+3],A=w0+w1+w2+w3;a[i+3]=A;
+   if(A>0)for(let k=0;k<3;k++)a[i+k]=(o[p00+k]*w0+o[p10+k]*w1+o[p01+k]*w2+o[p11+k]*w3)/A}})}},
  clouds:{fn(s,P){const W=s.width,H=s.height,c=mkCanvas(W,H),x=cx(c),rnd=lcg(P.seed),base=Math.max(W,H);x.fillStyle='#000';x.fillRect(0,0,W,H);
   x.globalCompositeOperation='lighter';x.imageSmoothingQuality='high';let amp=.5;
   for(let o=0;o<8;o++){const cells=2<<o,cw=base/cells,gw=Math.ceil(W/cw)+2,gh=Math.ceil(H/cw)+2,g=mkCanvas(gw,gh),gx=cx(g),img=gx.createImageData(gw,gh);
@@ -2124,13 +2216,13 @@ function fVignette(){previewOp('Viñeta',[{k:'a',l:'Cantidad',min:-100,max:100,v
 
 /* ---------- lienzo y documento ---------- */
 /* geo {dx,dy,kx,ky,rr}: cómo se mueve el marco de las capas 3D; sin geo, dejan de ser 3D. rr: volver a dibujarlas al nuevo tamaño */
-function docOp(label,w,h,draw,txt,geo){settle();if(busyM())return false;const d=S.doc;w=clamp(Math.round(w),1,8192);h=clamp(Math.round(h),1,8192);
+function docOp(label,w,h,draw,txt,geo){if(!ready())return false;const d=S.doc;w=clamp(Math.round(w),1,8192);h=clamp(Math.round(h),1,8192);
  const st=docState();
  for(const L of d.layers){const c=mkCanvas(w,h),x=cx(c);draw(L.c,x,false);rs(x);L.c=c;L.x=x;L._fxc=null;touch(L);
   if(L.mask){const m=L.mask,mc=mkCanvas(w,h),mx=cx(mc);draw(m.c,mx,true);rs(mx);m.c=mc;m.x=mx;touch(m)}
-  if(L.text)L.text=txt?txt({...L.text}):null;
+  if(L.text){const t=txt?txt({...L.text}):null;if(t&&FBK.has(L.text))FBK.add(t);L.text=t}
   if(L.d3){const v=L.d3.vp;L.d3=geo?{...L.d3,vp:[Math.round(v[0]*geo.kx+geo.dx),Math.round(v[1]*geo.ky+geo.dy),Math.max(1,Math.round(v[2]*geo.kx)),Math.max(1,Math.round(v[3]*geo.ky))]}:null}}
- d.w=w;d.h=h;S.sel=null;S.cs=null;S.co=null;scratch(w,h);selChanged();
+ d.w=w;d.h=h;S.sel=S.lastSel=null;S.cs=null;S.co=null;scratch(w,h);selChanged();
  if(geo&&geo.rr)for(const L of d.layers)if(L.d3)try{d3Paint(L)}catch(e){console.warn(e)}
  pushU({t:'doc',st},label);meta();fit(1);if(S.tool==='recorte')S.crop=fullR();after();return true}
 function cropTo(r,label){return docOp(label||'Recortar',r.w,r.h,(src,x)=>x.drawImage(src,-r.x,-r.y),t=>({...t,x:t.x-r.x,y:t.y-r.y}),{dx:-r.x,dy:-r.y,kx:1,ky:1})}
@@ -2174,44 +2266,54 @@ function imageSizeDlg(o){const d=S.doc,f=mk('div'),R=d.w/d.h,d0=docDpi(d),nf=o==
 function rotCanvas(deg){const d=S.doc,sw=deg%180!==0,w=sw?d.h:d.w,h=sw?d.w:d.h;
  docOp(deg===180?'Girar lienzo 180°':deg>0?'Girar lienzo 90°':'Girar lienzo −90°',w,h,(src,x)=>{x.translate(w/2,h/2);x.rotate(deg*Math.PI/180);x.drawImage(src,-src.width/2,-src.height/2)},null)}
 function flipCanvas(ax){const d=S.doc;docOp(ax==='h'?'Voltear lienzo horizontal':'Voltear lienzo vertical',d.w,d.h,(src,x)=>{if(ax==='h'){x.translate(d.w,0);x.scale(-1,1)}else{x.translate(0,d.h);x.scale(1,-1)}x.drawImage(src,0,0)},null)}
-function cropToSel(){if(!hasSel())return;const b=S.selBB;cropTo({x:b.x,y:b.y,w:b.w,h:b.h},'Recortar a la selección')}
-function trimEmpty(){const d=S.doc;let B=null;for(const L of d.layers){if(!L.vis)continue;const b=contentBB(L.c);if(!b)continue;
+function cropToSel(){if(!hasSel()||!ready()||!hasSel())return;const b=S.selBB;cropTo({x:b.x,y:b.y,w:b.w,h:b.h},'Recortar a la selección')}
+function trimEmpty(){if(!ready())return;const d=S.doc;let B=null;for(const L of d.layers){if(!L.vis)continue;const b=contentBB(L.c);if(!b)continue;
   B=B?[Math.min(B[0],b.x),Math.min(B[1],b.y),Math.max(B[2],b.x+b.w),Math.max(B[3],b.y+b.h)]:[b.x,b.y,b.x+b.w,b.y+b.h]}
  if(!B){toast('No hay nada dibujado');return}if(!B[0]&&!B[1]&&B[2]===d.w&&B[3]===d.h){toast('No hay bordes transparentes que quitar');return}
  cropTo({x:B[0],y:B[1],w:B[2]-B[0],h:B[3]-B[1]},'Quitar bordes transparentes')}
 
 /* ---------- capas ---------- */
 function insertLayer(L,i,label){const d=S.doc;d.layers.splice(i,0,L);d.cur=i;pushU({t:'add',L,i},label||'Nueva capa');touch(L);meta();after();renderOpts()}
-function lname(){let n=0;for(const L of S.doc.layers){const m=/^Capa (\d+)$/.exec(L.name);if(m)n=Math.max(n,+m[1])}return'Capa '+(n+1)}
-function newLayer(){settle();const d=S.doc;insertLayer(mkLayer(lname(),d.w,d.h),d.cur+1,'Nueva capa')}
-function dupLayer(){settle();const d=S.doc,s=curL(),L=mkLayer((s.name+' copia').slice(0,40),d.w,d.h);L.x.drawImage(s.c,0,0);
- Object.assign(L,{op:s.op,blend:s.blend,lock:s.lock,clip:s.clip,vis:s.vis,em:s.em,text:s.text&&{...s.text},fx:s.fx&&JSON.parse(JSON.stringify(s.fx)),d3:s.d3});
+/* lugar de una capa nueva encima de la actual, sin meterse entre una capa y las que se recortan a ella */
+function aboveGroup(){const Ls=S.doc.layers;let i=S.doc.cur+1;while(i<Ls.length&&Ls[i].clip)i++;return i}
+/* la capa a la que se recorta la capa i, o null si no se recorta */
+function clipBase(i){const Ls=S.doc.layers;if(!i||!Ls[i].clip)return null;while(i>0&&Ls[i].clip)i--;return Ls[i]}
+const LNAME=40;
+/* «Capa 4»: el número que sigue al más alto que haya */
+function lname(base='Capa'){let n=0;for(const L of S.doc.layers){const t=L.name;if(t.startsWith(base+' ')&&/^\d+$/.test(t.slice(base.length+1)))n=Math.max(n,+t.slice(base.length+1))}return base+' '+(n+1)}
+/* dentro de un grupo de recorte, la capa nueva también se recorta */
+function newLayer(){if(!ready())return;const d=S.doc,L=mkLayer(lname(),d.w,d.h),up=d.layers[d.cur+1];L.clip=!!(up&&up.clip);insertLayer(L,d.cur+1,'Nueva capa')}
+function dupLayer(){if(!ready())return;const d=S.doc,s=curL(),L=mkLayer((s.name+' copia').slice(0,LNAME),d.w,d.h);L.x.drawImage(s.c,0,0);
+ Object.assign(L,{op:s.op,blend:s.blend,lock:s.lock,clip:s.clip,vis:s.vis,em:s.em,text:s.text&&cpText(s.text),fx:s.fx,d3:s.d3});
  if(s.mask){L.mask=mkMask(d.w,d.h);L.mask.x.drawImage(s.mask.c,0,0);L.mask.on=s.mask.on}insertLayer(L,d.cur+1,'Duplicar capa')}
 function delLayer(){if(busyM())return;if(S.d3)d3Close(true);if(S.vx)vxDone(false);if(S.vs)vsCommit();const d=S.doc;if(d.layers.length<2){toast('Tiene que quedar al menos una capa');return}if(D)interrupt();if(S.tf)tfCancel();if(S.te)textCancel();
  const i=d.cur,L=d.layers[i];d.layers.splice(i,1);d.cur=Math.max(0,i-1);pushU({t:'del',L,i},'Borrar capa');meta();after();renderOpts();toast('Capa borrada',{t:'Deshacer',f:undo})}
-async function renameLayer(L){if(!L)return;const v=await prompt2('Nombre de la capa',L.name);if(!v||v===L.name)return;pushU({t:'lay',L,p:{name:L.name}},'Cambiar nombre');L.name=v.slice(0,40);meta();renderLayers();sched()}
-function moveLayerTo(k){if(busyM())return;const d=S.doc,i=d.cur;k=clamp(k,0,d.layers.length-1);if(k===i)return;settle();const[x]=d.layers.splice(i,1);d.layers.splice(k,0,x);d.cur=k;pushU({t:'mv',a:i,b:k},'Ordenar capas');meta();after()}
-function layerVia(cut){if(busyM())return;settle();const d=S.doc,s=curL();
+async function renameLayer(L){if(!L)return;const v=await prompt2('Nombre de la capa',L.name);if(!v||v===L.name||!S.doc.layers.includes(L))return;pushU({t:'lay',L,p:{name:L.name}},'Cambiar nombre');L.name=v.slice(0,LNAME);meta();renderLayers();sched()}
+/* primero se termina lo que esté a medias (puede agregar una capa) y después se cuenta el lugar */
+const layerUp=()=>{if(ready())moveLayerTo(S.doc.cur+1)},layerDown=()=>{if(ready())moveLayerTo(S.doc.cur-1)},layerTop=()=>{if(ready())moveLayerTo(S.doc.layers.length-1)},layerBottom=()=>{if(ready())moveLayerTo(0)};
+function moveLayerTo(k){const d=S.doc,i=d.cur;k=clamp(k,0,d.layers.length-1);if(k===i)return;const[x]=d.layers.splice(i,1);d.layers.splice(k,0,x);d.cur=k;pushU({t:'mv',a:i,b:k},'Ordenar capas');meta();after()}
+function layerVia(cut){if(!ready())return;const d=S.doc,s=curL();
  if(!hasSel()){if(cut){toast('Primero selecciona lo que quieres cortar');return}dupLayer();return}
- if(!s.vis){toast('Esta capa está oculta');return}if(s.text||(cut&&s.d3))rasterize(s,1);
- const L=mkLayer(lname(),d.w,d.h),l=[];L.x.drawImage(s.c,0,0);L.x.globalCompositeOperation='destination-in';L.x.drawImage(S.sel.c,0,0);L.x.globalCompositeOperation='source-over';
+ if(!s.vis){toast('Esta capa está oculta');return}
+ const L=mkLayer(lname(),d.w,d.h),l=cut?toPixels(s):[];L.x.drawImage(s.c,0,0);L.x.globalCompositeOperation='destination-in';L.x.drawImage(S.sel.c,0,0);L.x.globalCompositeOperation='source-over';
  if(cut){const r=selR();l.push({t:'px',L:s,r,d:snap(s,r)});s.x.globalCompositeOperation='destination-out';s.x.drawImage(S.sel.c,0,0);s.x.globalCompositeOperation='source-over';touch(s)}
- const i=d.cur+1;d.layers.splice(i,0,L);d.cur=i;l.push({t:'add',L,i});pushU({t:'grp',l},cut?'Capa vía cortar':'Capa vía copiar');touch(L);meta();after();renderOpts()}
-function addMask(mode){if(busyM())return;settle();const d=S.doc,L=curL();if(L.mask){toast('Esta capa ya tiene máscara');return}
+ const i=aboveGroup();d.layers.splice(i,0,L);d.cur=i;l.push({t:'add',L,i});pushU({t:'grp',l},cut?'Capa vía cortar':'Capa vía copiar');touch(L);meta();after();renderOpts()}
+function addMask(mode){if(!ready())return;const d=S.doc,L=curL();if(L.mask){toast('Esta capa ya tiene máscara');return}
  const m=mkMask(d.w,d.h,mode!=='hide'),l=[{t:'lay',L,p:{mask:null,em:L.em}}];
  if(mode==='sel'&&hasSel()){m.x.clearRect(0,0,d.w,d.h);m.x.drawImage(S.sel.c,0,0);l.push({t:'sel',s:S.sel});S.lastSel=S.sel;S.sel=null;selChanged()}
  L.mask=m;L.em=true;pushU({t:'grp',l},'Añadir máscara');meta();after();renderOpts();flash('Pintando la máscara: negro oculta, blanco muestra')}
-function maskToggle(){const L=curL(),m=L.mask;if(!m)return;pushU({t:'lay',L:m,p:{on:m.on}},m.on?'Desactivar máscara':'Activar máscara');m.on=!m.on;meta();after()}
-function maskApply(){if(busyM())return;settle();const L=curL(),m=L.mask;if(!m)return;if(L.text||L.d3)rasterize(L,1);const r=fullR(),l=[{t:'px',L,r,d:snap(L,r)},{t:'lay',L,p:{mask:m,em:L.em}}];
+function maskToggle(){if(!ready())return;const L=curL(),m=L.mask;if(!m)return;pushU({t:'lay',L:m,p:{on:m.on}},m.on?'Desactivar máscara':'Activar máscara');m.on=!m.on;meta();after()}
+function maskApply(){if(!ready())return;const L=curL(),m=L.mask;if(!m)return;const r=fullR(),l=[{t:'px',L,r,d:snap(L,r)},...toPixels(L),{t:'lay',L,p:{mask:m,em:L.em}}];
  if(m.on){L.x.globalCompositeOperation='destination-in';L.x.drawImage(m.c,0,0);L.x.globalCompositeOperation='source-over'}
  L.mask=null;L.em=false;touch(L);pushU({t:'grp',l},'Aplicar máscara');meta();after();renderOpts()}
-function maskDelete(){if(busyM())return;settle();const L=curL(),m=L.mask;if(!m)return;pushU({t:'lay',L,p:{mask:m,em:L.em}},'Eliminar máscara');L.mask=null;L.em=false;meta();after();renderOpts()}
+function maskDelete(){if(!ready())return;const L=curL(),m=L.mask;if(!m)return;pushU({t:'lay',L,p:{mask:m,em:L.em}},'Eliminar máscara');L.mask=null;L.em=false;meta();after();renderOpts()}
 function invertAlpha(s){const d=S.doc,c=copyC(s.c),x=s.x;rs(x);x.clearRect(0,0,d.w,d.h);x.fillStyle='#fff';x.fillRect(0,0,d.w,d.h);x.globalCompositeOperation='destination-out';x.drawImage(c,0,0);x.globalCompositeOperation='source-over';touch(s)}
-function maskInvert(){if(busyM())return;settle();const L=curL(),m=L.mask;if(!m)return;const r=fullR();pushU({t:'px',L:m,r,d:snap(m,r)},'Invertir máscara');invertAlpha(m);meta();after()}
-function toggleClip(){const d=S.doc,L=curL();if(d.cur===0&&!L.clip){toast('La capa de abajo del todo no puede recortarse');return}pushU({t:'lay',L,p:{clip:L.clip}},L.clip?'Quitar máscara de recorte':'Máscara de recorte');L.clip=!L.clip;meta();after();flash(L.clip?'Recortada a la capa de abajo':'Sin recorte')}
-function toggleLock(){const L=curL();pushU({t:'lay',L,p:{lock:L.lock}},L.lock?'Desbloquear transparencia':'Bloquear transparencia');L.lock=!L.lock;meta();after();flash(L.lock?'Transparencia bloqueada':'Transparencia libre')}
-function fxDlg(){if(busyM())return;settle();const L=curL(),old=L.fx?JSON.parse(JSON.stringify(L.fx)):null,f={};
- for(const k in FX0)f[k]=Object.assign({},FX0[k],old&&old[k]||{});L.fx=f;const tok={};S.modal=tok;S.dirty=true;
+function maskInvert(){if(!ready())return;const L=curL(),m=L.mask;if(!m)return;const r=fullR();pushU({t:'px',L:m,r,d:snap(m,r)},'Invertir máscara');invertAlpha(m);meta();after()}
+function toggleClip(){if(!ready())return;const d=S.doc,L=curL();if(d.cur===0&&!L.clip){toast('La capa de abajo del todo no puede recortarse');return}pushU({t:'lay',L,p:{clip:L.clip}},L.clip?'Quitar máscara de recorte':'Máscara de recorte');L.clip=!L.clip;meta();after();flash(L.clip?'Recortada a la capa de abajo':'Sin recorte')}
+function toggleLock(){if(!ready())return;const L=curL();pushU({t:'lay',L,p:{lock:L.lock}},L.lock?'Desbloquear transparencia':'Bloquear transparencia');L.lock=!L.lock;meta();after();flash(L.lock?'Transparencia bloqueada':'Transparencia libre')}
+/* S.fxo: el estilo que tenía la capa mientras el diálogo muestra otro; si se guarda en ese momento, se guarda este */
+function fxDlg(){if(!ready())return;const L=curL(),old=L.fx,f={};
+ for(const k in FX0)f[k]=Object.assign({},FX0[k],old&&old[k]||{});L.fx=f;const tok={};S.modal=tok;S.fxo={L,fx:old};S.dirty=true;
  const box=mk('div'),SEC=[['sh','Sombra paralela',[['c','Color'],['o','Opacidad',0,100,'%',100],['a','Ángulo',-180,180,'°',1],['d','Distancia',0,200,' px',1],['b','Desenfoque',0,100,' px',1]]],
   ['gl','Resplandor exterior',[['c','Color'],['o','Opacidad',0,100,'%',100],['b','Tamaño',1,150,' px',1]]],['st','Trazo',[['c','Color'],['w','Grosor',1,40,' px',1]]],['co','Superposición de color',[['c','Color'],['o','Opacidad',0,100,'%',100]]]];
  for(const[k,t,rows]of SEC){const sec=mk('div','fxs'),hd=mk('label','row'),cb=mk('input'),sp=mk('span');hd.style.minHeight='40px';cb.type='checkbox';cb.checked=f[k].on;sp.textContent=t;sp.style.fontWeight='700';hd.append(cb,sp);sec.append(hd);
@@ -2221,27 +2323,36 @@ function fxDlg(){if(busyM())return;settle();const L=curL(),old=L.fx?JSON.parse(J
    else{const o=mk('output'),v=Math.round(f[k][p]*sc);i.type='range';i.min=a;i.max=b;i.value=v;o.textContent=v+u;i.oninput=()=>{f[k][p]=+i.value/sc;o.textContent=i.value+u;on()};w.append(l,i,o)}
    sec.append(w)}
   box.append(sec)}
- const fin=ok=>{if(S.modal===tok)S.modal=false;const now=fxAny(f)?f:null;L.fx=old;
+ const fin=ok=>{if(S.modal===tok)S.modal=false;S.fxo=null;const now=fxAny(f)?f:null;L.fx=old;
+  if(!S.doc.layers.includes(L))return;
   if(ok&&JSON.stringify(now)!==JSON.stringify(old)){pushU({t:'lay',L,p:{fx:old}},'Estilo de capa');L.fx=now}
   L._fxc=null;meta();renderLayers();S.dirty=true;sched()};
  dialog('Estilo de capa: '+L.name,box,[{t:'Cancelar',v:false},{t:'Aceptar',c:'pri',v:true}],{float:true,onClose:v=>fin(!!v)})}
-function mergeDown(){if(busyM())return;settle();const d=S.doc,i=d.cur;if(i<1){toast('No hay ninguna capa debajo');return}
- const up=d.layers[i],lo=d.layers[i-1];if(!up.vis||!lo.vis){toast('Las dos capas tienen que estar visibles para combinarlas');return}
- const r=fullR(),l=[{t:'px',L:lo,r,d:snap(lo,r)},{t:'lay',L:lo,p:{mask:lo.mask,fx:lo.fx,em:lo.em,text:lo.text,d3:lo.d3}}],c=mkCanvas(d.w,d.h);
- drawDoc(cx(c),{layers:[Object.assign({},lo,{op:1,blend:'source-over',clip:false,vis:true,_fxc:null}),up]});
- rs(lo.x);lo.x.clearRect(0,0,d.w,d.h);lo.x.drawImage(c,0,0);lo.mask=null;lo.fx=null;lo.em=false;lo.text=null;lo.d3=null;lo._fxc=null;touch(lo);
+/* la capa y la de abajo quedan en una sola que se ve igual que las dos: si las dos se recortan a la misma, la combinada se sigue
+   recortando; si no, cada una se recorta antes de combinar. La opacidad de la de abajo pasa a los píxeles (salvo que se mezcle con
+   lo de más abajo: entonces conserva su modo y su opacidad) */
+function mergeDown(){if(!ready())return;const d=S.doc,i=d.cur;if(i<1){toast('No hay ninguna capa debajo');return}
+ const up=d.layers[i],lo=d.layers[i-1],uB=clipBase(i),lB=clipBase(i-1),jun=!!uB&&uB===lB,fade=lo.blend==='source-over';
+ if(!up.vis||!lo.vis||!jun&&lB&&!lB.vis){toast('Las dos capas tienen que estar visibles para combinarlas');return}
+ const r=fullR(),l=[{t:'px',L:lo,r,d:snap(lo,r)},{t:'lay',L:lo,p:{mask:lo.mask,fx:lo.fx,em:lo.em,text:lo.text,d3:lo.d3,op:lo.op,clip:lo.clip}}],c=mkCanvas(d.w,d.h);
+ const put=(L,base,op,blend)=>{let img=layerImg(L,{},CC);
+  if(base&&!jun){const b=layerImg(base,{},BC);KX.clearRect(0,0,d.w,d.h);KX.drawImage(img,0,0);KX.globalCompositeOperation='destination-in';KX.drawImage(b,0,0);KX.globalCompositeOperation='source-over';img=KC}
+  drawLayer(cx(c),Object.assign({},L,{op,blend,_fxc:null}),img,{})};
+ put(lo,lB,fade?lo.op:1,'source-over');put(up,uB,up.op,up.blend);
+ rs(lo.x);lo.x.clearRect(0,0,d.w,d.h);lo.x.drawImage(c,0,0);lo.mask=null;lo.fx=null;lo.em=false;lo.text=null;lo.d3=null;lo._fxc=null;if(fade)lo.op=1;lo.clip=lo.clip&&(jun||!lB);touch(lo);
  d.layers.splice(i,1);d.cur=i-1;l.push({t:'del',L:up,i});pushU({t:'grp',l},'Combinar hacia abajo');meta();after();renderOpts()}
-function mergeVisible(){if(busyM())return;settle();const d=S.doc,vis=d.layers.filter(L=>L.vis);if(vis.length<2){toast('Hace falta más de una capa visible');return}
+function mergeVisible(){if(!ready())return;const d=S.doc,vis=d.layers.filter(L=>L.vis);if(vis.length<2){toast('Hace falta más de una capa visible');return}
  const st=docState(),keep=curL().vis?curL():vis[vis.length-1],L=mkLayer(keep.name,d.w,d.h);drawDoc(L.x,{});
  d.layers=d.layers.filter(x=>!x.vis||x===keep).map(x=>x===keep?L:x);d.cur=d.layers.indexOf(L);pushU({t:'doc',st},'Combinar visibles');touch(L);meta();after();renderOpts()}
-function flatten(){if(busyM())return;settle();const d=S.doc,st=docState(),L=mkLayer('Fondo',d.w,d.h);drawDoc(L.x,{paper:true});d.layers=[L];d.cur=0;pushU({t:'doc',st},'Acoplar imagen');touch(L);meta();after();renderOpts()}
+function flatten(){if(!ready())return;const d=S.doc,st=docState(),L=mkLayer('Fondo',d.w,d.h);drawDoc(L.x,{paper:true});d.layers=[L];d.cur=0;pushU({t:'doc',st},'Acoplar imagen');touch(L);meta();after();renderOpts()}
 
 /* ---------- selección ---------- */
-function selAll(){settle();const n=mkSel();n.x.fillStyle='#fff';n.x.fillRect(0,0,S.doc.w,S.doc.h);setSel(n,'Seleccionar todo')}
-function deselect(){if(S.poly){polyCancel();return}if(S.tf)tfApply();if(!S.sel)return;if(S.qm){S.qm=false;S.qmAuto=null;$('#bQm').setAttribute('aria-pressed','false')}setSel(null,'Deseleccionar');renderOpts()}
-function reselect(){if(!S.lastSel)return;settle();setSel(S.lastSel,'Volver a seleccionar')}
-function invertSel(){if(!S.sel)return;settle();const d=S.doc,n=mkSel();n.x.fillStyle='#fff';n.x.fillRect(0,0,d.w,d.h);n.x.globalCompositeOperation='destination-out';n.x.drawImage(S.sel.c,0,0);n.x.globalCompositeOperation='source-over';setSel(n,'Invertir selección')}
-function selFromLayer(i,which){settle();const d=S.doc,L=d.layers[i];if(!L)return;const src=which==='mask'?L.mask&&L.mask.c:L.c;if(!src)return;
+const lastOk=()=>!!S.lastSel&&S.lastSel.c.width===S.doc.w&&S.lastSel.c.height===S.doc.h;
+function selAll(){if(!ready())return;const n=mkSel();n.x.fillStyle='#fff';n.x.fillRect(0,0,S.doc.w,S.doc.h);setSel(n,'Seleccionar todo')}
+function deselect(){if(S.poly){polyCancel();return}if(!ready()||!S.sel)return;setSel(null,'Deseleccionar');renderOpts()}
+function reselect(){if(!lastOk()||!ready())return;setSel(S.lastSel,'Volver a seleccionar')}
+function invertSel(){if(!S.sel||!ready()||!S.sel)return;const d=S.doc,n=mkSel();n.x.fillStyle='#fff';n.x.fillRect(0,0,d.w,d.h);n.x.globalCompositeOperation='destination-out';n.x.drawImage(S.sel.c,0,0);n.x.globalCompositeOperation='source-over';setSel(n,'Invertir selección')}
+function selFromLayer(i,which){const d=S.doc,L=d.layers[i];if(!L||!ready())return;const src=which==='mask'?L.mask&&L.mask.c:L.c;if(!src)return;
  const n=mkSel();n.x.drawImage(src,0,0);n.x.globalCompositeOperation='source-in';n.x.fillStyle='#fff';n.x.fillRect(0,0,d.w,d.h);n.x.globalCompositeOperation='source-over';
  setSel(n,'Cargar selección');if(!hasSel())toast(which==='mask'?'La máscara no tiene nada visible':'La capa está vacía')}
 function selBinary(c){const d=S.doc,N=d.w*d.h,a=readPx(c,fullR()).data,m=new Uint8Array(N);for(let i=0;i<N;i++)m[i]=a[i*4+3]>=128?1:0;return m}
@@ -2255,7 +2366,7 @@ function alphaCanvas(A,rgb){const d=S.doc,img=new ImageData(d.w,d.h),o=img.data,
  const c=mkCanvas(d.w,d.h);cx(c).putImageData(img,0,0);return{c,r:x1<0?null:{x:x0,y:y0,w:x1-x0+1,h:y1-y0+1}}}
 function numDlg(title,label,v,min,max,suf,step){const f=mk('div','row cust');f.innerHTML=`<label>${esc(label)}${suf?' ('+esc(suf)+')':''}<input type="number" min="${min}" max="${max}" step="${step||1}" value="${v}"></label>`;const i=f.querySelector('input');
  return dialog(title,f,[{t:'Cancelar',v:null},{t:'Aceptar',c:'pri',v:()=>{const n=parseFloat(i.value);return isFinite(n)?clamp(n,min,max):null}}])}
-async function selModify(kind){if(!hasSel())return;settle();const T={expand:['Expandir selección','Expandir',4],contract:['Contraer selección','Contraer',4],border:['Borde de selección','Anchura',10],smooth:['Suavizar selección','Radio',4]}[kind];
+async function selModify(kind){if(!hasSel()||!ready()||!hasSel())return;const T={expand:['Expandir selección','Expandir',4],contract:['Contraer selección','Contraer',4],border:['Borde de selección','Anchura',10],smooth:['Suavizar selección','Radio',4]}[kind];
  const v=await numDlg(T[0],T[1],T[2],1,kind==='smooth'?100:200,'px');if(!v||!hasSel())return;const d=S.doc,W=d.w,H=d.h,N=W*H;
  if(kind==='smooth'){const n=mkSel();n.x.filter=`blur(${v/2}px)`;n.x.drawImage(S.sel.c,0,0);n.x.filter='none';const img=n.x.getImageData(0,0,W,H),a=img.data;for(let i=0;i<a.length;i+=4){a[i]=a[i+1]=a[i+2]=255;a[i+3]=a[i+3]>=128?255:0}n.x.putImageData(img,0,0);setSel(n,T[0]);return}
  const m=selBinary(S.sel.c),A=new Float32Array(N);
@@ -2263,9 +2374,9 @@ async function selModify(kind){if(!hasSel())return;settle();const T={expand:['Ex
  else if(kind==='contract'){const D=distMap(invBin(m),W,H);for(let i=0;i<N;i++)A[i]=clamp(D[i]-v,0,1)}
  else{const Di=distMap(invBin(m),W,H),Do=distMap(m,W,H),h=v/2;for(let i=0;i<N;i++)A[i]=clamp(h+1-(m[i]?Di[i]:Do[i]),0,1)}
  const n=mkSel();n.x.drawImage(alphaCanvas(A).c,0,0);setSel(n,T[0]);if(!hasSel())toast('La selección quedó vacía')}
-async function selFeather(){if(!hasSel())return;settle();const v=await numDlg('Calar selección','Radio',8,.5,250,'px',.5);if(!v||!hasSel())return;
+async function selFeather(){if(!hasSel()||!ready()||!hasSel())return;const v=await numDlg('Calar selección','Radio',8,.5,250,'px',.5);if(!v||!hasSel())return;
  const n=mkSel();n.x.filter=`blur(${v/2}px)`;n.x.drawImage(S.sel.c,0,0);n.x.filter='none';setSel(n,'Calar');if(!hasSel())toast('La selección es demasiado pequeña para ese calado')}
-async function strokeSelDlg(){if(!hasSel())return;settle();const f=mk('div'),w0=clamp(+LS.get('ssw',4)||4,1,100);
+async function strokeSelDlg(){if(!hasSel()||!ready()||!hasSel())return;const f=mk('div'),w0=clamp(+LS.get('ssw',4)||4,1,100);
  f.innerHTML=`<label class="kv">Anchura<input id="ssw" type="range" min="1" max="100" value="${w0}"><output>${w0} px</output></label>
  <label class="kv" style="grid-template-columns:7.2em minmax(0,1fr)">Posición<select id="ssp"><option value="in">Interior</option><option value="c">Centro</option><option value="out">Exterior</option></select></label>
  <label class="kv" style="grid-template-columns:7.2em auto">Color<input id="ssc" type="color" value="${S.fg}"></label>`;
@@ -2276,7 +2387,7 @@ async function strokeSelDlg(){if(!hasSel())return;settle();const f=mk('div'),w0=
  for(let i=0;i<N;i++){if(m[i]){if(Di)A[i]=clamp(hw+1-Di[i],0,1)}else if(Do)A[i]=clamp(hw+1-Do[i],0,1)}
  const px=tg.k==='px',o=alphaCanvas(A,px?hex2rgb(v.c):null);if(!o.r)return;
  const lv=px?{s:tg.s,k:'n',c:o.c,op:1,mode:tg.L.lock?'source-atop':'source-over',noSel:true,r:o.r}:{s:tg.s,k:'g',c:o.c,op:1,g:lum(v.c),noSel:true,r:o.r};
- pushU({t:'px',L:tg.s,r:o.r,d:snap(tg.s,o.r)},'Contornear');commitTo(tg.s.x,lv);touch(tg.s);if(tg.s===S.sel)selChanged();if(px)addRecent(v.c);thumbCur();S.dirty=true;sched()}
+ pushPx(tg,o.r,snap(tg.s,o.r),'Contornear');commitTo(tg.s.x,lv);pxDone(tg.s);if(px)addRecent(v.c)}
 
 /* ---------- edición: copiar, pegar, rellenar ---------- */
 function sysCopy(c){try{if(IN_CLAUDE||!navigator.clipboard||!window.ClipboardItem)return;navigator.clipboard.write([new ClipboardItem({'image/png':new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('blob')),'image/png'))})]).catch(()=>{})}catch(e){}}
@@ -2284,45 +2395,57 @@ function copySel(merged){settle();const L=curL();if(!merged&&!L.vis){toast('Esta
  const src=merged?compositeCanvas(false):L.c,hs=hasSel();let r=hs?selR():contentBB(src);if(!r){toast('No hay nada que copiar');return false}
  const c=mkCanvas(r.w,r.h),x=cx(c);x.drawImage(src,r.x,r.y,r.w,r.h,0,0,r.w,r.h);
  if(hs){x.globalCompositeOperation='destination-in';x.drawImage(S.sel.c,r.x,r.y,r.w,r.h,0,0,r.w,r.h);x.globalCompositeOperation='source-over'}
- S.clip={c,x:r.x,y:r.y,w:r.w,h:r.h};sysCopy(c);toast(merged?'Copiado: todas las capas visibles':'Copiado');return true}
-function cutSel(){if(copySel(false))clearSel('Cortar')}
-function clearSel(label){if(busyM())return;settle();const tg=target();if(!canEdit(tg))return;
- if(tg.k==='px'&&tg.L.lock){fillWith(S.bg,'source-over',1,label||'Borrar');return}
+ S.clip={c,x:r.x,y:r.y,w:r.w,h:r.h,dw:S.doc.w,dh:S.doc.h};sysCopy(c);toast(merged?'Copiado: todas las capas visibles':'Copiado');return true}
+/* se corta lo mismo que se copia: los píxeles de la capa, aunque se esté pintando su máscara */
+function cutSel(){if(ready()&&copySel(false)){const L=curL();clearPx({s:L,k:'px',L},'Cortar')}}
+function clearSel(label){if(ready())clearPx(target(),label)}
+function clearPx(tg,label){if(!canEdit(tg))return;
+ if(tg.k==='px'&&tg.L.lock){fillTg(tg,S.bg,'source-over',1,label||'Borrar');return}
  const s=tg.s,hs=hasSel()&&tg.k!=='sel',r=hs?selR():fullR();if(!r)return;
- pushU({t:'px',L:s,r,d:snap(s,r)},label||(hs?'Borrar':'Limpiar capa'));
+ pushPx(tg,r,snap(s,r),label||(hs?'Borrar':'Limpiar capa'));
  if(hs){s.x.globalCompositeOperation='destination-out';s.x.drawImage(S.sel.c,r.x,r.y,r.w,r.h,r.x,r.y,r.w,r.h);s.x.globalCompositeOperation='source-over'}else s.x.clearRect(r.x,r.y,r.w,r.h);
- touch(s);if(s===S.sel)selChanged();thumbCur();S.dirty=true;sched()}
-function pasteCanvas(img,label,x,y){if(busyM())return;settle();const d=S.doc,L=mkLayer(lname(),d.w,d.h),iw=img.width,ih=img.height;
+ pxDone(s)}
+/* true si se pegó */
+function pasteCanvas(img,label,x,y){if(!ready())return false;const d=S.doc,L=mkLayer(lname(),d.w,d.h),iw=img.width,ih=img.height;
  if(x==null){const s=Math.min(1,d.w/iw,d.h/ih),w=Math.max(1,Math.round(iw*s)),h=Math.max(1,Math.round(ih*s));L.x.imageSmoothingQuality='high';L.x.drawImage(img,Math.round((d.w-w)/2),Math.round((d.h-h)/2),w,h);if(s<1)toast('La imagen se achicó para que entre en el lienzo')}
  else L.x.drawImage(img,x,y);
- insertLayer(L,d.cur+1,label||'Pegar');hideHint()}
-async function loadBlobImg(b,label){let bm;try{bm=await createImageBitmap(b)}catch(e){toast('No se pudo leer esa imagen');return}
- const C=S.clip;if(C&&bm.width===C.w&&bm.height===C.h)pasteCanvas(C.c,label,C.x,C.y);else pasteCanvas(bm,label);if(bm.close)bm.close()}
-async function pasteAny(){if(S.clip){pasteCanvas(S.clip.c,'Pegar',S.clip.x,S.clip.y);return}
+ insertLayer(L,aboveGroup(),label||'Pegar');hideHint();return true}
+/* lo copiado en Trazo vuelve a su lugar; si el lienzo tiene otro tamaño, va al centro */
+function pasteClip(label){const C=S.clip,d=S.doc,same=C.dw===d.w&&C.dh===d.h;return pasteCanvas(C.c,label,same?C.x:Math.round((d.w-C.w)/2),same?C.y:Math.round((d.h-C.h)/2))}
+/* ¿es la misma imagen? (el portapapeles del sistema devuelve lo copiado en Trazo, sin su lugar) */
+function sameImg(a,b){const w=Math.min(256,a.width),h=Math.min(256,a.height),px=i=>{const c=mkCanvas(w,h),x=cx(c);x.imageSmoothingQuality='high';x.drawImage(i,0,0,w,h);return x.getImageData(0,0,w,h).data},p=px(a),q=px(b);
+ for(let i=0;i<p.length;i+=4){if(Math.abs(p[i+3]-q[i+3])>3)return false;if(p[i+3]>24)for(let c=0;c<3;c++)if(Math.abs(p[i+c]-q[i+c])*p[i+3]>255*4)return false}return true}
+async function loadBlobImg(b,label){let bm;const d=S.doc;try{bm=await createImageBitmap(b)}catch(e){toast('No se pudo leer esa imagen');return false}
+ if(S.doc!==d){if(bm.close)bm.close();return false}
+ const C=S.clip,ok=C&&bm.width===C.w&&bm.height===C.h&&sameImg(C.c,bm)?pasteClip(label):pasteCanvas(bm,label);if(bm.close)bm.close();return ok}
+async function pasteAny(){if(S.clip){pasteClip('Pegar');return}
  if(!IN_CLAUDE&&navigator.clipboard&&navigator.clipboard.read){try{for(const it of await navigator.clipboard.read()){const t=it.types.find(x=>x.startsWith('image/'));if(t){await loadBlobImg(await it.getType(t),'Pegar');return}}}catch(e){}}
  toast('No hay ninguna imagen copiada. Con teclado, usa Ctrl+V.')}
 document.addEventListener('paste',e=>{if(!$('#dlg').hidden||!$('#gal').hidden||homeOn()||(e.target.closest&&e.target.closest('input,textarea')))return;
  const it=[...(e.clipboardData?e.clipboardData.items:[])].find(i=>i.kind==='file'&&i.type.startsWith('image/'));
  if(it){const f=it.getAsFile();if(f){e.preventDefault();loadBlobImg(f,'Pegar')}return}
- if(S.clip){e.preventDefault();pasteCanvas(S.clip.c,'Pegar',S.clip.x,S.clip.y)}});
-function fillWith(col,mode,op,label){if(busyM())return;settle();const tg=procTarget();if(!tg)return;const r=hasSel()&&tg.k!=='sel'?selR():fullR();if(!r)return;
+ if(S.clip){e.preventDefault();pasteClip('Pegar')}});
+function fillWith(col,mode,op,label){if(!ready())return;const tg=procTarget();if(tg)fillTg(tg,col,mode,op,label)}
+function fillTg(tg,col,mode,op,label){const r=hasSel()&&tg.k!=='sel'?selR():fullR();if(!r)return;
  const c=tmpC('fill'),x=clr(c);x.fillStyle=tg.k==='px'?col:'#fff';x.fillRect(r.x,r.y,r.w,r.h);
  const lv=tg.k==='px'?{s:tg.s,k:'n',c,op,mode:tg.L.lock?'source-atop':mode,r}:{s:tg.s,k:'g',c,op,g:lum(col),r,noSel:tg.k==='sel'};
- pushU({t:'px',L:tg.s,r,d:snap(tg.s,r)},label);commitTo(tg.s.x,lv);touch(tg.s);if(tg.s===S.sel)selChanged();thumbCur();S.dirty=true;sched()}
-async function fillDlg(){settle();const f=mk('div');
+ pushPx(tg,r,snap(tg.s,r),label);commitTo(tg.s.x,lv);pxDone(tg.s)}
+async function fillDlg(){if(!ready())return;const f=mk('div');
  f.innerHTML=`<label class="kv" style="grid-template-columns:7.2em minmax(0,1fr)">Contenido<select id="fct"><option value="fg">Color principal</option><option value="bg">Color secundario</option><option value="#000000">Negro</option><option value="#808080">Gris 50 %</option><option value="#ffffff">Blanco</option><option value="ca">Según el contenido</option></select></label>
  <label class="kv" style="grid-template-columns:7.2em minmax(0,1fr)">Modo<select id="fmd">${Object.entries(BMODES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
  <label class="kv">Opacidad<input id="fop" type="range" min="1" max="100" value="100"><output>100%</output></label>`;
  const rg=f.querySelector('#fop');rg.oninput=()=>{rg.nextElementSibling.textContent=rg.value+'%'};
  const v=await dialog('Rellenar',f,[{t:'Cancelar',v:null},{t:'Rellenar',c:'pri',v:()=>({c:f.querySelector('#fct').value,m:f.querySelector('#fmd').value,o:+rg.value/100})}]);if(!v)return;
  if(v.c==='ca'){contentFill();return}fillWith(v.c==='fg'?S.fg:v.c==='bg'?S.bg:v.c,v.m,v.o,'Rellenar')}
-function contentFill(){if(busyM())return;settle();if(!hasSel()){toast('Primero selecciona lo que quieres quitar');return}const tg=procTarget();if(!tg)return;
+function contentFill(){if(!ready())return;if(!hasSel()){toast('Primero selecciona lo que quieres quitar');return}const tg=procTarget();if(!tg)return;
  if(tg.k!=='px'){toast('Esto trabaja sobre los píxeles de la capa');return}
  const d=S.doc,b=S.selBB,rr={x:Math.max(0,b.x-2),y:Math.max(0,b.y-2)};rr.w=Math.min(d.w,b.x+b.w+2)-rr.x;rr.h=Math.min(d.h,b.y+b.h+2)-rr.y;
  if(rr.w*rr.h>2.5e6){toast('La selección es demasiado grande para rellenarla según el contenido');return}
- setStatus('Rellenando…');setTimeout(()=>{const a=readPx(S.sel.c,rr).data,W=new Float32Array(rr.w*rr.h);for(let i=0;i<W.length;i++)W[i]=a[i*4+3]/255;
-  let ok=false;try{ok=healRegion(tg.s,W,rr,'Rellenar según el contenido')}catch(e){console.warn(e)}
-  if(ok){thumbCur();S.dirty=true;sched()}else{toast('No se pudo rellenar esa zona');setStatus('')}},40)}
+ /* se espera un momento para que se vea «Rellenando…»; mientras tanto no se puede cambiar el dibujo */
+ const tok=S.modal={m:'Espera: se está rellenando la zona'};setStatus('Rellenando…');setTimeout(()=>{if(S.modal===tok)S.modal=false;if(S.doc!==d||!hasSel()||!d.layers.includes(tg.L))return;
+  const a=readPx(S.sel.c,rr).data,W=new Float32Array(rr.w*rr.h);for(let i=0;i<W.length;i++)W[i]=a[i*4+3]/255;
+  let ok=false;try{ok=healRegion(tg,W,rr,'Rellenar según el contenido')}catch(e){console.warn(e)}
+  if(!ok){toast('No se pudo rellenar esa zona');statusNow()}},40)}
 
 /* ---------- pinceles: puntas de imagen, preajustes y pinceles .abr importados ---------- */
 const BS={sets:[],by:new Map(),q:'',noDB:false};
@@ -2631,7 +2754,7 @@ async function abrImport(fs){fs=fs.filter(Boolean);if(!fs.length)return;let tot=
    json:['No es un archivo de pinceles',`«${name}» no es un archivo de pinceles: parece un proyecto o un archivo de datos. Los pinceles de Photoshop vienen en archivos .abr.`]}[k]
    ||['Trazo no reconoce este archivo',`«${name}» no es un archivo de pinceles de Photoshop. Trazo importa pinceles .abr, o un .zip que los traiga.`];
   fail(W[0],W[1])}
- setStatus(S.doc&&S.doc.saved?savedText():'');
+ statusNow();
  if(ok){libRender();if(!$('#side').classList.contains('off'))setTab('B');toast((tot===1?'Se importó 1 pincel':`Se importaron ${tot} pinceles`)+(BS.noDB?'':' · quedan guardados en este dispositivo'))}
  if(bad.length){if(!ok)$('#toast').classList.remove('on','act');let t=bad[0].t,body=bad[0].x;
   if(bad.length>1){t=ok?'Algunos archivos no se importaron':'No se importaron los pinceles';body=mk('div');for(const e of bad){const q=mk('p');q.textContent=e.x;body.append(q)}}
@@ -3093,8 +3216,8 @@ addEventListener('keyup',e=>{if(e.key==='Shift'&&QSK){QSK=false;qsSnapRedo()}},t
 addEventListener('blur',()=>{if(QSK){QSK=false;qsSnapRedo()}});
 
 /* ---------- sesión de edición: mover puntos, aplicar o descartar ---------- */
-function vsBrush(v){const st=v.st,d=S.doc,keep=ST,b=st.b,p=v.pr;ST=st;
- try{SX.clearRect(0,0,d.w,d.h);SX.globalCompositeOperation='source-over';SX.globalAlpha=1;SX.fillStyle=st.col;
+function vsBrush(v){const st=v.st,keep=ST,b=st.b,p=v.pr;ST=st;
+ try{sxNew();SX.fillStyle=st.col;
   if(st.kind==='paint'||st.kind==='erase')st.tip=tint(st.col,b.hard);
   st.bb=[1e9,1e9,-1e9,-1e9];st.len=0;
   const P=gOutline(v.g);
@@ -3109,8 +3232,8 @@ function vsToolDraw(x,v){const g=v.g;x.beginPath();if(g.t==='poly'&&v.rr&&OPT.sh
  if(OPT.shFill){x.fillStyle=S.fg;x.fill()}
  if(OPT.shStroke){x.strokeStyle=S.bg;x.stroke()}
  if(!OPT.shFill&&!OPT.shStroke){x.strokeStyle=S.fg;x.stroke()}}
-function vsTool(v){const d=S.doc;SX.clearRect(0,0,d.w,d.h);SX.globalCompositeOperation='source-over';SX.globalAlpha=1;vsToolDraw(SX,v);
- S.lv={s:v.L,k:'n',c:SC,op:1,mode:'source-over',noSel:true};S.dirty=true}
+/* con las herramientas de formas, la forma irá en una capa nueva: así se ve también antes de soltarla */
+function vsTool(v){sxNew();vsToolDraw(SX,v);S.lv=lvNew(S.doc.layers[aboveGroup()-1]);S.dirty=true}
 function vsKey(v){if(v.k==='b'){const b=v.st.b;return[b.size,b.op,b.hard,b.flow,b.sp,b.min,b.pS,b.pO].join('|')}
  return[OPT.shFill,OPT.shStroke,OPT.shW,OPT.shRad,S.fg,S.bg].join('|')}
 function vsRender(v){v.need=false;v.key=vsKey(v);if(v.k==='b')vsBrush(v);else vsTool(v)}
@@ -3126,18 +3249,17 @@ function vsFromTool(q){const t=q.t,a=q.a;let b=q.b,g;
  else if(t==='flinea')g={t:'line',p:[[a[0],a[1]],[b[0],b[1]]]};
  else{const n=clamp(OPT.shSides|0,3,24),R=Math.hypot(b[0]-a[0],b[1]-a[1]),a0=Math.atan2(b[1]-a[1],b[0]-a[0]);g={t:'poly',p:[...Array(n)].map((_,i)=>[a[0]+Math.cos(a0+i*2*Math.PI/n)*R,a[1]+Math.sin(a0+i*2*Math.PI/n)*R])}}
  const nv=g.t==='poly'?g.p.length:0;gSetK(g,t==='frect'?(OPT.shSq?'sq':'rect'):t==='fell'?(OPT.shSq?'circ':'ell'):t==='flinea'?'line':nv===3?'eq':nv===4?'sq':'reg');
- vsStart({k:'t',t,g,n:g.n,rr:t==='frect',L:curL(),ed:true,nv:nv>4?nv:5})}
+ vsStart({k:'t',t,g,n:g.n,rr:t==='frect',ed:true,nv:nv>4?nv:5})}
 function vsEnd(){S.vs=null;updUndo();renderOpts();qsBar();vsPop();S.dirty=true}
 function vsCommit(){const v=S.vs;if(!v)return;if(D&&D.h===HVS){D=null;v.drag=null}
  if(v.need||vsKey(v)!==v.key)vsRender(v);S.vs=null;
  if(v.k==='b'){v.st.nm=TL[v.t].n+' · '+v.g.n;if(S.lv&&S.lv.c===SC){ST=v.st;ST.raw=null;endStroke()}else{ST=null;S.lv=null}}
- else{S.lv=null;const d=S.doc,nm=TL[v.t].n;let n=0;for(const L of d.layers)if(L.name.startsWith(nm))n++;
-  const L=mkLayer(nm+' '+(n+1),d.w,d.h);L.x.drawImage(SC,0,0);insertLayer(L,d.cur+1,nm);addRecent(S.fg);hideHint()}
+ else{S.lv=null;const d=S.doc,nm=TL[v.t].n,L=mkLayer(lname(nm),d.w,d.h);L.x.drawImage(SC,0,0);insertLayer(L,aboveGroup(),nm);addRecent(S.fg);hideHint()}
  vsEnd()}
 function vsCancel(){const v=S.vs;if(!v)return;if(D&&D.h===HVS)D=null;S.vs=null;ST=null;S.lv=null;vsEnd()}
 function vsFree(){const v=S.vs;if(!v||v.k!=='b')return;if(D&&D.h===HVS)D=null;S.vs=null;
- const st=v.st,P=v.raw,d=S.doc,p0=P[0];ST=st;st.nm=null;
- SX.clearRect(0,0,d.w,d.h);SX.globalCompositeOperation='source-over';SX.globalAlpha=1;SX.fillStyle=st.col;if(st.kind==='paint'||st.kind==='erase')st.tip=tint(st.col,st.b.hard);
+ const st=v.st,P=v.raw,p0=P[0];ST=st;st.nm=null;
+ sxNew();SX.fillStyle=st.col;if(st.kind==='paint'||st.kind==='erase')st.tip=tint(st.col,st.b.hard);
  st.bb=[1e9,1e9,-1e9,-1e9];st.len=0;st.dir=0;st.sm={x:p0[0],y:p0[1],p:p0[2]};st.last={x:p0[0],y:p0[1],p:p0[2]};st.raw=null;
  gSeeded(v.seed,()=>{const r=rad(st.b,p0[2]);dab(p0[0],p0[1],p0[2],r);st.next=Math.max(.4,r*2*st.b.sp);for(let i=1;i<P.length;i++)addPoint(P[i][0],P[i][1],P[i][2])});
  if(S.lv&&S.lv.c===SC)endStroke();else{ST=null;S.lv=null}vsEnd()}
@@ -3197,7 +3319,7 @@ function vsMids(v){const g=v.g;if(!gVert(g)||!gFree(gKind(g)))return[];
 /* solo en los lados que en pantalla dejan espacio entre el «+» y los vértices */
 function vsMidOk(v,i){const P=v.g.p,a=toScr(P[i][0],P[i][1]),b=P[(i+1)%P.length],c=toScr(b[0],b[1]);return Math.hypot(a[0]-c[0],a[1]-c[1])>=56}
 const HVS={h:null,
- down(X,Y,e,p){const v=S.vs;if(!v||!this.h)return false;v.drag={h:this.h,X,Y,g0:gClone(v.g),gS:gClone(v.g),fam:v.fam,p0:[p[0],p[1]],mv:false};return true},
+ down(X,Y,e,p){const v=S.vs;if(!v||!this.h)return false;v.drag={h:this.h,X,Y,g0:gClone(v.g),gS:gClone(v.g),fam:v.fam,sel:v.sel,nv:v.nv,p0:[p[0],p[1]],mv:false};return true},
  move(X,Y,e,p){const v=S.vs,dr=v&&v.drag;if(!dr)return;if(!dr.mv&&Math.hypot(p[0]-dr.p0[0],p[1]-dr.p0[1])<4)return;
   if(!dr.mv){dr.mv=true;v.tap=null;
    /* arrastrar un «+»: ahí nace un vértice y se sigue arrastrando ese */
@@ -3211,7 +3333,7 @@ const HVS={h:null,
   /* un toque: en un «+» añade el vértice; en un vértice lo elige (para quitarlo); en otro lado suelta la elección */
   if(h.k==='m'){const m=vsMids(v)[h.i];v.tap=null;if(m){vsAddPt(v,h.i,m);flash('Punto añadido')}return}
   v.sel=h.k==='v'&&gVert(v.g)?(v.sel===h.i?null:h.i):null;vsPop();S.dirty=true},
- cancel(){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.g=dr.gS;v.n=v.g.n;v.fam=dr.fam;v.drag=null;v.need=true;renderOpts();vsPop();S.dirty=true}};
+ cancel(){const v=S.vs,dr=v&&v.drag;if(!dr)return;v.g=dr.gS;v.n=v.g.n;v.fam=dr.fam;v.sel=dr.sel;v.nv=dr.nv;v.drag=null;v.need=true;renderOpts();vsPop();S.dirty=true}};
 /* ---------- cómo se ve al editar: guía fina, puntos azules, «+» en los lados y la medida mientras se arrastra ---------- */
 const VSB='#2f7bff';
 function vsGuide(k){const v=S.vs;if(!v.ed)return;const X=VX,g=v.g;X.save();X.lineJoin='round';X.lineCap='round';
@@ -3317,14 +3439,12 @@ function vxGeom(v,close){const P=v.P.map(p=>[p[0],p[1]]),n=P.length,sm=!!v.sm&&n
  return gSetK(n===2?{t:'line',p:P}:{t:'pl',p:P,sm},n===2?'line':'pl')}
 function vxStart(X,Y,q){const m=OPT.vxB==='forma'?'t':'b';let st=null;
  if(m==='b'){if(!startStroke(X,Y,q,vxBrush()))return null;st=ST;ST=null}
- else{const L=curL();if(!L||!L.vis){toast('Esta capa está oculta');return null}}
- S.vx={m,st,t:m==='b'?st.t:'fvert',P:[[X,Y]],prs:[q],sm:!!OPT.vxS,seed:(Math.random()*4294967295>>>0)||1,L:curL(),drag:null};
+ S.vx={m,st,t:m==='b'?st.t:'fvert',P:[[X,Y]],prs:[q],sm:!!OPT.vxS,seed:(Math.random()*4294967295>>>0)||1,drag:null};
  renderOpts();return S.vx}
 function vxDraw(){const v=S.vx;if(!v)return;const g=vxGeom(v,false);
  if(v.m==='b')vsBrush({st:v.st,g,pr:vxPr(v),seed:v.seed});
- else{const d=S.doc,x=SX;x.clearRect(0,0,d.w,d.h);x.globalCompositeOperation='source-over';x.globalAlpha=1;
-  x.beginPath();gPath(x,g);x.lineJoin='round';x.lineCap='round';x.lineWidth=OPT.shW;x.strokeStyle=S.fg;x.stroke();
-  S.lv={s:v.L,k:'n',c:SC,op:1,mode:'source-over',noSel:true}}
+ else{const x=sxNew();x.beginPath();gPath(x,g);x.lineJoin='round';x.lineCap='round';x.lineWidth=OPT.shW;x.strokeStyle=S.fg;x.stroke();
+  S.lv=lvNew(S.doc.layers[aboveGroup()-1])}
  S.dirty=true}
 const vxUi=()=>{qsBar();updUndo();S.dirty=true};
 /* el vértice nuevo con ángulos de 15° respecto del anterior (con un dedo apoyado, Mayús o el botón «15°») */
@@ -3358,7 +3478,7 @@ function vxDone(close){const v=S.vx;if(!v)return;S.vx=null;if(D&&D.h===HVX)D=nul
  if(v.P.length<2){S.lv=null;vxUi();renderOpts();return}
  const g=vxGeom(v,close),n=v.P.length;
  if(v.m==='b'){v.st.nm=TL[v.st.t].n+' · '+g.n;vsStart({k:'b',t:v.st.t,st:v.st,g,n:g.n,raw:null,pr:vxPr(v),seed:v.seed,ed:true,nv:n>4?n:5})}
- else vsStart({k:'t',t:'fvert',g,n:g.n,rr:false,L:v.L,ed:true,nv:n>4?n:5});
+ else vsStart({k:'t',t:'fvert',g,n:g.n,rr:false,ed:true,nv:n>4?n:5});
  qsBar()}
 function vxCancel(){if(!S.vx)return;S.vx=null;if(D&&D.h===HVX)D=null;S.lv=null;vxUi();renderOpts()}
 function vxBack(){const v=S.vx;if(!v)return;if(D&&D.h===HVX)D=null;v.drag=null;v.P.pop();v.prs.pop();if(!v.P.length){vxCancel();return}vxDraw();vxUi()}
@@ -3501,7 +3621,7 @@ function g3Init(){if(G3.ok!==null)return G3.ok;const cv=$('#v3');G3.cv=cv;let gl
  if(!gl){G3.ok=false;return false}
  G3.gl=gl;
  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();G3.lost=true});
- cv.addEventListener('webglcontextrestored',()=>{try{g3Setup();G3.lost=false;if(S.d3){S.d3.bgK='';S.d3.dirty=true}}catch(e){console.warn(e)}});
+ cv.addEventListener('webglcontextrestored',()=>{try{g3Setup();G3.lost=false;if(S.d3){S.d3.bgK='';S.d3.dirty=true}d3Late()}catch(e){console.warn(e)}});
  try{g3Setup();G3.ok=true}catch(e){console.warn(e);G3.ok=false}return G3.ok}
 /* sube un trazo a la GPU (una vez; los trazos nunca cambian) */
 function g3Mesh(g,old){const gl=G3.gl,o=old||{vao:gl.createVertexArray(),vb:gl.createBuffer(),ib:gl.createBuffer()};
@@ -3583,8 +3703,10 @@ function g3Export(d3,w,h){if(!g3Init()||G3.lost)throw new Error('webgl');const g
  finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);for(const r of[cA,dA,cB])if(r)gl.deleteRenderbuffer(r);for(const f of[fA,fB])if(f)gl.deleteFramebuffer(f);g3Trim(true)}
  return out}
 /* vuelve a pintar los píxeles de una capa 3D a partir de su escena */
-function d3Paint(L){const d3=L.d3,x=L.x;rs(x);x.clearRect(0,0,L.c.width,L.c.height);if(!d3||!d3.st.length)return;
- x.drawImage(g3Export(d3,d3.vp[2],d3.vp[3]),d3.vp[0],d3.vp[1])}
+function d3Paint(L){const d3=L.d3,x=L.x,img=d3&&d3.st.length?g3Export(d3,d3.vp[2],d3.vp[3]):null;rs(x);x.clearRect(0,0,L.c.width,L.c.height);if(img)x.drawImage(img,d3.vp[0],d3.vp[1])}
+/* capas cuya escena se guardó mientras el 3D del aparato no respondía: se pintan cuando vuelve */
+const D3L=new Set();
+function d3Late(){for(const L of D3L){D3L.delete(L);if(!S.doc||!S.doc.layers.includes(L)||!L.d3)continue;try{d3Paint(L);touch(L)}catch(e){console.warn(e);D3L.add(L);return}renderLayers();S.dirty=true;sched()}}
 
 /* ---------- dibujo 3D: modelo .glb ---------- */
 function d3Glb(d3,name){const Pz=[],Nz=[],Cz=[],Iz=[],SC3=.1,lin=v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);
@@ -3636,16 +3758,16 @@ function d3Start(L,i){if(!S.doc)return false;
  S.d3={L:L||null,i,st:o.st,cam:{...o.cam,t:o.cam.t.slice()},vp:o.vp.slice(),d0:L?L.d3:null,u:[],r:[],tool:d3T,live:null,pd:0,bgK:'',bgT:0,dirty:true,spin:false,tw:null,hi:null,fk:'',lt:0,pc:null};
  for(const id of['#v3','#f3','#p3'])$(id).hidden=false;document.body.classList.add('m3');G3.cv.style.cursor=CUR3[d3T];
  renderTools();renderOpts();updSliders();updUndo();d3P3UI();d3HintShow();return true}
-function d3New(){if(!S.doc)return false;settle();return d3Start(null,S.doc.cur+1)}
-function d3Open(L){if(!L||!L.d3||!S.doc)return false;settle();const d=S.doc,i=d.layers.indexOf(L);if(i<0)return false;
+function d3New(){if(!S.doc||!ready())return false;return d3Start(null,aboveGroup())}
+function d3Open(L){if(!L||!L.d3||!S.doc||!ready())return false;const d=S.doc,i=d.layers.indexOf(L);if(i<0)return false;
  if(d.cur!==i||L.em){d.cur=i;L.em=false;renderLayers()}return d3Start(L,i)}
 function d3Changed(E){const a=E.d0;if(!a)return E.st.length>0;if(E.st!==a.st||E.vp.some((v,i)=>v!==a.vp[i]))return true;
  const c=E.cam,k=a.cam;return['y','p','d','f'].some(n=>Math.abs(c[n]-k[n])>1e-9)||c.t.some((v,i)=>Math.abs(v-k.t[i])>1e-9)}
 /* pasa la vista actual a la capa (la crea si es nueva) */
 function d3Apply(E){const d=S.doc;if(!d||!d3Changed(E))return false;if(E.L&&!d.layers.includes(E.L))return false;
- const nd={v:1,st:E.st,cam:{...E.cam,t:E.cam.t.slice()},vp:E.vp.slice()};let img;
- try{img=g3Export(nd,nd.vp[2],nd.vp[3])}catch(e){console.warn(e);toast('No se pudo pasar el dibujo 3D a la capa');return false}
- const put=L=>{rs(L.x);L.x.clearRect(0,0,d.w,d.h);L.x.drawImage(img,nd.vp[0],nd.vp[1])};
+ const nd={v:1,st:E.st,cam:{...E.cam,t:E.cam.t.slice()},vp:E.vp.slice()};let img=null;
+ try{img=g3Export(nd,nd.vp[2],nd.vp[3])}catch(e){console.warn(e);toast(G3.lost?'El 3D se está recuperando: la capa se pintará sola en un momento':'No se pudo pintar la vista 3D. Tus trazos quedaron en la capa: ábrela otra vez con «Editar en 3D»')}
+ const put=L=>{if(!img){if(G3.lost)D3L.add(L);return}D3L.delete(L);rs(L.x);L.x.clearRect(0,0,d.w,d.h);L.x.drawImage(img,nd.vp[0],nd.vp[1])};
  if(!E.L){const L=mkLayer(d3Name(),d.w,d.h);L.d3=nd;put(L);insertLayer(L,clamp(E.i,0,d.layers.length),'Nueva capa 3D');E.L=L}
  else{const L=E.L,r=fullR();pushU({t:'grp',l:[{t:'px',L,r,d:snap(L,r)},{t:'lay',L,p:{d3:L.d3}}]},'Dibujo 3D');L.d3=nd;put(L);touch(L);meta();after()}
  E.d0=nd;return true}
@@ -3791,7 +3913,7 @@ function d3Begin(e,p,t){const E=S.d3;E.tw=null;E.hi=null;
  P3.D={id:e.pointerId,ty:e.pointerType,t,x0:p[0],y0:p[1],cam:{...E.cam,t:E.cam.t.slice()},mv:false,t0:performance.now(),pushed:false};
  if(t==='dib')d3StrokeStart(p,e);else if(t==='borr')d3EraseAt(p)}
 /* un segundo dedo cancela el trazo recién empezado */
-function d3Abort(force){const E=S.d3,d=P3.D;if(!d)return;P3.D=null;
+function d3Abort(force){const E=S.d3,d=P3.D;if(!d)return;P3.D=null;d3Dirty();
  if(d.t==='dib'&&E&&E.live){if(!force&&performance.now()-d.t0>=300&&(E.live.p.length>>2)>=6)d3StrokeEnd();else{qs3Stop();E.live=null;d3Dirty()}}}
 /* un contacto que creció hasta parecer la palma: se ignora y se deshace lo que movió */
 function palmDrop3(id){const E=S.d3,d=P3.D;P3.ign.add(id);if(HOLD&&HOLD.id===id)holdStop();if(P3.tap)P3.tap.bad=true;
@@ -3808,9 +3930,12 @@ function d3GStart(){const E=S.d3;E.spin=false;E.tw=null;d3P3UI();P3.G={...d3GInf
 function d3GMove(){const G0=P3.G,g=d3GInfo();if(g.n!==G0.n){d3GStart();return}const dx=g.x-G0.x,dy=g.y-G0.y,c0=G0.cam;
  if(g.n===2&&fingerDraws())d3Orbit(c0,dx,dy);else d3Pan(c0,dx,dy);
  if(G0.s>10&&g.s>1)S.d3.cam.d=clamp(c0.d*G0.s/g.s,.3,200);d3Dirty()}
+/* se perdió el final de los dedos que estaban apoyados */
+function d3Lost(){if(P3.D&&P3.D.ty==='touch')d3Abort();P3.T.clear();P3.G=null;P3.tap=null;holdStop()}
 {const cv=$('#v3');
  cv.addEventListener('pointerdown',e=>{const E=S.d3;if(!E)return;const p=pos3(e);P3.ign.delete(e.pointerId);hideMenus();if(E.spin){E.spin=false;d3P3UI()}
   if(e.pointerType==='touch'){
+   if(e.isPrimary)d3Lost();
    if(P3.D&&P3.D.ty!=='touch'){P3.ign.add(e.pointerId);return}
    if(palmWhy(e)){P3.ign.add(e.pointerId);if(P3.tap)P3.tap.bad=true;return}
    try{cv.setPointerCapture(e.pointerId)}catch(_){}
@@ -3822,6 +3947,7 @@ function d3GMove(){const G0=P3.G,g=d3GInfo();if(g.n!==G0.n){d3GStart();return}co
    if(!S.pen){S.pen=true;if(S.finger==='auto')toast('S Pen detectado: con el dedo ahora giras y mueves la vista')}
    for(const id of P3.T.keys())P3.ign.add(id);P3.T.clear();P3.G=null;P3.tap=null;holdStop();if(P3.D&&P3.D.ty==='touch')d3Abort(true);
    palmRetro(e)}
+  if(P3.D&&P3.D.ty===e.pointerType)d3Abort();
   if(P3.D)return;
   const bar=e.pointerType==='pen'&&!!(e.buttons&2);
   if(bar&&penAct(e,cv))return;
@@ -3840,11 +3966,11 @@ function d3GMove(){const G0=P3.G,g=d3GInfo();if(g.n!==G0.n){d3GStart();return}co
   if(d.t==='dib'||d.t==='borr'){const evs=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of evs.length?evs:[e]){const q=pos3(c);if(d.t==='dib')d3StrokeMove(q,c);else d3EraseAt(q)}}
   else if(d.t==='gir')d3Orbit(d.cam,p[0]-d.x0,p[1]-d.y0);
   else if(d.t==='mov')d3Pan(d.cam,p[0]-d.x0,p[1]-d.y0)});
- const up3=e=>{const E=S.d3;if(P3.ign.delete(e.pointerId)||!E)return;
-  if(e.pointerType==='touch'){P3.T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();
+ const up3=e=>{const E=S.d3;if(P3.ign.delete(e.pointerId)||!E)return;const off=e.type==='pointercancel'&&e.pointerType==='touch';
+  if(e.pointerType==='touch'){P3.T.delete(e.pointerId);if(HOLD&&HOLD.id===e.pointerId)holdStop();if(off&&P3.tap)P3.tap.bad=true;
    if(P3.G&&P3.T.size<2){P3.G=null;if(P3.T.size===1&&!fingerDraws()){const[[id,q]]=[...P3.T];P3.D={id,ty:'touch',t:'gir',x0:q.x,y0:q.y,cam:{...E.cam,t:E.cam.t.slice()},mv:true,t0:performance.now(),pushed:false}}}
    if(!P3.T.size){const tp=P3.tap;P3.tap=null;tapEnd(tp)}}
-  const d=P3.D;if(!d||d.id!==e.pointerId)return;P3.D=null;
+  const d=P3.D;if(!d||d.id!==e.pointerId)return;if(off){d3Abort();return}P3.D=null;
   if(d.t==='dib'){const s0=E.st;d3StrokeEnd();if(d.ty==='touch'&&E.st!==s0)palmMark(d,e,{st:E.st})}
   else if(d.t==='gir'&&!d.mv&&e.type==='pointerup'){const h=d3Pick(pos3(e),16);if(h)d3TweenTo({t:h.P})}};
  cv.addEventListener('pointerup',up3);cv.addEventListener('pointercancel',up3);
@@ -4351,8 +4477,9 @@ function closeHome(){const h=$('#home');if(h.hidden)return;h.hidden=true;ssSet('
  $('#hRec').textContent='';$('#hCont').textContent='';S.dirty=true}
 function toEditor(){closeGal();closeHome()}
 async function goHome(){if(dlgFin)dlgFin(null);settle();closeGal();showHome();await flush();if(homeOn())renderHome()}
-async function newSized(w,h,paper,dpi){settle();const d=blankDoc(w,h);if(dpiOk(dpi))d.dpi=dpi;if(paper==='t')d.paperOn=false;else if(paper)d.paper=paper;
- await flush();setDoc(d);toEditor();setStatus(Store.mode&&Store.mode!=='none'?'Se guarda solo al dibujar':'')}
+/* true si se creó */
+async function newSized(w,h,paper,dpi){const tok=++opTok;settle();const go=await leaveOk();if(!go||tok!==opTok)return false;
+ const d=blankDoc(w,h);if(dpiOk(dpi))d.dpi=dpi;if(paper==='t')d.paperOn=false;else if(paper)d.paper=paper;setDoc(d,go==='drop');toEditor();statusNow();return true}
 function homePresets(){const W=$('#hPre');if(W.childElementCount)return;
  W.innerHTML=PRE.map((p,i)=>{const s=60/Math.max(p[1],p[2]);return`<button type="button" class="hp" data-p="${i}"><span class="hf"><i style="width:${Math.max(10,Math.round(p[1]*s))}px;height:${Math.max(10,Math.round(p[2]*s))}px"></i></span><span class="hn">${esc(p[0])}</span><span class="hd">${preLbl(p)}${p[3]?' · '+dpiDef()+' ppp':' px'}</span></button>`}).join('')
   +`<button type="button" class="hp hc" data-p="c"><span class="hf">${ic('plus')}</span><span class="hn">Personalizado…</span><span class="hd">Ancho, alto y fondo</span></button>`}
@@ -4368,7 +4495,7 @@ function homeContinue(){const C=$('#hCont'),cur=S.doc&&S.doc.touched?S.doc:null,
  C.textContent='';C.hidden=!(cur||last);if(C.hidden)return;
  const th=mk('span','th'),tx=mk('div','tx');
  if(cur)th.append(thumbCanvas(cur));else if(last.img)th.innerHTML=`<img alt="" src="${esc(last.img)}">`;
- tx.innerHTML=`<span class="k">${cur?'Abierto ahora':'Lo último que dibujaste'}</span><span class="nm">${esc((cur?cur.name:last.name)||'Sin título')}</span><span class="dt">${esc(cur?(dirtyDoc(cur)?'Con cambios por guardar':savedText()):relTime(+last.updated))}</span>`;
+ tx.innerHTML=`<span class="k">${cur?'Abierto ahora':'Lo último que dibujaste'}</span><span class="nm">${esc((cur?cur.name:last.name)||'Sin título')}</span><span class="dt">${esc(cur?(!canSave()?'Sin guardar':dirtyDoc(cur)?'Con cambios por guardar':savedText()):relTime(+last.updated))}</span>`;
  const go=mk('button','go',ic('brush')+'<span>Seguir dibujando</span>');go.type='button';go.dataset.go=cur?'':last.id;tx.append(go);C.append(th,tx)}
 async function renderHome(){const tok=++homeTok,hr=new Date().getHours();
  $('#hHi').textContent=hr<6?'Buenas noches':hr<13?'Buenos días':hr<20?'Buenas tardes':'Buenas noches';
@@ -4380,7 +4507,7 @@ async function renderHome(){const tok=++homeTok,hr=new Date().getHours();
  if(tok!==homeTok||!homeOn()){for(const u of urls)URL.revokeObjectURL(u);return}
  for(const u of homeUrls)URL.revokeObjectURL(u);homeUrls=urls;homeList=list;homeLoaded=true;homeContinue();homeRecents()}
 $('#hNew').onclick=()=>newFlow();
-$('#h3d').onclick=async()=>{await newSized(2560,1600);d3New()};
+$('#h3d').onclick=async()=>{if(await newSized(2560,1600))d3New()};
 $('#hOpen').onclick=()=>$('#fOpen').click();
 $('#hProj').onclick=()=>$('#fProj').click();
 $('#hGal').onclick=$('#hAll').onclick=()=>openGal();
@@ -4396,110 +4523,167 @@ $('#home').addEventListener('drop',e=>{const f=[...(e.dataTransfer?e.dataTransfe
 
 /* ---------- guardado: tu cuenta de Claude o este dispositivo ---------- */
 const APP_URL='';
-const Store={mode:'',db:null,as:null,uid:null,dl:null};
+const Store={mode:'',db:null,as:null,uid:null,dl:null},canSave=()=>!!Store.mode&&Store.mode!=='none';
 const toBlob=(c,t='image/png',q)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('blob')),t,q));
 const loadImg=u=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('img'));i.src=u});
-const withTO=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+const withTO=(p,ms)=>{let t=0;return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('timeout')),ms)})]).finally(()=>clearTimeout(t))};
 const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('trazo',2);
   r.onupgradeneeded=()=>{const db=r.result;for(const n of['d','b'])if(!db.objectStoreNames.contains(n))db.createObjectStore(n,{keyPath:'id'})};
-  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>db.close();res(db)};r.onerror=()=>rej(r.error);r.onblocked=()=>toast('Cierra las otras ventanas de Trazo para terminar de actualizar')}))},
- async run(mode,fn,st='d'){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction(st,mode),r=fn(t.objectStore(st));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=()=>rej(t.error)})},
+  r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>{db.close();this.p=null};db.onclose=()=>{this.p=null};res(db)};
+  r.onerror=()=>rej(r.error);r.onblocked=()=>toast('Cierra las otras ventanas de Trazo para terminar de actualizar')}).catch(e=>{this.p=null;throw e}))},
+ async run(mode,fn,st='d'){for(let n=0;;n++){const db=await this.open();let t;
+  /* si la conexión se cerró (otra ventana actualizó Trazo, o Android la soltó), se abre otra vez */
+  try{t=db.transaction(st,mode)}catch(e){if(n||e.name!=='InvalidStateError')throw e;this.p=null;continue}
+  return new Promise((res,rej)=>{const r=fn(t.objectStore(st));t.oncomplete=()=>res(r.result);t.onerror=e=>rej(e.target.error||t.error||new Error('idb'));t.onabort=()=>rej(t.error||new Error('idb'))})}},
  put(v,st){return this.run('readwrite',s=>s.put(v),st)},get(id,st){return this.run('readonly',s=>s.get(id),st)},all(st){return this.run('readonly',s=>s.getAll(),st)},del(id,st){return this.run('readwrite',s=>s.delete(id),st)}};
 const col=()=>Store.db.collection('data/users/'+Store.uid);
-function metaOf(d,Ls=d.layers){return{v:2,name:d.name,w:d.w,h:d.h,dpi:docDpi(d),paper:d.paper,paperOn:d.paperOn,cur:d.cur,thumb:d.thumb||null,created:d.created,updated:Date.now(),
- layers:Ls.map(L=>({id:L.id,name:L.name,a:L.aid||null,op:L.op,vis:L.vis,blend:L.blend,lock:L.lock,clip:L.clip,em:!!L.em,text:L.text||null,fx:L.fx||null,d3:L.d3||null,mask:L.mask?{a:L.mask.aid||null,on:L.mask.on}:null}))}}
+/* lo que trae el dibujo o una capa y esta versión no usa (d.ex y L.ex) se guarda y se exporta tal cual, para que otra versión no lo pierda */
+const KDOC=new Set(['id','tb','v','app','name','w','h','dpi','paper','paperOn','cur','thumb','created','updated','layers','_x']),
+ KLAY=new Set(['id','name','a','b','png','op','vis','blend','lock','clip','em','text','fx','d3','d3a','mask','_x']);
+function extras(o,K){if(typeof o._x==='string')try{const r=JSON.parse(o._x);return r&&typeof r==='object'?r:null}catch(e){return null}
+ const k=Object.keys(o).filter(k=>!K.has(k));return k.length?Object.fromEntries(k.map(i=>[i,o[i]])):null}
+/* el dibujo sin sus imágenes. file: para un .trazo, con lo de otras versiones en su lugar; si no, va aparte, en _x */
+function metaOf(d,file){const ex=e=>!e?{}:file?e:{_x:JSON.stringify(e)};
+ return{...ex(d.ex),v:2,name:d.name,w:d.w,h:d.h,dpi:docDpi(d),paper:d.paper,paperOn:d.paperOn,cur:d.cur,thumb:d.thumb||null,created:d.created,updated:Date.now(),
+ layers:d.layers.map(L=>({...ex(L.ex),id:L.id,name:L.name,a:null,op:L.op,vis:L.vis,blend:L.blend,lock:L.lock,clip:L.clip,em:!!L.em,text:L.text||null,fx:(S.fxo&&S.fxo.L===L?S.fxo.fx:L.fx)||null,d3:L.d3||null,mask:L.mask?{a:null,on:L.mask.on}:null}))}}
 function thumbCanvas(d){const s=Math.min(1,480/Math.max(d.w,d.h)),c=mkCanvas(Math.max(1,Math.round(d.w*s)),Math.max(1,Math.round(d.h*s))),x=cx(c);x.scale(s,s);drawDoc(x,{paper:true});return c}
-const dirtyDoc=d=>d.touched&&(!d.saved||d.mv!==d.msv||d.layers.some(L=>L.ver!==L.sv||(L.mask&&L.mask.ver!==L.mask.sv)));
+/* El dibujo como está en un momento, con la imagen de cada capa ya comprimida (las que no cambiaron se aprovechan). Comprimir tarda:
+   si mientras tanto el dibujo cambia se empieza de nuevo, así nunca sale una mezcla de antes y después. Lo que se arme con esto
+   (metaOf, thumbCanvas) va en seguida, sin esperar nada */
+async function pack(d){for(let n=0;;n++){const mv=d.mv,Ls=[...d.layers],Ms=Ls.map(L=>L.mask),all=[...Ls,...Ms.filter(Boolean)];
+  for(const s of all)if(!s.blob||s.bv!==s.ver){const v=s.ver,b=await toBlob(s.c);if(!s.blob||v>=s.bv){s.blob=b;s.bv=v}}
+  if(d.mv!==mv||d.layers.length!==Ls.length||Ls.some((L,i)=>d.layers[i]!==L||L.mask!==Ms[i])){if(n<12)continue;throw new Error('el dibujo no deja de cambiar')}
+  if(n<3&&all.some(s=>s.bv!==s.ver))continue;
+  return{mv,Ls,Ms,all:all.map(s=>({s,v:s.bv,b:s.blob}))}}}
+/* gone: se borró, o se cerró sabiendo que no se guardaba */
+const dirtyDoc=d=>d.touched&&!d.gone&&(!d.saved||d.mv!==d.msv||d.layers.some(L=>L.ver!==L.sv||(L.mask&&L.mask.ver!==L.mask.sv)));
 const savedText=()=>Store.mode==='cloud'?'Guardado en tu cuenta':'Guardado en este dispositivo';
-let chain=Promise.resolve(),svT=0,persisted=false;
-function sched(){if(!S.doc)return;clearTimeout(svT);if(Store.mode&&Store.mode!=='none')setStatus('Cambios sin guardar');svT=setTimeout(save,2500)}
-function save(){const d=S.doc;return chain=chain.then(()=>doSave(d))}
-function flush(){clearTimeout(svT);return save()}
-async function doSave(d){if(!d||!Store.mode||Store.mode==='none'||!dirtyDoc(d))return;if(S.doc===d)setStatus('Guardando…');
- try{await(Store.mode==='cloud'?saveCloud(d):saveLocal(d));LS.set('last',d.id);if(S.doc===d&&!dirtyDoc(d))setStatus(savedText())}
- catch(e){console.warn(e);const q=e&&/quota/i.test(e.code||e.name||'');if(S.doc===d)setStatus('No se pudo guardar');
-  toast(q?'Se llenó el espacio de guardado: borra dibujos viejos en «Mis dibujos».':'No se pudo guardar. Lo vuelvo a intentar en unos segundos.');if(!q){clearTimeout(svT);svT=setTimeout(save,15000)}}}
-async function upPng(b){try{return await Store.as.upload(b,{type:'image/png'})}catch(e){if(e&&e.code==='store_unavailable'){await new Promise(r=>setTimeout(r,1500));return Store.as.upload(b,{type:'image/png'})}throw e}}
-async function saveCloud(d){
- for(const L of[...d.layers]){
-  if(!L.aid||L.ver!==L.sv){const v=L.ver,r=await upPng(await toBlob(L.c));L.aid=r.id;L.sv=v;d.own.set(r.id,L)}
-  const m=L.mask;if(m&&(!m.aid||m.ver!==m.sv)){const v=m.ver,r=await upPng(await toBlob(m.c));m.aid=r.id;m.sv=v;d.own.set(r.id,m)}
+/* cola de guardado; PEND: los dibujos que no se pudieron guardar, que se reintentan aunque ya no estén abiertos */
+let chain=Promise.resolve(),svT=0,rtT=0,persisted=false;const PEND=new Set();
+function statusNow(){const d=S.doc;setStatus(!d||!Store.mode?'':Store.mode==='none'?'Sin guardado: exporta tu imagen':PEND.has(d)?'No se pudo guardar':dirtyDoc(d)?'Cambios sin guardar':d.saved?savedText():'Se guarda solo al dibujar')}
+function sched(){if(!S.doc)return;clearTimeout(svT);if(canSave())setStatus('Cambios sin guardar');svT=setTimeout(flush,2500)}
+const queue=d=>chain=chain.then(()=>doSave(d));
+function flush(){clearTimeout(svT);return queue(S.doc)}
+function retry(ms){clearTimeout(rtT);rtT=setTimeout(()=>{for(const d of PEND)queue(d)},ms)}
+async function doSave(d){if(!d||!canSave()||!dirtyDoc(d)){PEND.delete(d);return}if(S.doc===d)setStatus('Guardando…');
+ try{await(Store.mode==='cloud'?saveCloud(d):saveLocal(d));PEND.delete(d);if(S.doc===d){LS.set('last',d.id);statusNow()}}
+ catch(e){console.warn(e);if(d.gone)return;PEND.add(d);if(S.doc===d)statusNow();
+  if(/quota/i.test(e?e.name+' '+e.code:''))toast('Se llenó el espacio de guardado: borra dibujos viejos en «Mis dibujos».');
+  else{toast('No se pudo guardar. Lo vuelvo a intentar en unos segundos.');retry(15000)}}}
+const stored=(d,p)=>{for(const{s,v}of p.all)s.sv=v;d.msv=p.mv;d.saved=true};
+async function upAsset(b,type){try{return await Store.as.upload(b,{type})}catch(e){if(e&&e.code==='store_unavailable'){await new Promise(r=>setTimeout(r,1500));return Store.as.upload(b,{type})}throw e}}
+async function saveCloud(d){const p=await pack(d),m=metaOf(d),tc=thumbCanvas(d);
+ for(const{s,v,b}of p.all)if(!s.aid||s.av!==v){const r=await upAsset(b,'image/png');s.aid=r.id;s.av=v;d.own.set(r.id,s)}
+ for(let i=0;i<p.Ls.length;i++){const L=p.Ls[i],l=m.layers[i],o3=l.d3;l.a=L.aid;if(l.mask)l.mask.a=p.Ms[i].aid;
   /* la escena 3D se sube aparte, como JSON; el índice del dibujo solo guarda su id */
-  const o3=L.d3;if(o3&&!Store.noJson&&(!L.d3aid||L.d3s!==o3))try{const r=await Store.as.upload(new Blob([JSON.stringify(o3)],{type:'application/json'}),{type:'application/json'});L.d3aid=r.id;L.d3s=o3;d.own.set(r.id,L)}
-   catch(e){if(e&&e.code==='unsupported_type'){Store.noJson=true;toast(e.message||'No se pudo subir la escena 3D: se guarda dentro del dibujo')}else throw e}}
- const mv=d.mv,t=await upPng(await toBlob(thumbCanvas(d)));d.thumb=t.id;d.own.set(t.id,null);
- const up3=L=>L.d3&&L.d3aid&&L.d3s===L.d3,meta2=metaOf(d);meta2.layers.forEach((l,i)=>{const L=d.layers[i];if(L&&up3(L)){l.d3=null;l.d3a=L.d3aid}});
- await col().doc(d.id).set(meta2);d.msv=mv;d.saved=true;
- const keep=new Set([d.thumb]);for(const L of d.layers){if(L.aid)keep.add(L.aid);if(L.mask&&L.mask.aid)keep.add(L.mask.aid);if(up3(L))keep.add(L.d3aid)}
- for(const[id,o]of[...d.own]){if(keep.has(id))continue;d.own.delete(id);if(o&&o.aid===id){o.aid=null;o.sv=0}if(o&&o.d3aid===id){o.d3aid=null;o.d3s=null}try{await Store.as.delete(id)}catch(e){}}}
-async function saveLocal(d){const Ls=[...d.layers],mv=d.mv;
- for(const L of Ls){if(!L.blob||L.ver!==L.sv){const v=L.ver;L.blob=await toBlob(L.c);L.sv=v}const m=L.mask;if(m&&(!m.blob||m.ver!==m.sv)){const v=m.ver;m.blob=await toBlob(m.c);m.sv=v}}
- const o=metaOf(d,Ls);o.layers.forEach((l,i)=>{l.b=Ls[i].blob;if(l.mask)l.mask.b=Ls[i].mask.blob});o.id=d.id;o.tb=await toBlob(thumbCanvas(d));
- await IDB.put(o);d.msv=mv;d.saved=true;
- if(!persisted){persisted=true;try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}}}
+  if(o3&&!Store.noJson&&(!L.d3aid||L.d3s!==o3))try{const r=await upAsset(new Blob([JSON.stringify(o3)],{type:'application/json'}),'application/json');L.d3aid=r.id;L.d3s=o3;d.own.set(r.id,L)}
+   catch(e){if(e&&e.code==='unsupported_type'){Store.noJson=true;toast(e.message||'No se pudo subir la escena 3D: se guarda dentro del dibujo')}else throw e}
+  if(o3&&L.d3aid&&L.d3s===o3){l.d3=null;l.d3a=L.d3aid}}
+ const t=await upAsset(await toBlob(tc),'image/png');d.thumb=m.thumb=t.id;d.own.set(t.id,null);
+ await col().doc(d.id).set(m);stored(d,p);
+ const keep=new Set([m.thumb]);for(const l of m.layers){keep.add(l.a);if(l.mask)keep.add(l.mask.a);if(l.d3a)keep.add(l.d3a)}
+ for(const[id,o]of[...d.own]){if(keep.has(id))continue;d.own.delete(id);if(o&&o.aid===id){o.aid=null;o.av=0}if(o&&o.d3aid===id){o.d3aid=null;o.d3s=null}try{await Store.as.delete(id)}catch(e){/* queda suelta: no estorba */}}}
+async function saveLocal(d){const p=await pack(d),o=metaOf(d),tc=thumbCanvas(d);
+ o.layers.forEach((l,i)=>{l.b=p.Ls[i].blob;if(l.mask)l.mask.b=p.Ms[i].blob});o.id=d.id;o.tb=await toBlob(tc);
+ if(d.gone)return;await IDB.put(o);stored(d,p);
+ if(!persisted){persisted=true;try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){/* no hace falta */}}}
 const validText=t=>t&&typeof t==='object'&&typeof t.s==='string'?{s:t.s.slice(0,5000),font:FONTS.includes(t.font)?t.font:'Figtree',size:clamp(Math.round(+t.size)||48,1,2000),bold:!!t.bold,ital:!!t.ital,
  align:['left','center','right'].includes(t.align)?t.align:'left',color:HEX.test(t.color)?t.color:'#000000',x:+t.x||0,y:+t.y||0}:null;
 function validFx(f){if(!f||typeof f!=='object')return null;const o={};
  for(const k in FX0){const s=f[k]&&typeof f[k]==='object'?f[k]:{},b=FX0[k],r={};
   for(const p in b){const v=s[p];r[p]=typeof b[p]==='boolean'?!!v:typeof b[p]==='number'?(isFinite(+v)&&v!==null&&v!==''?clamp(+v,p==='o'?0:-1000,p==='o'?1:1000):b[p]):(typeof v==='string'&&HEX.test(v)?v:b[p])}o[k]=r}
  return fxAny(o)?o:null}
-async function drawSrc(s,u){if(!u)return false;try{s.x.drawImage(await loadImg(u),0,0);return true}catch(e){return false}finally{if(u.startsWith('blob:'))URL.revokeObjectURL(u)}}
-async function buildDoc(id,m,src){const w=clamp(Math.round(+m.w)||2048,16,4096),h=clamp(Math.round(+m.h)||2048,16,4096),d=blankDoc(w,h);
- Object.assign(d,{id,name:String(m.name||'Sin título').slice(0,60),dpi:dpiOk(+m.dpi)?dpiR(+m.dpi):72,paper:HEX.test(m.paper)?m.paper:'#ffffff',paperOn:m.paperOn!==false,created:+m.created||Date.now(),saved:true,touched:true,msv:1,thumb:typeof m.thumb==='string'?m.thumb:null,layers:[]});
+/* Pone en s la imagen de la dirección u, reducida k veces. false: no se pudo leer entera (en ese caso queda lo que se haya podido leer).
+   Un PNG cortado o dañado se abre en una etiqueta de imagen como si estuviera bien: createImageBitmap sí lo rechaza */
+async function drawSrc(s,u,k){if(!u)return false;let i=null,ok=true;
+ try{try{const r=await fetch(u);if(!r.ok)throw new Error('http '+r.status);i=await createImageBitmap(await r.blob())}catch(e){ok=false;i=await loadImg(u)}
+  rs(s.x);if(k<1){s.x.imageSmoothingQuality='high';s.x.drawImage(i,0,0,Math.round(i.width*k),Math.round(i.height*k))}else s.x.drawImage(i,0,0);if(i.close)i.close();return ok}
+ catch(e){console.warn(e);return false}finally{if(u.startsWith('blob:'))URL.revokeObjectURL(u)}}
+/* Arma el dibujo guardado en m. src da la dirección de la imagen de cada capa (null: no tiene). d.bad: lo que no se pudo leer */
+async function buildDoc(id,m,src){const W=Math.max(1,Math.round(+m.w)||2048),H=Math.max(1,Math.round(+m.h)||2048),k=Math.min(1,PXMAX/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),d=blankDoc(w,h);
+ Object.assign(d,{id,name:String(m.name||'Sin título').slice(0,60),dpi:dpiOk(+m.dpi)?dpiR(+m.dpi):72,paper:HEX.test(m.paper)?m.paper:'#ffffff',paperOn:m.paperOn!==false,created:+m.created||Date.now(),saved:true,touched:true,msv:1,thumb:typeof m.thumb==='string'?m.thumb:null,layers:[],ex:extras(m,KDOC),bad:[]});
  if(d.thumb)d.own.set(d.thumb,null);
- for(const l of Array.isArray(m.layers)?m.layers:[]){if(!l||typeof l!=='object')continue;const L=mkLayer(String(l.name||'Capa').slice(0,40),w,h),op=+l.op;
-  Object.assign(L,{op:isFinite(op)?clamp(op,0,1):1,vis:l.vis!==false,blend:BLENDS[l.blend]?l.blend:'source-over',lock:!!l.lock,clip:!!l.clip,ver:1,sv:1,text:validText(l.text),fx:validFx(l.fx),d3:validD3(l.d3)});
-  if(!L.d3&&src===cloudSrc&&typeof l.d3a==='string'&&/^[\w-]+$/.test(l.d3a))try{const r=await withTO(fetch('/_blob/'+l.d3a),15000);if(r.ok){L.d3=validD3(await r.json());if(L.d3){L.d3aid=l.d3a;L.d3s=L.d3;d.own.set(l.d3a,L)}}}catch(e){console.warn(e)}
-  if(!await drawSrc(L,src(l,L,d))){L.sv=0;L.aid=null;L.blob=null}
-  if(l.mask&&typeof l.mask==='object'){const M=mkMask(w,h,false);M.on=l.mask.on!==false;M.ver=1;M.sv=1;
-   if(!await drawSrc(M,src(l.mask,M,d))){M.sv=0;M.aid=null;M.blob=null;M.x.fillStyle='#fff';M.x.fillRect(0,0,w,h)}L.mask=M;L.em=!!l.em}
+ for(const l of Array.isArray(m.layers)?m.layers:[]){if(!l||typeof l!=='object')continue;const L=mkLayer(String(l.name||'Capa').slice(0,LNAME),w,h),op=l.op==null?1:+l.op;
+  Object.assign(L,{op:isFinite(op)?clamp(op,0,1):1,vis:l.vis!==false,blend:BLENDS[l.blend]?l.blend:'source-over',lock:!!l.lock,clip:!!l.clip,sv:1,text:k<1?null:validText(l.text),fx:validFx(l.fx),d3:k<1?null:validD3(l.d3),ex:extras(l,KLAY)});
+  if(!L.d3&&src===cloudSrc&&typeof l.d3a==='string'&&/^[\w-]+$/.test(l.d3a)){try{const r=await withTO(fetch('/_blob/'+l.d3a),15000);if(r.ok)L.d3=validD3(await r.json())}catch(e){console.warn(e)}
+   if(L.d3){L.d3aid=l.d3a;L.d3s=L.d3;d.own.set(l.d3a,L)}else d.bad.push('la escena 3D de «'+L.name+'»')}
+  const u=src(l,L,d);if(u===null)L.sv=0;else if(!await drawSrc(L,u,k)){L.sv=0;d.bad.push('la capa «'+L.name+'»')}
+  if(l.mask&&typeof l.mask==='object'){const M=mkMask(w,h,false);M.on=l.mask.on!==false;M.sv=1;const mu=src(l.mask,M,d);
+   if(!await drawSrc(M,mu,k)){M.sv=0;M.x.fillStyle='#fff';M.x.fillRect(0,0,w,h);if(mu!==null)d.bad.push('la máscara de «'+L.name+'»')}L.mask=M;L.em=!!l.em}
   d.layers.push(L)}
  if(!d.layers.length)d.layers.push(mkLayer('Capa 1',w,h));
  d.cur=clamp(Math.round(+m.cur)||0,0,d.layers.length-1);return d}
-const cloudSrc=(l,L,d)=>{if(typeof l.a!=='string'||!/^[\w-]+$/.test(l.a))return null;L.aid=l.a;d.own.set(l.a,L);return'/_blob/'+l.a};
-const localSrc=l=>l.b instanceof Blob?URL.createObjectURL(l.b):null;
-const localSrc2=(l,L)=>{const u=localSrc(l);if(u)L.blob=l.b;return u};
-function setDoc(d){if(S.d3)d3Close(false);if(dlgFin)dlgFin(null);if(D)interrupt(true);if(S.te){S.te=null;TA.hidden=true}
- S.doc=d;scratch(d.w,d.h);U.s=[];U.r=[];U.b=0;ST=null;D=null;PK=null;
- Object.assign(S,{vs:null,lv:null,pw:null,modal:false,tf:null,mv:null,poly:null,mq:null,gr:null,sh:null,sel:null,selPath:null,selBB:null,lastSel:null,qm:false,qmAuto:null,cs:null,co:null,cArm:false});
- S.crop=S.tool==='recorte'?fullR():null;$('#bQm').setAttribute('aria-pressed','false');
+const cloudSrc=(l,L,d)=>{if(typeof l.a!=='string'||!/^[\w-]+$/.test(l.a))return null;L.aid=l.a;L.av=1;d.own.set(l.a,L);return'/_blob/'+l.a};
+const localSrc=(l,L)=>{if(!(l.b instanceof Blob))return null;L.blob=l.b;L.bv=1;return URL.createObjectURL(l.b)};
+/* d pasa a ser un dibujo nuevo, que no comparte nada con el que está guardado */
+function asNew(d,touched){Object.assign(d,{id:nid(),saved:false,touched,msv:0,thumb:null,own:new Map(),created:Date.now()});
+ for(const L of d.layers){L.d3aid=L.d3s=null;for(const s of[L,L.mask])if(s)Object.assign(s,{sv:0,aid:null,av:0})}}
+const listTxt=a=>a.length<2?a.join(''):a.length>4?a.slice(0,3).join(', ')+' y '+(a.length-3)+' más':a.slice(0,-1).join(', ')+' y '+a[a.length-1];
+/* pone d como dibujo abierto. El anterior termina de guardarse solo, salvo con drop (ya se avisó de que se pierde) */
+function setDoc(d,drop){const old=S.doc;if(dlgFin)dlgFin(null);inputReset();
+ if(old){settle();if(drop)old.gone=true;if(dirtyDoc(old))queue(old);if(old.gone)PEND.delete(old)}
+ if(S.te)textCancel();
+ S.doc=d;scratch(d.w,d.h);U.s=[];U.r=[];U.b=0;ST=null;PK=null;
+ Object.assign(S,{vs:null,vx:null,lv:null,pw:null,modal:false,fxo:null,tf:null,mv:null,poly:null,mq:null,gr:null,sh:null,sel:null,selPath:null,selBB:null,lastSel:null,qm:false,qmAuto:null,cs:null,co:null,cArm:false});
+ S.crop=S.tool==='recorte'?fullR():null;$('#bQm').setAttribute('aria-pressed','false');viewReset();qsBar();vsPop();
  updUndo();$('#docName').value=d.name;fit(1);renderLayers();renderHist();renderOpts();S.dirty=true}
-async function openDrawing(id,quiet){if(S.doc&&S.doc.id===id){toEditor();return}
- settle();await flush();setStatus('Abriendo…');
+/* Antes de dejar el dibujo abierto: se guarda y, si no se puede, se pregunta. false: quedarse; 'drop': seguir y perder lo que falta */
+async function leaveOk(){const d=S.doc;if(!d||!d.touched||d.gone)return true;if(!Store.mode&&STI)await STI;await flush();if(S.doc!==d||canSave()&&!dirtyDoc(d))return true;
+ const ok=await dialog(canSave()?'No se pudo guardar este dibujo':'Este dibujo no está guardado',canSave()
+  ?`Si sigues, se pierden los últimos cambios de «${d.name}». Para conservarlos, quédate y borra dibujos viejos en «Mis dibujos», o guarda una copia con Archivo › Guardar proyecto (.trazo).`
+  :`Aquí no se pueden guardar dibujos: si sigues, «${d.name}» se pierde. Para conservarlo, quédate y usa Archivo › Guardar proyecto (.trazo) o Exportar como…`,
+  [{t:'Quedarme en este dibujo',v:false},{t:'Seguir y perderlo',c:'dan',v:true}]);return ok&&'drop'}
+/* cada vez que se pide abrir o crear un dibujo: si mientras se lee se pide otro, vale el último */
+let opTok=0;
+async function openDrawing(id,quiet){const tok=++opTok;if(S.doc&&S.doc.id===id){toEditor();return}
+ settle();const go=quiet||await leaveOk();if(!go||tok!==opTok)return;setStatus('Abriendo…');
+ /* al empezar, el lienzo ya se ve: no se dibuja en él hasta que esté el dibujo */
+ const hold=quiet?S.modal={m:'Espera: se está abriendo tu dibujo'}:null,free=()=>{if(hold&&S.modal===hold)S.modal=false};
  try{let d;if(Store.mode==='cloud'){const s=await withTO(col().doc(id).get(),15000);if(!s.exists)throw new Error('missing');d=await buildDoc(id,s.data(),cloudSrc)}
-  else{const m=await IDB.get(id);if(!m)throw new Error('missing');d=await buildDoc(id,m,localSrc2)}
-  setDoc(d);toEditor();LS.set('last',id);setStatus(savedText())}
- catch(e){console.warn(e);if(!quiet)toast('No se pudo abrir ese dibujo');setStatus(S.doc&&S.doc.saved?savedText():'')}}
+  else{const m=await IDB.get(id);if(!m)throw new Error('missing');d=await buildDoc(id,m,localSrc)}
+  if(tok!==opTok)return;
+  if(d.bad.length){
+   /* abrirlo así y volver a guardarlo borraría lo que no se pudo leer: se abre una copia y el original no se toca */
+   const ok=await dialog('Falta una parte de este dibujo',`No se pudo leer ${listTxt(d.bad)}. Puedes abrir una copia con todo lo demás: el dibujo original queda como está.${Store.mode==='cloud'?' Si es por la conexión, vuelve a intentarlo en un momento.':''}`,[{t:'Cancelar',v:false},{t:'Abrir una copia',c:'pri',v:true}]);
+   if(tok!==opTok)return;if(!ok){free();statusNow();return}
+   asNew(d,false);d.name=d.name.slice(0,47)+' (recuperado)'}
+  free();setDoc(d,go==='drop');toEditor();LS.set('last',id);statusNow()}
+ catch(e){console.warn(e);if(tok!==opTok)return;free();if(!quiet)toast('No se pudo abrir ese dibujo');statusNow()}}
 async function initStore(){
- const use=n=>Promise.resolve(window.claude.use(n)).catch(()=>null);
+ const use=async n=>{try{return await window.claude.use(n)}catch(e){return null}};
  if(IN_CLAUDE){use('downloads').then(d=>{Store.dl=d});
   try{const[db,as,us]=await withTO(Promise.all(['db','assets','user'].map(use)),25000),uid=us?await us.id():null;
-   if(db&&as&&uid){Object.assign(Store,{db,as,uid,mode:'cloud'});return}}catch(e){}}
- try{await IDB.open();Store.mode='local'}catch(e){Store.mode='none'}}
-async function quickSave(){settle();if(!Store.mode||Store.mode==='none'){exportDlg();return}if(!S.doc.touched){toast('Todavía no hay nada que guardar');return}
- await flush();toast(dirtyDoc(S.doc)?'No se pudo guardar todavía':savedText())}
+   if(db&&as&&uid){Object.assign(Store,{db,as,uid,mode:'cloud'});return}}catch(e){console.warn(e)}}
+ try{await IDB.open();Store.mode='local'}catch(e){console.warn(e);Store.mode='none'}}
+async function quickSave(){settle();const d=S.doc;if(!canSave()){exportDlg();return}if(!d.touched){toast('Todavía no hay nada que guardar');return}
+ await flush();toast(PEND.has(d)?'No se pudo guardar todavía':savedText())}
 
 /* ---------- galería ---------- */
 const fmtDate=t=>t?new Date(t).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
-let galUrls=[];
-async function openGal(){if(dlgFin)dlgFin(null);settle();await flush();const C=$('#cards');$('#gal').hidden=false;hideMenus();
+let galUrls=[],galTok=0;
+const galFree=()=>{for(const u of galUrls)URL.revokeObjectURL(u);galUrls=[]};
+async function openGal(){const tok=++galTok;if(dlgFin)dlgFin(null);settle();const C=$('#cards');$('#gal').hidden=false;hideMenus();
  $('#galNote').textContent=Store.mode==='cloud'?'Se guardan solos en tu cuenta de Claude mientras dibujas.':Store.mode==='local'?'Se guardan solos en este dispositivo. Exporta lo que quieras conservar en otro lado.':Store.mode==='none'?'Aquí no se pueden guardar dibujos: exporta tu imagen para no perder tu trabajo.':'Conectando…';
- C.innerHTML=`<button type="button" class="newc" id="gNew">${ic('plus')}Nuevo dibujo</button>`;
- for(const u of galUrls)URL.revokeObjectURL(u);galUrls=[];let list=[];
- try{list=await listDrawings(galUrls)}
- catch(e){C.insertAdjacentHTML('beforeend','<p class="mu">No se pudo cargar la galería. Revisa tu conexión y vuelve a abrirla.</p>');return}
+ await flush();if(tok!==galTok)return;const urls=[];let list=null;
+ try{list=await listDrawings(urls)}catch(e){console.warn(e)}
+ if(tok!==galTok){for(const u of urls)URL.revokeObjectURL(u);return}
+ C.innerHTML=`<button type="button" class="newc" id="gNew">${ic('plus')}Nuevo dibujo</button>`;galFree();galUrls=urls;
+ if(!list){C.insertAdjacentHTML('beforeend','<p class="mu">No se pudo cargar la galería. Revisa tu conexión y vuelve a abrirla.</p>');return}
  C.insertAdjacentHTML('beforeend',list.map(x=>`<div class="card${S.doc&&x.id===S.doc.id?' now':''}" data-id="${esc(x.id)}"><button type="button" class="op" title="Abrir">${x.img?`<img alt="" src="${esc(x.img)}" loading="lazy">`:'<span class="ph"></span>'}<span class="nm">${esc(x.name||'Sin título')}</span><span class="dt">${esc(fmtDate(+x.updated))}</span></button><button type="button" class="del" title="Borrar dibujo" aria-label="Borrar dibujo">${ic('trash')}</button></div>`).join(''));
- if(!list.length&&Store.mode&&Store.mode!=='none')C.insertAdjacentHTML('beforeend','<p class="mu">Todavía no hay dibujos guardados. Lo que dibujes aparecerá aquí.</p>')}
-function closeGal(){const g=$('#gal');if(g.hidden)return;g.hidden=true;if(homeOn())renderHome()}
-async function delDrawing(id){clearTimeout(svT);await chain;
- try{if(Store.mode==='cloud'){const ref=col().doc(id),s=await ref.get(),m=s.exists?s.data():null,ids=new Set();await ref.delete();
-   if(m){if(typeof m.thumb==='string')ids.add(m.thumb);for(const l of Array.isArray(m.layers)?m.layers:[]){if(l&&typeof l.a==='string')ids.add(l.a);if(l&&typeof l.d3a==='string')ids.add(l.d3a);if(l&&l.mask&&typeof l.mask.a==='string')ids.add(l.mask.a)}}
-   if(S.doc&&S.doc.id===id)for(const k of S.doc.own.keys())ids.add(k);
-   for(const a of ids)try{await Store.as.delete(a)}catch(e){}}
-  else await IDB.del(id);
-  if(S.doc&&S.doc.id===id){S.doc.touched=false;setDoc(blankDoc(S.doc.w,S.doc.h));setStatus('')}
-  toast('Dibujo borrado');openGal()}
- catch(e){console.warn(e);toast('No se pudo borrar el dibujo')}}
+ if(!list.length&&canSave())C.insertAdjacentHTML('beforeend','<p class="mu">Todavía no hay dibujos guardados. Lo que dibujes aparecerá aquí.</p>')}
+function closeGal(){const g=$('#gal');if(g.hidden)return;galTok++;g.hidden=true;$('#cards').replaceChildren();galFree();if(homeOn())renderHome()}
+/* se borra en la misma cola en que se guarda; mientras tanto (y después) ese dibujo ya no se guarda */
+async function delDrawing(id){const cur=S.doc&&S.doc.id===id?S.doc:null,out=[...PEND].filter(d=>d.id===id);if(cur)out.push(cur);for(const d of out)d.gone=true;
+ const job=chain.then(async()=>{if(Store.mode!=='cloud'){await IDB.del(id);return}
+  const ref=col().doc(id),s=await ref.get(),m=s.exists?s.data():null,ids=new Set();await ref.delete();
+  if(m){if(typeof m.thumb==='string')ids.add(m.thumb);for(const l of Array.isArray(m.layers)?m.layers:[]){if(l&&typeof l.a==='string')ids.add(l.a);if(l&&typeof l.d3a==='string')ids.add(l.d3a);if(l&&l.mask&&typeof l.mask.a==='string')ids.add(l.mask.a)}}
+  for(const d of out)for(const k of d.own.keys())ids.add(k);
+  for(const a of ids)try{await Store.as.delete(a)}catch(e){/* queda suelta: no estorba */}});
+ chain=job.catch(()=>{});
+ try{await job}catch(e){console.warn(e);for(const d of out)d.gone=false;toast('No se pudo borrar el dibujo');return}
+ for(const d of out)PEND.delete(d);if(PEND.size)retry(0);
+ if(cur&&S.doc===cur){setDoc(blankDoc(cur.w,cur.h));statusNow()}
+ toast('Dibujo borrado');if(!$('#gal').hidden)openGal()}
 $('#cards').addEventListener('click',async e=>{if(e.target.closest('#gNew')){newFlow();return}
  const card=e.target.closest('.card');if(!card)return;const id=card.dataset.id;
  if(e.target.closest('.del')){const nm=card.querySelector('.nm').textContent;if(await dialog('¿Borrar este dibujo?',`«${nm}» se borrará para siempre.`,[{t:'Cancelar',v:false},{t:'Borrar',c:'dan',v:true}]))delDrawing(id);return}
@@ -4541,12 +4725,13 @@ async function newFlow(){settle();const f=mk('div');
  if(!r)return;LS.set('ppp',r.d);
  await newSized(r.z.W,r.z.H,r.b==='bg'?S.bg:r.b,r.z.r)}
 const baseName=f=>(f.name||'').replace(/\.[^.]+$/,'').slice(0,40)||'Imagen';
-async function openImageFile(f){let bm;try{bm=await createImageBitmap(f)}catch(err){toast('No se pudo abrir esa imagen');return}
- const fd=await fileDpi(f),s=Math.min(1,4096/Math.max(bm.width,bm.height)),w=Math.max(16,Math.round(bm.width*s)),h=Math.max(16,Math.round(bm.height*s));
- settle();await flush();const d=blankDoc(w,h),L=d.layers[0];d.dpi=fd?clamp(dpiR(fd*s),1,9600):72;L.name=baseName(f);d.name=L.name;L.x.imageSmoothingQuality='high';L.x.drawImage(bm,0,0,w,h);if(bm.close)bm.close();
- touch(L);d.touched=true;setDoc(d);toEditor();save();toast(s<1?'Imagen abierta y reducida a '+w+' × '+h+' px':'Imagen abierta: '+w+' × '+h+' px')}
-async function placeImageFile(f){let bm;try{bm=await createImageBitmap(f)}catch(err){toast('No se pudo abrir esa imagen');return}
- pasteCanvas(bm,'Colocar imagen');if(bm.close)bm.close();curL().name=baseName(f);renderLayers();setTool('transf')}
+async function openImageFile(f){const tok=++opTok;let bm;try{bm=await createImageBitmap(f)}catch(err){toast('No se pudo abrir esa imagen');return}
+ const fd=await fileDpi(f),s=Math.min(1,PXMAX/Math.max(bm.width,bm.height)),w=Math.max(1,Math.round(bm.width*s)),h=Math.max(1,Math.round(bm.height*s));
+ settle();const go=tok===opTok&&await leaveOk();if(!go||tok!==opTok){bm.close();return}
+ const d=blankDoc(w,h),L=d.layers[0];d.dpi=fd?clamp(dpiR(fd*s),1,9600):72;L.name=baseName(f);d.name=L.name;L.x.imageSmoothingQuality='high';L.x.drawImage(bm,0,0,w,h);bm.close();
+ L.ver++;d.touched=true;setDoc(d,go==='drop');toEditor();flush();toast(s<1?'Imagen abierta y reducida a '+w+' × '+h+' px':'Imagen abierta: '+w+' × '+h+' px')}
+async function placeImageFile(f){const d=S.doc;let bm;try{bm=await createImageBitmap(f)}catch(err){toast('No se pudo abrir esa imagen');return}
+ const ok=S.doc===d&&pasteCanvas(bm,'Colocar imagen');bm.close();if(!ok)return;curL().name=baseName(f);renderLayers();setTool('transf')}
 $('#fOpen').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openImageFile(f)});
 $('#fImp').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)placeImageFile(f)});
 $('#stage').addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
@@ -4577,46 +4762,47 @@ async function exportDlg(){settle();const d=S.doc,f=mk('div');
  const rd=a=>()=>({a,f:F.value,q:+Q.value/100,s:+f.querySelector('#xs').value,t:T.checked});
  const v=await dialog('Exportar imagen',f,[{t:'Cancelar',v:null},...(canShareFiles()?[{t:'Compartir',v:rd('share')}]:[]),{t:'Guardar',c:'pri',v:rd('save')}]);if(!v)return;
  setStatus('Exportando…');
- try{const src=compositeCanvas(!v.t),w=Math.max(1,Math.round(d.w*v.s)),h=Math.max(1,Math.round(d.h*v.s));let c=src;
+ /* con el fondo oculto: si se pide el fondo, sale; un JPG, que no puede ser transparente, sale en blanco */
+ try{const src=compositeCanvas(v.f==='image/jpeg'||(v.t?false:'si')),w=Math.max(1,Math.round(d.w*v.s)),h=Math.max(1,Math.round(d.h*v.s));let c=src;
   if(v.s!==1){c=mkCanvas(w,h);drawScaled(src,cx(c),w,h,true)}
   if(v.f==='image/jpeg'&&!d.paperOn){const j=mkCanvas(w,h),x=cx(j);x.fillStyle='#ffffff';x.fillRect(0,0,w,h);x.drawImage(c,0,0);c=j}
   const b=await withDpi(await toBlob(c,v.f,v.q),docDpi(d)*v.s),fn=fileName({'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[v.f]);
-  setStatus(S.doc.saved?savedText():'');
+  statusNow();
   if(v.a==='share'&&AND){try{await andSave(b,fn,v.f,'share')}catch(e){console.warn(e);toast('No se pudo compartir la imagen')}return}
   if(v.a==='share'){try{await navigator.share({files:[new File([b],fn,{type:v.f})],title:d.name});return}catch(e){if(e&&e.name==='AbortError')return}}
   await deliver(b,fn,v.f)}
- catch(e){console.warn(e);setStatus('');toast('No se pudo crear la imagen')}}
-const dataURL=c=>toBlob(c).then(b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)}));
+ catch(e){console.warn(e);statusNow();toast('No se pudo crear la imagen')}}
 /* El .trazo se arma por partes, capa por capa: un dibujo grande no tiene que caber en un solo texto */
-async function projectBlob(d){const m=metaOf(d);m.app='trazo';delete m.thumb;const ls=m.layers;delete m.layers;
- const head=JSON.stringify(m);let out=new Blob([head.slice(0,-1)+',"layers":[']);
- for(let i=0;i<d.layers.length;i++){const L=d.layers[i],o={...ls[i],a:null};delete o.mask;const t=JSON.stringify(o);
-  const parts=[(i?',':'')+t.slice(0,-1)+',"png":"',await dataURL(L.c),'"'];
-  if(L.mask)parts.push(',"mask":{"on":'+(L.mask.on!==false)+',"png":"',await dataURL(L.mask.c),'"}}');else parts.push(',"mask":null}');
+async function projectBlob(d){const p=await pack(d),m=metaOf(d,true),ls=m.layers,imgs=p.Ls.map((L,i)=>[L.blob,p.Ms[i]&&p.Ms[i].blob]),url=async b=>'data:image/png;base64,'+await b64(b);
+ m.app='trazo';delete m.thumb;delete m.layers;let out=new Blob([JSON.stringify(m).slice(0,-1)+',"layers":[']);
+ for(let i=0;i<ls.length;i++){const{mask,...o}=ls[i],parts=[(i?',':'')+JSON.stringify(o).slice(0,-1)+',"png":"',await url(imgs[i][0]),'"'];
+  if(mask)parts.push(',"mask":{"on":'+(mask.on!==false)+',"png":"',await url(imgs[i][1]),'"}}');else parts.push(',"mask":null}');
   out=new Blob([out,...parts])}
  return new Blob([out,']}'],{type:'application/json'})}
-async function saveProject(){settle();const d=S.doc;setStatus('Preparando el proyecto…');
- try{await deliver(await projectBlob(d),fileName('trazo'),'application/json');setStatus(S.doc.saved?savedText():'')}
- catch(e){console.warn(e);setStatus('');toast('No se pudo preparar el proyecto')}}
+async function saveProject(){settle();setStatus('Preparando el proyecto…');
+ try{const fn=fileName('trazo');await deliver(await projectBlob(S.doc),fn,'application/json')}
+ catch(e){console.warn(e);toast('No se pudo preparar el proyecto')}statusNow()}
 /* Un .trazo se lee por partes: cada capa por separado, y sus imágenes pasan directo a archivos (Blob). Así se abre un proyecto
-   del tamaño que sea, aunque no quepa en un solo texto. Las imágenes quedan como direcciones blob:. */
+   del tamaño que sea, aunque no quepa en un solo texto. Las imágenes quedan como direcciones blob: ('' si no se pudieron leer). */
 async function readProject(f,CH=8388608){
  const dec=new TextDecoder(),outside=[],layers=[];
  let off=0,depth=0,inS=false,esc=false,sb='',last='',pend=null,inL=false,cap=null;
- const durl=v=>{if(typeof v!=='string'||!v.startsWith('data:image/'))return null;const c=v.indexOf(',');if(c<0)return null;
+ const durl=v=>{if(typeof v!=='string'||!v)return null;const c=v.indexOf(',');if(c<0||!v.startsWith('data:image/'))return'';
   const meta=v.slice(5,c);if(!/;base64$/i.test(meta))return v;const ty=meta.split(';')[0]||'image/png',parts=[];
   const dec64=x=>{const a=atob(x),u=new Uint8Array(a.length);for(let k=0;k<a.length;k++)u[k]=a.charCodeAt(k);return u};
   try{for(let i=c+1;i<v.length;i+=4194304)parts.push(dec64(v.slice(i,Math.min(v.length,i+4194304))))}
-  catch(e){try{parts.length=0;parts.push(dec64(v.slice(c+1).replace(/\s+/g,'')))}catch(_){return null}}
+  catch(e){try{parts.length=0;parts.push(dec64(v.slice(c+1).replace(/\s+/g,'')))}catch(_){return''}}
   return URL.createObjectURL(new Blob(parts,{type:ty}))};
- const layer=t=>{let l;try{l=JSON.parse(t)}catch(e){return}if(!l||typeof l!=='object'||Array.isArray(l))return;
+ const layer=t=>{const l=JSON.parse(t);if(!l||typeof l!=='object'||Array.isArray(l))return;
   l.png=durl(l.png);if(l.mask&&typeof l.mask==='object')l.mask.png=durl(l.mask.png);layers.push(l)};
- for(;;){const e=Math.min(f.size,off+CH),t=dec.decode(new Uint8Array(await f.slice(off,e).arrayBuffer()),{stream:e<f.size});off=e;
-  let os=0;if(cap)cap.s=0;
+ try{for(;;){const e=Math.min(f.size,off+CH),t=dec.decode(new Uint8Array(await f.slice(off,e).arrayBuffer()),{stream:e<f.size});off=e;
+  /* bs: dónde está la próxima barra invertida (se busca una sola vez, no en cada texto) */
+  let os=0,bs=-1;if(cap)cap.s=0;
   for(let i=0;i<t.length;i++){
    if(inS){if(esc){esc=false;continue}
-    const q=t.indexOf('"',i),k=t.indexOf('\\',i),key=depth===1&&!inL;
-    if(k>=0&&(q<0||k<q)){if(key)sb+=t.slice(i,k);i=k;esc=true;continue}
+    if(bs<i){bs=t.indexOf('\\',i);if(bs<0)bs=Infinity}
+    const q=t.indexOf('"',i),k=bs,key=depth===1&&!inL;
+    if(k<Infinity&&(q<0||k<q)){if(key)sb+=t.slice(i,k);i=k;esc=true;continue}
     if(q<0){if(key)sb+=t.slice(i);break}
     if(key){sb+=t.slice(i,q);last=sb;sb=''}
     i=q;inS=false;continue}
@@ -4634,25 +4820,26 @@ async function readProject(f,CH=8388608){
   if(!inL)outside.push(t.slice(os));
   if(cap)cap.parts.push(t.slice(cap.s));
   if(off>=f.size)break}
- const m=JSON.parse(outside.join(''));if(m&&typeof m==='object'&&Array.isArray(m.layers))m.layers=layers;else for(const l of layers){if(typeof l.png==='string'&&l.png.startsWith('blob:'))URL.revokeObjectURL(l.png)}
- return m}
-async function openProject(f){setStatus('Abriendo el proyecto…');
- try{const m=await readProject(f);if(!m||m.app!=='trazo'||!Array.isArray(m.layers))throw new Error('formato');settle();await flush();
-  const png=l=>typeof l.png==='string'&&/^(blob:|data:image\/png)/.test(l.png)?l.png:null;
-  const d=await buildDoc(nid(),m,png);for(const L of d.layers){L.sv=0;if(L.mask)L.mask.sv=0}Object.assign(d,{saved:false,touched:true,msv:0,thumb:null,own:new Map(),created:Date.now()});
-  setDoc(d);toEditor();save();toast('Proyecto abierto')}
- catch(err){console.warn(err);setStatus('');toast('Ese archivo no es un proyecto de Trazo válido')}}
+ const m=JSON.parse(outside.join(''));if(!m||m.app!=='trazo'||!Array.isArray(m.layers))throw new Error('formato');m.layers=layers;return m}
+ catch(e){freeImgs(layers);throw e}}
+const freeImgs=ls=>{for(const l of ls)for(const u of[l.png,l.mask&&l.mask.png])if(typeof u==='string'&&u.startsWith('blob:'))URL.revokeObjectURL(u)};
+async function openProject(f){const tok=++opTok;setStatus('Abriendo el proyecto…');let m;
+ try{m=await readProject(f)}
+ catch(e){console.warn(e);statusNow();toast(e.name==='NotReadableError'||e.name==='NotFoundError'?'No se pudo leer el proyecto completo: prueba a elegirlo otra vez':'Ese archivo no es un proyecto de Trazo válido');return}
+ settle();const go=tok===opTok&&await leaveOk();if(!go||tok!==opTok){freeImgs(m.layers);statusNow();return}
+ try{const d=await buildDoc('',m,l=>typeof l.png==='string'?/^(blob:|data:image\/png)/.test(l.png)?l.png:'':null);if(tok!==opTok)return;
+  asNew(d,true);setDoc(d,go==='drop');toEditor();flush();toast(d.bad.length?`Proyecto abierto, pero no se pudo leer ${listTxt(d.bad)}`:'Proyecto abierto')}
+ catch(e){console.warn(e);statusNow();toast('No se pudo abrir ese proyecto')}}
 $('#fProj').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f)});
 
 /* ---------- dentro de Trazo 2: la versión completa (esta) y la versión tablet, en la misma app ---------- */
 const HOST=!!(AND&&typeof AND.modo==='function');
 /* pasa a la versión tablet; con «llevar», el dibujo abierto pasa con ella (la app abre el .trazo allá) */
 async function toTablet(llevar){settle();
- try{await flush()}catch(e){console.warn(e)}
- if(!llevar||!S.doc){try{AND.modo('tablet')}catch(e){console.warn(e)}return}
- setStatus('Pasando el dibujo a la versión tablet…');
- try{await andSave(await projectBlob(S.doc),fileName('trazo'),'application/json','tablet');setStatus(S.doc.saved?savedText():'')}
- catch(e){console.warn(e);setStatus('');toast('No se pudo pasar el dibujo a la versión tablet')}}
+ if(!llevar||!S.doc){if(!await leaveOk())return;try{AND.modo('tablet')}catch(e){console.warn(e)}return}
+ await flush();setStatus('Pasando el dibujo a la versión tablet…');
+ try{await andSave(await projectBlob(S.doc),fileName('trazo'),'application/json','tablet')}
+ catch(e){console.warn(e);toast('No se pudo pasar el dibujo a la versión tablet')}statusNow()}
 /* la app pasa un archivo: un dibujo de la versión tablet, pinceles o una imagen que se abrió con Trazo */
 let STI=null;
 window.trazoRecibir=async(u,name)=>{try{await STI}catch(e){}
@@ -4699,9 +4886,11 @@ function start(data){
  if(AND&&LS.get('imm',false))try{AND.setImmersive(true)}catch(e){console.warn(e)}
  STI=initStore().then(async()=>{const last=(data&&data.last)||LS.get('last',null);
   if(resume&&!homeOn()&&typeof last==='string'&&!S.doc.touched&&Store.mode!=='none')await openDrawing(last,1);
-  if(S.doc.touched)save();else setStatus(Store.mode==='none'?'Sin guardado: exporta tu imagen':S.doc.saved?savedText():'Se guarda solo al dibujar');
-  if(homeOn())renderHome()})}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){optNow();if(S.d3)d3Commit();if(S.vx&&!D)vxDone(false);if(S.vs&&!D)vsCommit();flush()}});
+  if(S.doc.touched)flush();else statusNow();
+  if(!$('#gal').hidden)openGal();else if(homeOn())renderHome()})}
+/* la página pasa al fondo o se cierra: se termina el trazo o la forma a medias y se guarda todo, también los ajustes */
+function park(){inputReset();d3Lost();optNow();lsNow();brNow();if(S.d3)d3Commit();if(S.vx)vxDone(false);if(S.vs)vsCommit();return flush()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)park()});
 /* botón «atrás» de Android: cierra lo que esté abierto, luego vuelve al inicio; desde el inicio, la app se va al fondo */
 window.trazoBack=()=>{try{
  if(!$('#cw').hidden){cwClose();return true}
@@ -4719,8 +4908,8 @@ window.trazoBack=()=>{try{
  if(S.te){textCommit();return true}
  goHome();return true}catch(e){console.warn(e)}
  flush();return false};
-window.trazoFlush=()=>{if(S.d3)d3Commit();if(S.vx&&!D)vxDone(false);if(S.vs&&!D)vsCommit();flush();return true};
-addEventListener('pagehide',()=>{optNow();if(S.d3)d3Commit();if(S.vx&&!D)vxDone(false);if(S.vs&&!D)vsCommit();flush()});
+window.trazoFlush=()=>{park();return true};
+addEventListener('pagehide',park);
 const HOT=window.claude&&window.claude.hot;
 if(HOT&&HOT.snapshot)HOT.snapshot(()=>({last:S.doc&&S.doc.saved?S.doc.id:null}));
 if(HOT&&HOT.ready)HOT.ready(start);else start((HOT&&HOT.data)||{});
