@@ -1,14 +1,21 @@
 package io.github.arcangel221001wq.trazo
 
 import android.app.Activity
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -249,6 +256,7 @@ class TwoVersionsTest {
     }
 
     @Test fun guardarYCompartirDesdeLaPagina() {
+        Robolectric.setupContentProvider(Media::class.java, "media")
         val (st, _, ctx) = studio()
         val b = st.bridge()
         fun send(fn: String, type: String, mode: String): String {
@@ -267,6 +275,47 @@ class TwoVersionsTest {
         val uri = share.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
         assertEquals(app.packageName + ".files", uri.authority)
         assertEquals(app.packageManager.getPackageInfo(app.packageName, 0).versionName, b.version())
+    }
+
+    /** El almacén de archivos de Android, con su manera de elegir el nombre (la de «FileUtils.splitFileName»). */
+    class Media : ContentProvider() {
+        val names = ArrayList<String>()
+        override fun onCreate() = true
+        override fun insert(uri: Uri, v: ContentValues?): Uri {
+            val type = v!!.getAsString(MediaStore.MediaColumns.MIME_TYPE); val wanted = v.getAsString(MediaStore.MediaColumns.DISPLAY_NAME)
+            val map = MimeTypeMap.getSingleton(); val any = "application/octet-stream"
+            val ext = wanted.substringAfterLast('.')
+            val own = if (type == any) null else map.getExtensionFromMimeType(type)
+            // si la terminación no es la de ese tipo, agrega la del tipo
+            val name = if (type == (map.getMimeTypeFromExtension(ext) ?: any) || ext == own || own == null) wanted else "$wanted.$own"
+            var free = name; var n = 1
+            while (free in names) free = name.substringBeforeLast('.') + " (${n++})." + name.substringAfterLast('.')
+            names += free
+            return Uri.withAppendedPath(uri, "${names.size}")
+        }
+        override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor =
+            MatrixCursor(arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)).also { it.addRow(arrayOf(names[uri.lastPathSegment!!.toInt() - 1])) }
+        override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 1
+        override fun delete(uri: Uri, s: String?, a: Array<out String>?) = 0
+        override fun getType(uri: Uri): String? = null
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
+            ParcelFileDescriptor.open(File(context!!.cacheDir, "media-" + uri.lastPathSegment), ParcelFileDescriptor.parseMode("rwt"))
+    }
+
+    /** Un .trazo tiene que quedar como .trazo, y el aviso, decir el nombre con el que quedó. */
+    @Test fun elNombreConElQueQueda() {
+        val media = Robolectric.setupContentProvider(Media::class.java, "media")
+        shadowOf(MimeTypeMap.getSingleton()).run { addExtensionMimeTypeMapping("json", "application/json"); addExtensionMimeTypeMapping("png", "image/png") }
+        val b = studio().first.bridge()
+        fun save(fn: String, type: String): String {
+            val id = b.begin(fn, type, "save"); assertTrue(b.chunk(id, Base64.encodeToString(ByteArray(500) { 9 }, Base64.NO_WRAP))); return b.end(id)
+        }
+        assertEquals("Se guardó en Descargas › Trazo: dibujo.trazo", save("dibujo.trazo", "application/json"))
+        assertEquals("Se guardó en Descargas › Trazo: dibujo (1).trazo", save("dibujo.trazo", "application/json"))
+        assertEquals("Se guardó en Descargas › Trazo: modelo.glb", save("modelo.glb", "model/gltf-binary"))
+        assertEquals("Se guardó en Descargas › Trazo: paleta.json", save("paleta.json", "application/json"))
+        assertEquals("Se guardó en Imágenes › Trazo: dibujo.png", save("dibujo.png", "image/png"))
+        assertEquals(listOf("dibujo.trazo", "dibujo (1).trazo", "modelo.glb", "paleta.json", "dibujo.png"), media.names)
     }
 
     @Test fun pantallaCompletaYSelectorDeArchivos() {

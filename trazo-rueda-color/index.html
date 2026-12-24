@@ -1260,12 +1260,14 @@ function pick1(X,Y){const d=S.doc;X=Math.floor(X);Y=Math.floor(Y);if(!PK||!inDoc
  if(n<8)return;setColor(rgb2hex(Math.round(r/n),Math.round(g/n),Math.round(b/n)))}
 
 /* ---------- degradado y formas ---------- */
+/* el degradado angular necesita un navegador de 2022 o más nuevo; sin él no se ofrece */
+const CONIC='createConicGradient'in CanvasRenderingContext2D.prototype;
 function gradPaint(){const d=S.doc,G=S.gr,tg=G.tg,gray=tg.k!=='px',a=G.a,b=G.b;sxNew();
  let c1,c2;if(gray){c1=`rgba(255,255,255,${lum(S.fg)})`;c2=`rgba(255,255,255,${lum(S.bg)})`}else if(OPT.gCol==='ft'){c1=S.fg;c2=rgba(S.fg,0)}else if(OPT.gCol==='bw'){c1='#000000';c2='#ffffff'}else{c1=S.fg;c2=S.bg}
  if(OPT.gRev)[c1,c2]=[c2,c1];
  const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;let g;
  if(OPT.gType==='rad')g=SX.createRadialGradient(a[0],a[1],0,a[0],a[1],len);
- else if(OPT.gType==='ang')g=SX.createConicGradient(Math.atan2(dy,dx),a[0],a[1]);
+ else if(OPT.gType==='ang'&&CONIC)g=SX.createConicGradient(Math.atan2(dy,dx),a[0],a[1]);
  else if(OPT.gType==='ref')g=SX.createLinearGradient(a[0]-dx,a[1]-dy,b[0],b[1]);
  else g=SX.createLinearGradient(a[0],a[1],b[0],b[1]);
  if(OPT.gType==='ref'){g.addColorStop(0,c2);g.addColorStop(.5,c1);g.addColorStop(1,c2)}else{g.addColorStop(0,c1);g.addColorStop(1,c2)}
@@ -1764,7 +1766,7 @@ function renderOpts(){if(S.d3){d3Opts();return}const o=$('#obar'),t=S.tool,T=TL[
    oNote('Con un pincel, mantén el botón del S Pen para tomar un color.'));break;
   case'borrmag':a.push(oRange('Tolerancia',()=>OPT.eTol,optSet('eTol'),0,100,1,String),oTgl('Contiguo',()=>OPT.eCont,optSet('eCont'),'Solo la zona conectada'),
    oTgl('Todas las capas',()=>OPT.eAll,optSet('eAll'),'Mide el color de todas las capas visibles'),opRange('Opacidad','eOp'));break;
-  case'degradado':a.push(oSeg([['lin','Lineal'],['rad','Radial'],['ang','Angular'],['ref','Reflejado']],()=>OPT.gType,optSet('gType')),
+  case'degradado':a.push(oSeg([['lin','Lineal'],['rad','Radial'],...(CONIC?[['ang','Angular']]:[]),['ref','Reflejado']],()=>OPT.gType,optSet('gType')),
    oSeg([['fb','Principal → secundario'],['ft','Principal → transparente'],['bw','Negro → blanco']],()=>OPT.gCol,optSet('gCol')),
    oTgl('Invertir',()=>OPT.gRev,optSet('gRev')),oSel('Modo',BMODES,()=>OPT.gMode,optSet('gMode')),opRange('Opacidad','gOp'));break;
   case'cubeta':a.push(oRange('Tolerancia',()=>OPT.fTol,optSet('fTol'),0,100,1,String),oTgl('Contiguo',()=>OPT.fCont,optSet('fCont'),'Solo la zona conectada'),

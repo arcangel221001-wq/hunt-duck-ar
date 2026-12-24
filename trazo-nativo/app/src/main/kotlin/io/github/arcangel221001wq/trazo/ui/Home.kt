@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.DrawingMeta
 import java.text.DateFormat
@@ -124,7 +125,8 @@ fun Home(m: AppModel, act: Actions) {
                 }
             }
         }
-        if (m.gallery.isEmpty()) {
+        if (!m.galleryRead && m.gallery.isEmpty()) Reading()
+        else if (m.gallery.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Wordmark(48.dp, text = false)
@@ -154,6 +156,16 @@ fun Home(m: AppModel, act: Actions) {
                 m.deleteDrawings(selected.toList()); selected.clear(); selecting = false
             }
         }) { Txt("Se borran de este dispositivo y no se pueden recuperar.", color = Th.mu, lines = 3) }
+    }
+}
+
+/** La galería todavía se está leyendo del disco. Casi siempre es un momento; si tarda, dice qué pasa. */
+@Composable
+private fun Reading() {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(500); late = true }
+    if (late) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Spinner(); Txt("Cargando tus dibujos…", color = Th.mu)
     }
 }
 

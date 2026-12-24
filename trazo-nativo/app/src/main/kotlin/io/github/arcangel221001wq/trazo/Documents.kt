@@ -208,8 +208,9 @@ internal class Documents(private val m: AppModel) {
     private fun key(d: DrawingMeta) = "${d.id}:${d.updated}"
 
     fun refresh() = m.onDisk({ store.list() }) { r ->
-        val l = r.getOrNull() ?: return@onDisk
+        val l = r.getOrElse { m.say(explain(it, "No se pudo leer la galería")); return@onDisk }
         m.gallery.clear(); m.gallery.addAll(l)
+        m.galleryRead = true
         val now = l.mapTo(HashSet()) { key(it) }
         for (k in m.galleryThumbs.keys.toList()) if (k !in now) m.galleryThumbs.remove(k)
     }

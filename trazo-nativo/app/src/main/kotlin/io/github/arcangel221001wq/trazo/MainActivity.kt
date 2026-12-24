@@ -204,18 +204,10 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
 
     /** Muestra la versión completa; [carry] es un archivo (y su nombre) que se le pasa al abrirse. */
     private fun showFull(carry: Pair<File, String>?) {
-        val st = studio ?: try {
-            FullStudio(this, this).also {
-                content.addView(it.root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                studio = it
-            }
-        } catch (e: Exception) {
-            // sin WebView en el sistema (o actualizándose): se sigue en la versión tablet
-            Log.e("Trazo", "versión completa", e)
+        val st = studio ?: openStudio()
+        if (st == null) {
             carry?.first?.delete()
             m.setPref("modo", "tablet")
-            m.tell("No se pudo abrir la versión completa", "La versión completa usa «Android System WebView». Actualízalo (o actívalo) " +
-                "en Play Store y vuelve a intentarlo. Mientras, sigues en la versión tablet.")
             return
         }
         nativeView?.visibility = View.GONE
@@ -227,6 +219,35 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         ViewCompat.requestApplyInsets(st.root)
         if (carry != null) st.receive(carry.first, carry.second)
     }
+
+    /** Crea la versión completa. null (y un aviso) si no se puede: se sigue en la versión tablet. */
+    private fun openStudio(): FullStudio? {
+        if (!canOpenFull()) return null
+        return try {
+            FullStudio(this, this).also {
+                content.addView(it.root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                studio = it
+            }
+        } catch (e: Exception) { noWebView(e); null }
+    }
+
+    /** ¿Se puede abrir la versión completa? false (y un aviso) si la WebView del sistema no está o es muy vieja. */
+    private fun canOpenFull(): Boolean {
+        // Throwable: una WebView a medio instalar falla al cargar su biblioteca, y eso no es una Exception
+        val v = try { FullStudio.chrome(this) } catch (e: Throwable) { noWebView(e); return false }
+        if (v == null || v >= FullStudio.OLDEST) return true
+        fullFailed("La versión completa necesita «Android System WebView» ${FullStudio.OLDEST} o más nuevo, y esta tableta tiene el $v. Actualízalo")
+        return false
+    }
+
+    /** No hay WebView en el sistema, o se está actualizando. */
+    private fun noWebView(e: Throwable) {
+        Log.e("Trazo", "versión completa", e)
+        fullFailed("La versión completa usa «Android System WebView». Actualízalo (o actívalo)")
+    }
+
+    private fun fullFailed(why: String) =
+        m.tell("No se pudo abrir la versión completa", "$why en Play Store y vuelve a intentarlo. Mientras, sigues en la versión tablet.")
 
     private fun closeStudio() {
         val st = studio ?: return
@@ -253,6 +274,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
 
     /** Pasa a la versión completa; con [carry], el dibujo abierto pasa con ella (como .trazo). */
     override fun openFull(carry: Boolean) {
+        // si no se va a poder, mejor saberlo antes de cerrar el dibujo
+        if (studio == null && !canOpenFull()) return
         val d = m.doc
         when {
             m.screen != Screen.CANVAS -> showFull(null)

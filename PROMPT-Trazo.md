@@ -69,7 +69,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
   - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
     que se corrigió y otras con acciones al azar.
   - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
-    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 156 pruebas.
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 160 pruebas.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
 
 ### Versión completa (web)
@@ -111,7 +111,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
   1. En la app anterior, Archivo › «Guardar proyecto (.trazo)».
   2. En «Completa», Archivo › «Abrir proyecto (.trazo)», o abrir el archivo desde la app de archivos.
   3. Después se puede desinstalar la app anterior.
-- **Si falta Android System WebView**, la app no se cierra: avisa cómo actualizarlo y sigue en la versión tablet.
+- **Si falta Android System WebView o es muy viejo** (de antes de la versión 88), la app no se cierra ni queda rota: avisa cómo
+  actualizarlo y sigue en la versión tablet, con el dibujo abierto.
 
 ## 5. Versión tablet
 

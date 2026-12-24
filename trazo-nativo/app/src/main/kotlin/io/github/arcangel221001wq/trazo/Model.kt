@@ -79,6 +79,8 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     private var insets = FloatArray(4)
 
     val gallery = mutableStateListOf<DrawingMeta>()
+    /** La galería ya se leyó del disco: antes no se sabe si está vacía. */
+    var galleryRead by mutableStateOf(false)
     val galleryThumbs = mutableStateMapOf<String, ImageBitmap>()
     /** Dibujo de la galería con el que se trabaja (renombrar, borrar). */
     var galleryTarget by mutableStateOf<DrawingMeta?>(null)

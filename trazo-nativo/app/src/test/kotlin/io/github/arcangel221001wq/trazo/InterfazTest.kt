@@ -43,6 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.FutureTask
 
 /** Los botones y los paneles con el motor de verdad: cada uno hace lo que dice, y sobre lo que se está viendo. */
 @RunWith(MesaRunner::class)
@@ -69,7 +70,9 @@ class InterfazTest {
         @Volatile var full = false
         override fun output(f: File): FileOutputStream { if (full) throw IOException("open failed: ENOSPC (No space left on device)"); return super.output(f) }
     }
-    private val m by lazy { AppModel(RuntimeEnvironment.getApplication(), MesaGpu(), disk) }
+    /** Hasta que esto termina, nada lee ni escribe en el disco. */
+    private var before: FutureTask<*>? = null
+    private val m by lazy { AppModel(RuntimeEnvironment.getApplication(), MesaGpu(), disk, before) }
 
     @After fun close() { m.settle(); m.close(); m.rt.join(5000) }
 
@@ -92,6 +95,20 @@ class InterfazTest {
     private fun field(now: String): SemanticsNodeInteraction =
         rule.onNode(hasSetTextAction() and SemanticsMatcher("dice «$now»") { it.config.getOrNull(SemanticsProperties.EditableText)?.text == now })
     private fun fields(): List<String> = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config[SemanticsProperties.EditableText].text }
+
+    /** Al abrir la app, la lista de los dibujos llega del disco un poco después: mientras tanto, no se dice que no hay ninguno. */
+    @Test fun laGaleriaNoSeDaPorVaciaSinLeerla() {
+        val wait = FutureTask({}, null); before = wait
+        rule.mainClock.autoAdvance = false
+        rule.setContent { App(m, noAct) }
+        rule.mainClock.advanceTimeBy(200)
+        text("Tu galería está vacía").assertDoesNotExist(); text("Cargando tus dibujos…").assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(600)
+        text("Tu galería está vacía").assertDoesNotExist(); text("Cargando tus dibujos…").assertIsDisplayed()
+        wait.run(); m.waitFor("la lista") { m.galleryRead }
+        rule.mainClock.autoAdvance = true; rest()
+        text("Cargando tus dibujos…").assertDoesNotExist(); text("Tu galería está vacía").assertIsDisplayed()
+    }
 
     private fun layers(vararg rgb: Int) {
         for ((i, c) in rgb.withIndex()) { m.act { if (i > 0) it.addLayer(); it.fillLayer(c) }; rest() }

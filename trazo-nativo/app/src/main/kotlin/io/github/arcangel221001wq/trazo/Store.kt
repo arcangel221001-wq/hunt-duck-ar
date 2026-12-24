@@ -64,7 +64,7 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         return out
     }
 
-    fun list(): List<DrawingMeta> = (root.listFiles() ?: emptyArray()).mapNotNull { d ->
+    fun list(): List<DrawingMeta> = (root.listFiles() ?: if (root.exists()) throw IOException("no se pudo leer $root") else emptyArray()).mapNotNull { d ->
         val j = readDoc(d) ?: return@mapNotNull null
         DrawingMeta(d.name, j.optString("name", "Sin título"), j.optInt("w"), j.optInt("h"), j.optLong("updated"), File(d, THUMB).takeIf { it.exists() })
     }.sortedByDescending { it.updated }

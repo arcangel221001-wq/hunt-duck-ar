@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.webkit.WebSettings
 import io.github.arcangel221001wq.trazo.engine.*
 import org.json.JSONObject
 import org.junit.After
@@ -27,6 +28,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.shadows.ShadowWebSettings
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Duration
@@ -170,6 +172,37 @@ class ActividadTest {
         assertFalse(a.isFull); assertEquals("De vuelta", m.doc!!.name); assertEquals(listOf(0x7F7F7F), m.colors())
         assertFalse(f.exists()); assertFalse(f.parentFile!!.exists())
         assertEquals(2, m.store.list().size + if (m.saved) 0 else 1)
+    }
+
+    /** Con una WebView sin actualizar, a la página le faltan cosas del navegador y quedaría rota: se dice qué pasa y se sigue aquí. */
+    @Test fun unaWebViewMuyVieja() {
+        val before = WebSettings.getDefaultUserAgent(app)
+        fun agent(v: String) = ShadowWebSettings.setDefaultUserAgent("Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/$v Safari/537.36")
+        try {
+            agent("74.0.3729.185")
+            assertEquals(74, FullStudio.chrome(app))
+            val m = model(); val a = start().get(); m.start("Con cambios")
+            m.act { it.fillLayer(0x336699) }; m.settle()
+            a.openFull(true); m.settle()
+            assertEquals("notice", m.dialog); assertFalse(a.isFull); assertNull(a.studio); assertNull(m.busy)
+            assertTrue(m.notice!!.text, "88 o más nuevo" in m.notice!!.text && "tiene el 74" in m.notice!!.text)
+            // el dibujo sigue abierto, como estaba
+            assertEquals(Screen.CANVAS, m.screen); assertEquals("Con cambios", m.doc!!.name); assertEquals(listOf(0x336699), m.colors())
+            // actualizada, abre
+            m.dialog = null; agent("88.0.4324.93")
+            a.openFull(false); m.waitFor("la completa") { a.isFull }; assertNull(m.dialog)
+        } finally { ShadowWebSettings.setDefaultUserAgent(before) }
+    }
+
+    /** La app se cerró en la versión completa, y ahora esa no se puede abrir: arranca en la versión tablet, con el aviso. */
+    @Test fun abrirLaAppConUnaWebViewMuyVieja() {
+        val before = WebSettings.getDefaultUserAgent(app)
+        try {
+            ShadowWebSettings.setDefaultUserAgent("Mozilla/5.0 (Linux; Android 10; K; wv) Chrome/83.0.4103.106 Safari/537.36")
+            val m = model(); m.setPref("modo", "completa")
+            val a = start().get(); idle()
+            assertFalse(a.isFull); assertEquals("tablet", m.pref("modo", "completa")); assertEquals(Screen.GALLERY, m.screen); assertEquals("notice", m.dialog)
+        } finally { ShadowWebSettings.setDefaultUserAgent(before) }
     }
 
     // ---------- la página que se cierra ----------

@@ -17,7 +17,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
 >   control que detiene la prueba si se usa mal OpenGL;
-> - **la app, 156 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+> - **la app, 160 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
 > - **la versión completa, 96 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
@@ -89,6 +89,8 @@ vuelva.
 - En la versión completa: pintar sobre un texto es un solo paso de deshacer; los toques de un dedo valen al levantarlo (así un
   gesto de dos dedos no deja manchas); lo que se agrega dentro de un grupo de recorte queda recortado, y lo que se agrega sobre
   su base va encima del grupo.
+- La versión completa necesita «Android System WebView» 88 (de 2021) o más nuevo. Con uno más viejo se abría rota, sin lienzo ni
+  herramientas; ahora avisa qué pasa, y sigues en la versión tablet con el dibujo abierto.
 
 ## Novedades de la 2.7: una app, dos versiones
 

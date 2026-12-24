@@ -371,7 +371,7 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         val cr = ctx.contentResolver
         val cv = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, t.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, t.type)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (image) t.type else plainType(t.name, t.type))
             put(MediaStore.MediaColumns.RELATIVE_PATH, (if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS) + "/Trazo")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -380,8 +380,19 @@ class FullStudio(private val ctx: Context, private val host: Host) {
             (cr.openOutputStream(uri) ?: throw IllegalStateException("MediaStore")).use { o -> t.file.inputStream().use { it.copyTo(o, 1 shl 16) } }
             cv.clear(); cv.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(uri, cv, null, null)
         } catch (e: Exception) { runCatching { cr.delete(uri, null, null) }; throw e }
-        return (if (image) "Se guardó en Imágenes › Trazo: " else "Se guardó en Descargas › Trazo: ") + t.name
+        // si ya había uno con ese nombre, Android le agrega un número
+        val name = runCatching {
+            cr.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: t.name
+        return (if (image) "Se guardó en Imágenes › Trazo: " else "Se guardó en Descargas › Trazo: ") + name
     }
+
+    /**
+     * El tipo con el que se guarda [name] en Descargas. Si [type] no es el de su terminación, uno general: si no, Android le agrega al
+     * nombre la que cree que falta («dibujo.trazo.json»).
+     */
+    private fun plainType(name: String, type: String): String =
+        if (MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) == type) type else "application/octet-stream"
 
     private fun share(t: Transfer) {
         try {
@@ -412,6 +423,11 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         private val FONT = Regex("/web/fonts/[a-z0-9-]+\\.(css|woff2)")
         /** El fondo de la página (el grafito de Trazo). */
         const val BG = 0xFF232428.toInt()
+
+        /** La WebView más vieja con la que la página funciona: a las anteriores les faltan cosas que usa toda la interfaz. */
+        const val OLDEST = 88
+        /** A qué versión de Chrome equivale la WebView del sistema (null si no lo dice). Lanza una excepción si no hay WebView. */
+        fun chrome(ctx: Context): Int? = Regex("Chrome/(\\d+)").find(WebSettings.getDefaultUserAgent(ctx))?.groupValues?.get(1)?.toIntOrNull()
 
         /** Un nombre de archivo sin carpetas ni caracteres raros, que entre en el disco sin perder la extensión. */
         fun safeName(n: String): String {
