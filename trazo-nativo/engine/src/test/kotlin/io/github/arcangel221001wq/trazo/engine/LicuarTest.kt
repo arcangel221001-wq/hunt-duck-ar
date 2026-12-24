@@ -4,6 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -330,6 +331,41 @@ class LicuarTest {
             assertFalse(e.liquifyBegin()); assertFalse(e.liquifying)
             assertTrue("$toasts", toasts.single().contains(msg))
         }
+    }
+
+    /** Lo que se guarda solo: los píxeles que se ven, con una versión distinta cada vez que cambian. */
+    @Test fun loQueSeGuardaEsLoQueSeVe() {
+        val e = open(W, H, busy()); val l = e.doc.curLayer
+        l.source = "un texto"
+        fun look() = e.look(l).let { Triple(it.version, bytes(it.tex.read()), it.source) }
+        val v0 = look()
+        assertEquals(l.version, v0.first)
+        e.liquifyBegin()
+        assertEquals("recién empezado no cambió nada", v0.first, look().first)
+        drag(e, brush, 100f to 60f, 160f to 90f)
+        val v1 = look()
+        assertArrayEquals(now(e), v1.second); assertFalse(v0.second.contentEquals(v1.second))
+        assertNull("ya no son los píxeles de ese texto", v1.third)
+        assertEquals("si no cambia, es la misma versión", v1.first, look().first)
+        drag(e, brush, 150f to 60f, 160f to 150f, up = false)
+        val v2 = look()
+        assertNotEquals(v1.first, v2.first); assertArrayEquals(now(e), v2.second)
+        e.liquifyEnd(false)
+        assertEquals("al cancelar, la de antes", v0.first, look().first); assertEquals("un texto", look().third)
+        // un ajuste y una transformación, igual
+        e.adjustBegin(AdjKind.INVERT); assertEquals(v0.first, look().first)
+        e.adjustSet(AdjParams(1f))
+        val v3 = look()
+        assertTrue(v3.first !in listOf(v0.first, v1.first, v2.first)); assertFalse(v0.second.contentEquals(v3.second))
+        e.adjustEnd(true)
+        assertArrayEquals(v3.second, look().second); assertEquals(l.version, look().first)
+        val q = e.transformBegin()!!
+        assertEquals(l.version, look().first)
+        e.transformSet(FloatArray(8) { q[it] + if (it % 2 == 0) 20f else 0f })
+        val v4 = look()
+        assertTrue(v4.first < 0 && v4.first != v3.first); assertFalse(v3.second.contentEquals(v4.second))
+        e.transformEnd(true)
+        assertArrayEquals(v4.second, look().second)
     }
 
     // ---------- lienzos grandes y poca memoria ----------

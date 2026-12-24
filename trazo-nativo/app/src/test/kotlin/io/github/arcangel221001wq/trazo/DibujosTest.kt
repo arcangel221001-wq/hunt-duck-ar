@@ -175,6 +175,51 @@ class DibujosTest {
         assertTrue("no vuelve: ${dir(id).list()?.toList()}", !dir(id).exists())
     }
 
+    /** El dibujo como quedaría si Android cerrara la app ahora: el primer píxel de cada capa, abriéndolo del disco. */
+    private fun onDisk(): List<Int> {
+        val id = id()
+        val copy = m.store.io.submit<String> { m.store.duplicate(id) }.get()
+        val other = AppModel(app, MesaGpu(), SmallDisk())
+        try {
+            other.openDrawing(copy)
+            other.waitFor("la copia") { other.screen == Screen.CANVAS && other.busy == null }
+            return other.rt.get { e -> e.doc.layers.map { l -> val p = e.readLayer(l); if (p.get(3).toInt() == 0) -1 else ((p.get(0).toInt() and 255) shl 16) or ((p.get(1).toInt() and 255) shl 8) or (p.get(2).toInt() and 255) } }
+        } finally { other.settle(); other.close(); other.rt.join(5000); m.store.io.submit { m.store.delete(copy) }.get() }
+    }
+
+    /** Si Android cierra la app en segundo plano, lo que estaba a medias (licuar, transformar, un ajuste) no se pierde. */
+    @Test fun loQueEstaAMediasTambienSeGuarda() {
+        newDrawing()
+        fill(0x102030); layer(0x00FF00)
+        m.act { e -> e.selectRect(0f, 0f, 32f, 48f, SelMode.REPLACE); e.fillLayer(0xFF0000); e.selectNone() }; m.settle()
+        m.studio.setLiquify(LiquifyBrush(size = 200f, strength = 1f)); m.selectTool("liquify"); m.settle()
+        // de derecha a izquierda: el verde llega a la esquina
+        val path = (0..20).map { m.studio.toScreen(P2(60.0 - 100.0 * it / 20, 0.0)) }
+        m.rt.get { e ->
+            e.liquifyDown(path[0].first, path[0].second, 1f, 0L)
+            for (i in 1..20) e.liquifyMove(path[i].first, path[i].second, 1f, i * 8L)
+            e.liquifyUp()
+        }
+        m.settle()
+        // la app pasa a segundo plano
+        m.onStop(); m.settle()
+        assertEquals("en el disco está lo que se ve", listOf(0x102030, 0x00FF00), onDisk())
+        assertEquals("en la capa todavía no", listOf(0x102030, 0xFF0000), colors())
+        assertEquals("y se sigue licuando", "liquify", m.tool); assertTrue(m.doc!!.canUndo)
+        // al volver se cancela: el disco también vuelve
+        m.studio.liquifyFinish(false); m.selectTool("paint"); m.settle(); m.later(4000)
+        assertTrue(m.saved)
+        assertEquals(listOf(0x102030, 0xFF0000), onDisk())
+        // con un ajuste, igual
+        m.studio.adjustStart(AdjKind.INVERT); m.settle()
+        m.onStop(); m.settle()
+        assertEquals(listOf(0x102030, 0x00FFFF), onDisk())
+        m.selectTool("paint"); m.settle()
+        assertEquals(listOf(0x102030, 0x00FFFF), colors())
+        save()
+        assertEquals(listOf(0x102030, 0x00FFFF), onDisk())
+    }
+
     /** Lo que esté a medias (transformar, un ajuste) se aplica antes de salir. */
     @Test fun salirConUnAjusteAMediasLoAplica() {
         newDrawing(); fill(0x000000)

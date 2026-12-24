@@ -217,8 +217,31 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     /** Termina y aplica lo que esté a medias, sin hacer nada más (antes de salir, exportar…). */
     fun finishPending() { if (ready) settle() }
 
-    internal fun openLive(e: LiveEdit) { live = e; publish() }
+    internal fun openLive(e: LiveEdit) { live = e; liveFrom = liveSerial; publish() }
     internal fun closeLive(apply: Boolean) { val e = live ?: return; live = null; e.end(apply) }
+
+    /** Cuenta los cambios de lo que está en curso, y por cuál iba al empezar. */
+    private var liveSerial = 0L
+    private var liveFrom = 0L
+    /** Lo que está en curso se ve distinto en [r]. */
+    internal fun liveChanged(r: IRect) { liveSerial++; dirtyRect(r) }
+
+    /** Los píxeles de una capa, qué versión son (la misma versión: los mismos píxeles) y de dónde salen (ver [Layer.source]). */
+    class Look(val tex: Tex, val version: Long, val source: String?)
+
+    /**
+     * La capa [l] como se ve ahora, con el ajuste, la transformación o el licuado que esté en curso. Es lo que se guarda solo: si la
+     * app se cierra a mitad de algo, no se pierde.
+     */
+    fun look(l: Layer): Look {
+        val own = live
+        if (own?.layer === l) {
+            own.refresh()
+            // las versiones de las capas son números positivos
+            if (liveSerial != liveFrom) return Look(own.shown!!, -liveSerial, null)
+        }
+        return Look(l.tex, l.version, l.source)
+    }
 
     /** Hace un paso de los que intercambian lo suyo con el documento, y lo devuelve hecho. */
     internal fun <E : Edit> perform(e: E): E {

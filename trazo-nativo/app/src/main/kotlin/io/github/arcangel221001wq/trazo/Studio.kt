@@ -153,11 +153,11 @@ class Studio(private val m: AppModel) {
     fun paste() = m.act { it.paste() }
     fun cutPaste() = m.act { it.cutAndPaste() }
 
-    // ---------- transformar y ajustes: lo que está en curso ----------
+    // ---------- transformar, ajustes y licuar: lo que está en curso ----------
 
     /**
-     * Cada transformación y cada ajuste tiene su número: lo que el motor conteste de uno anterior (porque mientras tanto se eligió
-     * otra cosa) no cuenta.
+     * Cada vez que se empieza algo tiene su número: lo que el motor conteste de lo anterior (porque mientras tanto se eligió otra
+     * cosa) no cuenta.
      */
     private var seq = 0
     /** El número de lo que el motor tiene en curso (lo escribe el hilo de dibujo). */
@@ -169,9 +169,14 @@ class Studio(private val m: AppModel) {
     /** Terminó lo que tiene el número [n]: si era lo de ahora, se vuelve a pintar. */
     private fun ended(n: Int) {
         if (n != seq) return
+        nothingLive()
+        if (m.tool in Tools.live) m.selectTool("paint")
+    }
+
+    private fun nothingLive() {
         seq++
         transforming = false; xfQuad = null; xfStart = null; adjKind = null
-        if (m.tool == "transform" || m.tool == "adjust") m.selectTool("paint")
+        liquifying = false; liqReady = false; liqSizing = false
     }
 
     /** Empieza algo en el motor: [begin] dice si se pudo. */
@@ -186,11 +191,10 @@ class Studio(private val m: AppModel) {
 
     /** Se cerró el dibujo: no queda nada en curso. */
     internal fun forget() {
-        seq++
-        transforming = false; xfQuad = null; xfStart = null; adjKind = null
+        nothingLive()
         dropping = false; dropAdjusting = false; dragColorAt = null
         selPts.clear(); selRect = null; hasSel = false; featherOpen = false; loupe = null
-        if (m.tool == "transform" || m.tool == "adjust") m.tool = "paint"
+        if (m.tool in Tools.live) m.tool = "paint"
     }
 
     // ---------- transformar ----------
@@ -302,6 +306,43 @@ class Studio(private val m: AppModel) {
         AdjKind.INVERT -> AdjParams(1f)
         else -> AdjParams(adjAmount)
     }
+
+    // ---------- licuar ----------
+
+    /** El pincel de licuar: qué hace, su tamaño (px del dibujo), su fuerza y para qué lado gira el remolino. */
+    var liq by mutableStateOf(LiquifyBrush(LiquifyMode.of(m.pref("liqM", "")), m.prefF("liqS", 200f).coerceIn(Liquifier.MIN_SIZE, Liquifier.MAX_SIZE),
+        m.prefF("liqF", .6f).coerceIn(.01f, 1f), m.prefB("liqR", false)))
+        private set
+    private var liquifying = false
+    /** El motor ya está listo para licuar (antes de eso no se muestran las barras). */
+    var liqReady by mutableStateOf(false)
+    /** Se está eligiendo el tamaño: se ve sobre el lienzo. */
+    var liqSizing by mutableStateOf(false)
+
+    fun setLiquify(b: LiquifyBrush) {
+        liq = b
+        m.setPref("liqM", b.mode.key); m.setPref("liqS", b.size); m.setPref("liqF", b.strength); m.setPref("liqR", b.reverse)
+        m.rt.post { it.liquify = b; it.redraw() }
+    }
+
+    /** El tamaño, desde un control ([end]: se soltó). */
+    fun sizeLiquify(px: Float, end: Boolean) { liqSizing = !end; setLiquify(liq.copy(size = px)) }
+
+    fun liquifyStart() {
+        liquifying = true; liqReady = false
+        startLive { e, n -> e.liquifyBegin().also { if (it) m.main.post { if (n == seq) liqReady = true } } }
+    }
+
+    fun liquifyFinish(apply: Boolean) {
+        if (!liquifying) return
+        nothingLive()
+        m.rt.post { it.liquifyEnd(apply) }
+    }
+
+    /** La capa vuelve a como estaba antes de licuar, sin salir (se puede deshacer). */
+    fun liquifyReset() = m.engine { it.liquifyReset() }
+
+    // ---------- curvas ----------
 
     /** Curvas: interpolación monótona entre los puntos de cada canal → tabla de 256. */
     fun curveLut(): ByteArray {

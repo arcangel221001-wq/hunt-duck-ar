@@ -457,6 +457,101 @@ class LienzoTest {
         assertEquals(0xFF0000, px(W - 40, 35)); assertEquals(-1, px(40, 35))
     }
 
+    // ---------- licuar ----------
+
+    /** Un rectángulo rojo de (20, 20) a (100, 80), y la herramienta de licuar lista. */
+    private fun liquify(b: LiquifyBrush) {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(20f to 20f, 100f to 80f)
+        m.studio.setLiquify(b)
+        m.selectTool("liquify"); m.settle()
+        assertEquals("liquify", m.tool); assertTrue(m.studio.liqReady)
+    }
+    /** Cuántos píxeles pintados se ven. */
+    private fun area(): Int = m.rt.get { e -> val b = e.readComposite(false); (0 until b.limit() / 4).count { b.get(it * 4 + 3).toInt() and 255 > 127 } }
+
+    /** Pasan [ms] con el lápiz quieto, cuadro por cuadro. */
+    private fun still(ms: Int) = repeat(ms / 16) { m.later(16) }
+
+    @Test fun licuarEmpujaConElLapizYSeAplica() {
+        liquify(LiquifyBrush(size = 60f, strength = 1f))
+        stroke(95f to 50f, 125f to 50f)
+        assertEquals("se ve empujado", 0xFF0000, seen(115, 50)); assertEquals("en la capa, todavía no", -1, px(115, 50))
+        assertTrue(m.doc!!.canUndo)
+        m.selectTool("paint"); m.settle()
+        assertFalse(m.studio.liqReady)
+        assertEquals(0xFF0000, px(115, 50)); assertEquals(-1, px(115, 75)); assertEquals("Licuar", undos())
+        m.undo(); m.settle(); assertEquals(-1, px(115, 50)); assertEquals(0xFF0000, px(95, 50))
+        // la próxima vez el pincel es el mismo, pero no se empieza licuando
+        assertEquals(60f, m.prefF("liqS", 0f), 0f); assertEquals("push", m.pref("liqM", "")); assertEquals("paint", Tools.atStart("liquify"))
+    }
+
+    /** Menos al empujar, el efecto sigue con el lápiz quieto, y termina al levantarlo. */
+    @Test fun licuarSigueConElLapizQuieto() {
+        liquify(LiquifyBrush(LiquifyMode.BLOAT, 70f, 1f))
+        val a0 = area()
+        // cerca del borde de la derecha, que se va hacia afuera
+        press(0, at(85, 50), pen)
+        still(300); val a1 = area()
+        still(300); val a2 = area()
+        lift(0); val a3 = area()
+        still(300)
+        assertTrue("$a0 $a1 $a2", a1 > a0 + 20 && a2 > a1 + 20)
+        assertEquals("al levantarlo termina", a3, area())
+        // empujar, no
+        m.studio.setLiquify(m.studio.liq.copy(mode = LiquifyMode.PUSH))
+        press(0, at(40, 20), pen); still(300); lift(0)
+        assertEquals(a3, area())
+        // y si lo que se apoyó era la palma, como si nada
+        m.studio.setLiquify(m.studio.liq.copy(mode = LiquifyMode.PINCH))
+        press(0, at(85, 50), pen); still(300); assertTrue(area() < a3)
+        send(MotionEvent.ACTION_CANCEL); down.clear(); still(200)
+        assertEquals(a3, area())
+    }
+
+    @Test fun licuandoLosDosDedosDeshacenUnTrazoYLaGomaRestaura() {
+        liquify(LiquifyBrush(size = 60f, strength = 1f))
+        val a0 = area()
+        stroke(95f to 50f, 125f to 50f); val a1 = area()
+        stroke(60f to 75f, 60f to 100f); val a2 = area()
+        assertTrue(a1 != a0 && a2 != a1)
+        fun tap(n: Int) { for (i in 0 until n) press(i, 150f + 60 * i to 150f); for (i in n - 1 downTo 0) lift(i) }
+        tap(2); assertEquals("se deshace el último trazo", a1, area()); assertEquals("liquify", m.tool)
+        tap(2); assertEquals(a0, area()); assertFalse(m.doc!!.canUndo)
+        tap(2); assertEquals("nada más que deshacer aquí", a0, area())
+        tap(3); assertEquals(a1, area())
+        // la goma, sin cambiar de modo, devuelve la forma
+        repeat(4) { press(0, at(110, 50), MotionEvent.TOOL_TYPE_ERASER); still(400); lift(0) }
+        assertEquals(LiquifyMode.PUSH, m.studio.liq.mode)
+        assertTrue("${area()} de $a0 (y $a1)", abs(area() - a0) < abs(a1 - a0) * .1f)
+        // «Restablecer», y también se deshace
+        val a3 = area()
+        m.studio.liquifyReset(); m.settle(); assertEquals(a0, area())
+        m.undo(); m.settle(); assertEquals(a3, area())
+        // la ✕ sale sin aplicar
+        m.studio.liquifyFinish(false); m.selectTool("paint"); m.settle()
+        assertEquals(a0, area()); assertEquals("Forma", undos())
+    }
+
+    @Test fun licuarSeCierraBien() {
+        // una capa vacía no se puede licuar
+        m.selectTool("liquify"); m.settle()
+        assertEquals("paint", m.tool); assertFalse(m.studio.liqReady); assertNotNull(m.toast)
+        // otra operación en medio la aplica, y se vuelve a pintar
+        liquify(LiquifyBrush(size = 60f, strength = 1f))
+        stroke(95f to 50f, 125f to 50f)
+        m.act { it.flipCanvas(true) }; m.settle()
+        assertEquals("paint", m.tool); assertFalse(m.studio.liqReady)
+        assertEquals(0xFF0000, px(W - 1 - 115, 50))
+        // el cuentagotas también, y al terminar se vuelve a pintar
+        m.selectTool("liquify"); m.settle(); assertTrue(m.studio.liqReady)
+        m.selectTool("gotero"); m.settle(); assertFalse(m.studio.liqReady)
+        press(0, at(120, 50), pen); lift(0); m.settle()
+        assertEquals("paint", m.tool)
+        // sin memoria para empezar, avisa y no queda a medias
+        m.selectTool("liquify"); m.selectTool("transform"); m.settle()
+        assertEquals("transform", m.tool); assertNotNull(m.studio.xfQuad); assertFalse(m.studio.liqReady)
+    }
+
     // ---------- ajustes ----------
 
     @Test fun unAjusteSeMueveConElLapizYSeAplica() {

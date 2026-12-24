@@ -728,12 +728,23 @@ fun AdjustMenu(m: AppModel) {
             "Efectos" to listOf(AdjKind.OPACITY to "layers", AdjKind.GAUSSIAN to "blur", AdjKind.MOTION to "move", AdjKind.SHARPEN to "sharpen",
                 AdjKind.NOISE to "dots", AdjKind.BLOOM to "fx", AdjKind.CHROMA to "radial", AdjKind.HALFTONE to "grid", AdjKind.PIXELATE to "grid4"),
         )
+        AdjustGroup("Deformar")
+        AdjustRow("liquify", "Licuar") { m.studio.pop = null; m.selectTool("liquify") }
         for ((g, items) in groups) {
-            Txt(g, Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp), size = 12.sp, color = Th.mu, weight = FontWeight.SemiBold)
-            for ((k, ic) in items) Row(Modifier.fillMaxWidth().height(44.dp).tap { m.studio.adjustStart(k) }.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(ic, size = 20.dp, color = Th.mu); Txt(k.label)
-            }
+            AdjustGroup(g)
+            for ((k, ic) in items) AdjustRow(ic, k.label) { m.studio.adjustStart(k) }
         }
+    }
+}
+
+@Composable
+private fun AdjustGroup(name: String) =
+    Txt(name, Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp), size = 12.sp, color = Th.mu, weight = FontWeight.SemiBold)
+
+@Composable
+private fun AdjustRow(icon: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(44.dp).tap(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, size = 20.dp, color = Th.mu); Txt(label)
     }
 }

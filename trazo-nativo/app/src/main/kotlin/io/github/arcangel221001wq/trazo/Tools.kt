@@ -22,8 +22,10 @@ object Tools {
     val shapes = setOf("frect", "fell", "flinea", "fpoli")
     /** Herramientas que trabajan con un pincel de la biblioteca. */
     val brushes = setOf("paint", "smudge", "erase")
+    /** Las que cambian la capa en vivo: lo que hacen entra al dibujo al terminar (o al elegir otra). */
+    val live = setOf("transform", "adjust", "liquify")
     /** Las de paso: no se recuerdan, se vuelve a la de antes. */
-    private val passing = setOf("transform", "adjust", "pick", "gotero")
+    private val passing = live + setOf("pick", "gotero")
 
     /** La herramienta que usa los pinceles de esa clase, y al revés. */
     fun of(k: BrushKind) = when (k) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; BrushKind.PAINT -> "paint" }

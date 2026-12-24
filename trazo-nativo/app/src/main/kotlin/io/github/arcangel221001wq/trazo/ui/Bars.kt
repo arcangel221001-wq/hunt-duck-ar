@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,7 +63,7 @@ fun BarBtn(icon: String, label: String, on: Boolean = false, enabled: Boolean = 
     }
 }
 
-/** Debajo de la barra de arriba: el modo de la herramienta (selección, transformar) o el nombre del ajuste. */
+/** Debajo de la barra de arriba: el modo de la herramienta (selección, transformar, licuar) o el nombre del ajuste. */
 @Composable
 fun ContextTop(m: AppModel, modifier: Modifier = Modifier) {
     val s = m.studio
@@ -82,6 +83,11 @@ fun ContextTop(m: AppModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+        "liquify" -> if (s.liqReady) FloatBar(modifier) {
+            val b = s.liq
+            for (k in LiquifyMode.entries) BarBtn(if (k == LiquifyMode.RESTORE) "hist" else k.key, k.label, on = b.mode == k) { s.setLiquify(s.liq.copy(mode = k)) }
+            if (b.mode == LiquifyMode.TWIRL) { Sep(); BarBtn("flip", "Al revés", on = b.reverse) { s.setLiquify(s.liq.copy(reverse = !s.liq.reverse)) } }
+        }
         "adjust" -> {
             val k = s.adjKind ?: return
             val txt = if (k in s.sliderKinds) "${k.label} · ${(s.adjAmount * 100).roundToInt()} %" else k.label
@@ -90,7 +96,7 @@ fun ContextTop(m: AppModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** Abajo: acciones de la selección, de transformar o los controles del ajuste. */
+/** Abajo: acciones de la selección, de transformar y de licuar, o los controles del ajuste. */
 @Composable
 fun ContextBottom(m: AppModel, modifier: Modifier = Modifier) {
     val s = m.studio
@@ -122,6 +128,18 @@ fun ContextBottom(m: AppModel, modifier: Modifier = Modifier) {
             BarBtn("reset", "Restablecer") { s.resetXf() }
             Sep()
             IconBtn("close", size = 42.dp) { s.transformFinish(false); m.selectTool("paint") }
+            Btn("Listo", icon = "check", pri = true) { m.selectTool("paint") }
+        }
+        "liquify" -> if (s.liqReady) FloatBar(modifier) {
+            LabeledSlider("Tamaño", liqToV(s.liq.size), fmtSize(s.liq.size), Modifier.padding(start = 6.dp).testTag("liq-size"), width = 150.dp) { v, end ->
+                s.sizeLiquify(vToLiq(v), end)
+            }
+            LabeledSlider("Fuerza", s.liq.strength, "${(s.liq.strength * 100).roundToInt()} %", Modifier.padding(start = 10.dp).testTag("liq-force"), width = 120.dp) { v, _ ->
+                s.setLiquify(s.liq.copy(strength = v.coerceIn(.01f, 1f)))
+            }
+            BarBtn("reset", "Restablecer") { s.liquifyReset() }
+            Sep()
+            IconBtn("close", size = 42.dp) { s.liquifyFinish(false); m.selectTool("paint") }
             Btn("Listo", icon = "check", pri = true) { m.selectTool("paint") }
         }
         "adjust" -> {

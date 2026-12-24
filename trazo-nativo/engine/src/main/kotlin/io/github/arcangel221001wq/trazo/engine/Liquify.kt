@@ -314,7 +314,7 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
         p.f2("u_size", t.w.toFloat(), t.h.toFloat())
         p.f2("u_last", m.w - 1f, m.h - 1f); p.f("u_scale", scale.toFloat())
         g.docPass(p, r, t.w, t.h)
-        e.dirtyRect(r)
+        e.liveChanged(r)
     }
 
     companion object {

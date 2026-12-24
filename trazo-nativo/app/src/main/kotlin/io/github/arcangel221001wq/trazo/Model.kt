@@ -117,7 +117,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
 
     // ---------- herramientas ----------
 
-    /** Herramienta activa: paint, smudge, erase (cada una con su pincel), select, transform, adjust, pick, cubeta, vertices, las formas, mano… */
+    /** Herramienta activa: paint, smudge, erase (cada una con su pincel), select, transform, adjust, liquify, pick, cubeta, las formas, mano… */
     var tool by mutableStateOf(Tools.atStart(prefs["tool", "paint"]))
     /** Herramienta a la que se vuelve después del cuentagotas. */
     private var beforePick = "paint"
@@ -229,10 +229,10 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     /** Le cuenta al motor (nuevo) todo lo que está elegido. */
     private fun sendAll() {
         val id = brushId(); val rgb = color; val g = gamma
-        val sym = studio.sym; val guide = studio.guide
+        val sym = studio.sym; val guide = studio.guide; val liq = studio.liq
         val all = brush.mapValues { it.value.copy() }
         rt.post { e ->
-            e.tool = id; e.color = rgb; e.gamma = g; e.symmetry = sym; e.guide = guide
+            e.tool = id; e.color = rgb; e.gamma = g; e.symmetry = sym; e.guide = guide; e.liquify = liq
             e.brushes.putAll(all)
         }
         sendInsets()
@@ -331,13 +331,13 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
         val prev = tool
         if (t != prev) {
             finishTool()
-            // transformar y los ajustes ya se aplicaron: después del cuentagotas se vuelve a pintar
+            // lo que se hacía en vivo ya se aplicó: después del cuentagotas se vuelve a pintar
             if (t == "pick") beforePick = prev.takeIf(Tools::lasting) ?: "paint"
             tool = t
             if (Tools.lasting(t)) setPref("tool", t)
         }
         useBrush()
-        if (t == "transform" && t != prev) studio.transformStart()
+        if (t != prev) when (t) { "transform" -> studio.transformStart(); "liquify" -> studio.liquifyStart() }
     }
 
     /** Lo que la herramienta de ahora tuviera a medias queda aplicado. */
@@ -346,13 +346,14 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
         when (tool) {
             "transform" -> studio.transformFinish(true)
             "adjust" -> studio.adjustFinish(true)
+            "liquify" -> studio.liquifyFinish(true)
             "select" -> studio.finishSelection()
         }
     }
 
     /** Todo lo que esté a medias queda aplicado (antes de salir, exportar o compartir). */
     fun finish() {
-        if (tool == "transform" || tool == "adjust") selectTool("paint") else finishTool()
+        if (tool in Tools.live) selectTool("paint") else finishTool()
         engine { it.finishPending() }
     }
 

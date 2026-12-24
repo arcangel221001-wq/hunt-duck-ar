@@ -1,5 +1,6 @@
 package io.github.arcangel221001wq.trazo
 
+import android.os.SystemClock
 import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.PI
 import kotlin.math.abs
@@ -24,6 +25,8 @@ interface PenHandler {
 fun AppModel.penHandler(eraser: Boolean, button: Boolean, x: Float, y: Float): PenHandler? {
     if (button && penButton == "pick") return PickHandler(this, temporary = true)
     if (studio.adjustingDrop()) return null
+    // al licuar, la goma del lápiz devuelve lo que toca a como estaba
+    if (tool == "liquify") return LiquifyHandler(this, if (eraser) studio.liq.copy(mode = LiquifyMode.RESTORE) else studio.liq)
     if (eraser) return BrushHandler(this, eraseId, BrushKind.ERASE)
     shapes.editHandler(x, y)?.let { return it }
     return when (val t = tool) {
@@ -117,6 +120,22 @@ class PickHandler(private val m: AppModel, private val temporary: Boolean) : Pen
     }
     private fun end() { got?.let { m.addRecent(it) }; m.studio.loupe = null; if (!temporary) m.endPick() }
     override fun cancel() { m.studio.loupe = null; if (got != null) m.setColor(old) }
+}
+
+/** Licuar con el pincel [brush]. Menos al empujar, el efecto sigue mientras el lápiz está apoyado, aunque no se mueva. */
+class LiquifyHandler(private val m: AppModel, private val brush: LiquifyBrush) : PenHandler {
+    private val hold = Latest<Long>(m) { e, t -> e.liquifyHold(t) }
+    private val tick = object : Runnable {
+        override fun run() { hold.set(SystemClock.uptimeMillis()); m.main.postDelayed(this, 16) }
+    }
+
+    override fun down(x: Float, y: Float, p: Float, t: Long) {
+        m.rt.post { it.liquifyDown(x, y, p, t, brush) }
+        if (brush.mode != LiquifyMode.PUSH) m.main.postDelayed(tick, 16)
+    }
+    override fun move(pts: List<PenPoint>, pred: List<PenPoint>?) { m.rt.post { e -> for (q in pts) e.liquifyMove(q.x, q.y, q.p, q.t) } }
+    override fun up(x: Float, y: Float, t: Long) { m.main.removeCallbacks(tick); m.rt.post { it.liquifyUp() } }
+    override fun cancel() { m.main.removeCallbacks(tick); m.rt.post { it.liquifyCancel() } }
 }
 
 // ---------- mover la vista ----------

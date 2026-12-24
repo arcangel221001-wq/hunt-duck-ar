@@ -173,7 +173,7 @@ fun ToastHost(m: AppModel) {
     // herramienta, un poco más abajo
     val s = m.studio
     val canvas = m.screen == Screen.CANVAS
-    val toolBar = canvas && (m.tool == "select" || m.tool == "adjust" || (m.tool == "transform" && s.xfQuad != null) || m.shapes.geo != null)
+    val toolBar = canvas && (m.tool == "select" || m.tool == "adjust" || s.xfQuad != null || s.liqReady || m.shapes.geo != null)
     val top = when { !canvas -> 64.dp; s.hideUi -> 14.dp; toolBar -> 124.dp; else -> 62.dp }
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(top = top),
         contentAlignment = Alignment.TopCenter) {
@@ -259,7 +259,8 @@ fun TopBar(m: AppModel, act: Actions) {
         Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).tap { s.pop = null; m.goHome() }.padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center) { Txt("Galería", weight = FontWeight.SemiBold) }
         TopIcon("wrench", s.pop == "actions") { s.toggle("actions") }
-        TopIcon("wand", t == "adjust" || s.pop == "adjust") { if (t == "adjust") m.selectTool("paint") else s.toggle("adjust") }
+        val adjusting = t == "adjust" || t == "liquify"
+        TopIcon("wand", adjusting || s.pop == "adjust") { if (adjusting) m.selectTool("paint") else s.toggle("adjust") }
         TopIcon("lasso", t == "select") { s.pop = null; m.selectTool(if (t == "select") "paint" else "select") }
         TopIcon("cursor", t == "transform") { s.pop = null; m.selectTool(if (t == "transform") "paint" else "transform") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -346,52 +347,65 @@ fun Pill(text: String, modifier: Modifier = Modifier) {
         .padding(horizontal = 16.dp, vertical = 8.dp)) { Txt(text, size = 13.5.sp, weight = FontWeight.SemiBold) }
 }
 
-/** Barra lateral: tamaño del pincel, cuentagotas, opacidad, deshacer y rehacer. */
+/**
+ * Barra lateral: tamaño y opacidad del pincel (o tamaño y fuerza del de licuar), con el cuentagotas en medio, deshacer y rehacer.
+ */
 @Composable
 fun SideBar(m: AppModel, modifier: Modifier = Modifier) {
     val s = m.studio
     val id = m.brushId()
     val b = m.brush[id] ?: return
     val d = m.doc
+    val liquify = m.tool == "liquify"
     var tip by remember { mutableStateOf<String?>(null) }
+    val show: @Composable () -> Unit = {
+        when (tip) {
+            // el tamaño de licuar se ve sobre el lienzo
+            "size" -> if (liquify) SideTip(fmtSize(s.liq.size)) else SideTip(fmtSize(b.size), b.size * m.viewZoom / m.dp)
+            "op" -> SideTip("${((if (liquify) s.liq.strength else b.opacity) * 100).roundToInt()} %")
+        }
+    }
     Row(modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s.rightHand) tip?.let { SideTip(m, it, b.size) }
+        if (s.rightHand) show()
         Column(Modifier.width(46.dp).shadow(8.dp, RoundedCornerShape(23.dp)).clip(RoundedCornerShape(23.dp)).background(Th.bar)
             .border(1.dp, Th.ln, RoundedCornerShape(23.dp)).padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            VSlider(sizeToV(b.size), Modifier.height(s.sideSize.dp)) { v, end ->
-                m.setBrush(id) { it.size = vToSize(v) }
+            VSlider(if (liquify) liqToV(s.liq.size) else sizeToV(b.size), Modifier.height(s.sideSize.dp).testTag("side-size")) { v, end ->
+                if (liquify) s.sizeLiquify(vToLiq(v), end) else m.setBrush(id) { it.size = vToSize(v) }
                 tip = if (end) null else "size"
             }
             Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (m.tool == "pick") Th.ac else Th.hi)
                 .border(1.dp, Th.ln, RoundedCornerShape(8.dp)).tap { if (m.tool == "pick") m.endPick() else m.selectTool("pick") },
                 contentAlignment = Alignment.Center) { Icon("picker", size = 17.dp, color = if (m.tool == "pick") Color.White else Th.mu) }
-            VSlider(b.opacity, Modifier.height(s.sideSize.dp)) { v, end ->
-                m.setBrush(id) { it.opacity = v.coerceIn(.01f, 1f) }
+            VSlider(if (liquify) s.liq.strength else b.opacity, Modifier.height(s.sideSize.dp).testTag("side-opacity")) { v, end ->
+                val x = v.coerceIn(.01f, 1f)
+                if (liquify) s.setLiquify(s.liq.copy(strength = x)) else m.setBrush(id) { it.opacity = x }
                 tip = if (end) null else "op"
             }
             IconBtn("undo", size = 36.dp, iconSize = 20.dp, enabled = d?.canUndo == true || m.shapes.canUndo) { m.undo() }
             IconBtn("redo", size = 36.dp, iconSize = 20.dp, enabled = d?.canRedo == true) { m.redo() }
         }
-        if (!s.rightHand) tip?.let { SideTip(m, it, b.size) }
+        if (!s.rightHand) show()
     }
 }
 
+/** El valor que se está eligiendo en la barra lateral, y un punto de ese tamaño (dp) si es un pincel. */
 @Composable
-private fun SideTip(m: AppModel, which: String, size: Float) {
-    val b = m.brush[m.brushId()] ?: return
-    val zoom = m.viewZoom
+private fun SideTip(text: String, dot: Float? = null) {
     Column(Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).background(Th.bar).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (which == "size") {
-            val px = (size * zoom / m.dp).coerceIn(2f, 120f)
+        if (dot != null) {
+            val px = dot.coerceIn(2f, 120f)
             Canvas(Modifier.size(maxOf(px, 24f).dp)) { drawCircle(Th.ink, px * density / 2) }
-            Txt(fmtSize(size), size = 13.sp)
-        } else Txt("${(b.opacity * 100).roundToInt()} %", size = 13.sp)
+        }
+        Txt(text, size = 13.sp)
     }
 }
 
-/** Lo que se dibuja sobre el lienzo: la selección que se está haciendo, las asas de transformar y la lupa del cuentagotas. */
+/**
+ * Lo que se dibuja sobre el lienzo: la selección que se está haciendo, las asas de transformar, la lupa del cuentagotas y el tamaño
+ * del pincel de licuar mientras se elige.
+ */
 @Composable
 fun CanvasOverlays(m: AppModel) {
     val s = m.studio
@@ -399,7 +413,8 @@ fun CanvasOverlays(m: AppModel) {
     val lasso = s.selPts.toList()
     val rect = s.selRect
     val loupe = s.loupe
-    if (q == null && lasso.isEmpty() && rect == null && loupe == null) return
+    val ring = if (s.liqSizing) s.liq.size * m.viewZoom / 2 else 0f
+    if (q == null && lasso.isEmpty() && rect == null && loupe == null && ring == 0f) return
     // la vista solo se sigue cuando hay algo encima del lienzo (si no, mover la vista no vuelve a armar esto)
     val tick = m.stateTick
     // solo el borde de la selección en curso se mueve: las asas y la lupa no piden cuadros (así no se gasta batería)
@@ -458,11 +473,23 @@ fun CanvasOverlays(m: AppModel) {
             drawCircle(Color.White, r, c, style = Stroke(3f * dpx))
             drawCircle(Color.White, r * .42f, c, style = Stroke(1.5f * dpx))
         }
+        if (ring > 0f) {
+            drawCircle(Color.Black.copy(alpha = .55f), ring, style = Stroke(3.5f * dpx))
+            drawCircle(Color.White, ring, style = Stroke(1.6f * dpx))
+        }
     }
 }
 
-fun sizeToV(s: Float) = ((s - 1f) / 499f).coerceIn(0f, 1f).pow(1f / 2.2f)
-fun vToSize(v: Float) = (1f + 499f * v.coerceIn(0f, 1f).pow(2.2f)).let { if (it < 10f) (it * 10f).roundToInt() / 10f else it.roundToInt().toFloat() }
+// el lugar de un tamaño (px) en su control: los chicos ocupan más, para elegirlos con precisión
+private fun toV(s: Float, lo: Float, hi: Float) = ((s - lo) / (hi - lo)).coerceIn(0f, 1f).pow(1f / 2.2f)
+private fun fromV(v: Float, lo: Float, hi: Float) =
+    (lo + (hi - lo) * v.coerceIn(0f, 1f).pow(2.2f)).let { if (it < 10f) (it * 10f).roundToInt() / 10f else it.roundToInt().toFloat() }
+/** Los pinceles van de 1 a 500 px. */
+fun sizeToV(s: Float) = toV(s, 1f, 500f)
+fun vToSize(v: Float) = fromV(v, 1f, 500f)
+/** El de licuar, de 10 a 1000. */
+fun liqToV(s: Float) = toV(s, Liquifier.MIN_SIZE, Liquifier.MAX_SIZE)
+fun vToLiq(v: Float) = fromV(v, Liquifier.MIN_SIZE, Liquifier.MAX_SIZE)
 fun fmtSize(s: Float) = if (s < 10f) "%.1f px".format(s) else "${s.roundToInt()} px"
 
 // ---------- sobre el lienzo ----------

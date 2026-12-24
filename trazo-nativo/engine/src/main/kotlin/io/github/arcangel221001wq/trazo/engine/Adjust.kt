@@ -91,7 +91,7 @@ class Adjuster internal constructor(private val e: Engine) : LiveEdit {
         pm.i("u_lock", if (l.lockAlpha) 1 else 0); pm.i("u_mode", mix); pm.f("u_amt", mixAmt)
         g.docPass(pm, area, dst.w, dst.h)
         changed = true
-        e.dirtyRect(area)
+        e.liveChanged(area)
     }
 
     /** Un ajuste punto a punto (los números son los de ADJ_FS) de [src] en [dst], solo en [r]. */

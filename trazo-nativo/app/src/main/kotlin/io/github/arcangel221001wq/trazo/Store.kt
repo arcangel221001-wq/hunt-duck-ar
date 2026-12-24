@@ -108,7 +108,7 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
 
     /** El documento en un momento (se arma en el hilo de dibujo, en un instante). */
     private class Snapshot(e: Engine) {
-        class L(val id: Int, val version: Long, val maskVersion: Long?, val json: JSONObject)
+        class L(val id: Int, val version: Long, val source: String?, val maskVersion: Long?, val json: JSONObject)
         val doc = e.doc
         private val epoch = doc.epoch
         val json: JSONObject = headOf(doc).put("native", 1).put("view", e.view.saved().let { v ->
@@ -121,8 +121,9 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
                 .put("lock", l.lockAlpha).put("clip", l.clip)
             if (l.locked) j.put("locked", true)
             if (l.mask != null) j.put("mask", JSONObject().put("on", l.maskOn))
-            Web.join(l.source, l.extra)?.let { j.put("extra", it.toString()) }
-            L(l.id, l.version, if (l.mask != null) l.maskVersion else null, j)
+            val now = e.look(l)
+            Web.join(now.source, l.extra)?.let { j.put("extra", it.toString()) }
+            L(l.id, now.version, now.source, if (l.mask != null) l.maskVersion else null, j)
         }
         /** Dos momentos con el mismo texto tienen el mismo dibujo (la vista no cuenta). */
         val content = listOf(doc.name, doc.dpi, doc.paper, doc.paperOn, doc.cur).toString() + layers.map { listOf(it.version, it.maskVersion, it.json) }
@@ -130,8 +131,9 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
     }
 
     /**
-     * Guarda el documento abierto, si hay uno. Las capas se leen de la GPU de a una y solo las que cambiaron; con [gentle], sin
-     * frenar el dibujo mientras la GPU las copia (aceleración por hardware).
+     * Guarda el documento abierto, si hay uno, como se ve: también lo que se está transformando, ajustando o licuando. Las capas se
+     * leen de la GPU de a una y solo las que cambiaron; con [gentle], sin frenar el dibujo mientras la GPU las copia (aceleración
+     * por hardware).
      */
     fun save(gentle: Boolean = false) { saved(gentle) }
 
@@ -165,9 +167,12 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         // 1) las capas que cambiaron, en archivos nuevos
         for (l in s.layers) {
             val f = on.layers.getOrPut(l.id) { LayerFiles() }
-            if (f.px?.version != l.version) f.px = store(dir, "L${l.id}", s, l.id, gentle) { it.tex to it.version }
+            if (f.px?.version != l.version) f.px = store(dir, "L${l.id}", s, l.id, gentle) { e, x ->
+                // el texto o la escena 3D se anotaron para otros píxeles
+                e.look(x).also { if (it.source != l.source) throw Changed() }.let { it.tex to it.version }
+            }
             if (l.maskVersion != null && f.mask?.version != l.maskVersion)
-                f.mask = store(dir, "M${l.id}", s, l.id, gentle) { (it.mask ?: throw Changed()) to it.maskVersion }
+                f.mask = store(dir, "M${l.id}", s, l.id, gentle) { _, x -> (x.mask ?: throw Changed()) to x.maskVersion }
             l.json.put("file", f.px!!.file)
             if (l.maskVersion != null) l.json.getJSONObject("mask").put("file", f.mask!!.file)
         }
@@ -186,11 +191,11 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
     }
 
     /** Escribe en un archivo nuevo los píxeles que elige [pick] de la capa [id]. */
-    private fun store(dir: File, name: String, s: Snapshot, id: Int, gentle: Boolean, pick: (Layer) -> Pair<Tex, Long>): Stored {
+    private fun store(dir: File, name: String, s: Snapshot, id: Int, gentle: Boolean, pick: (Engine, Layer) -> Pair<Tex, Long>): Stored {
         var n = System.currentTimeMillis()
         while (File(dir, "$name-${n.toString(36)}.bin").exists()) n++
         val f = File(dir, "$name-${n.toString(36)}.bin")
-        val version = read(gentle, { e -> s.check(e); pick(e.doc.layer(id) ?: throw Changed()) }) { disk.createPixels(f, it) }
+        val version = read(gentle, { e -> s.check(e); pick(e, e.doc.layer(id) ?: throw Changed()) }) { disk.createPixels(f, it) }
         return Stored(f.name, version)
     }
 

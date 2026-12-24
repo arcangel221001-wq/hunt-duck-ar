@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import io.github.arcangel221001wq.trazo.engine.Blend
 import io.github.arcangel221001wq.trazo.engine.DocInfo
 import io.github.arcangel221001wq.trazo.engine.LayerInfo
+import io.github.arcangel221001wq.trazo.engine.LiquifyBrush
+import io.github.arcangel221001wq.trazo.engine.LiquifyMode
 import io.github.arcangel221001wq.trazo.engine.PenPoint
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
@@ -435,6 +437,8 @@ class UiScreensTest {
         shot("09-transformar")
         m.say("Aviso arriba, sin tapar las barras"); shot("09b-aviso-con-barras"); m.toast = null
         m.studio.xfQuad = null; m.selectTool("paint")
+        m.tool = "liquify"; m.studio.liqReady = true; m.studio.setLiquify(LiquifyBrush(LiquifyMode.TWIRL, 240f, .6f)); shot("09c-licuar")
+        m.studio.liqSizing = true; shot("09d-licuar-tamano"); m.studio.liqReady = false; m.studio.liqSizing = false; m.tool = "paint"
         for (k in listOf(AdjKind.GAUSSIAN, AdjKind.HSB, AdjKind.CURVES, AdjKind.GRADIENT, AdjKind.BALANCE)) { m.studio.adjustStart(k); shot("10-ajuste-${k.name.lowercase()}") }
         m.studio.adjustFinish(false); m.selectTool("paint")
 

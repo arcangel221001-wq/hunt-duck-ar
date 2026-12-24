@@ -18,10 +18,12 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import io.github.arcangel221001wq.trazo.engine.*
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
@@ -308,6 +310,38 @@ class InterfazTest {
         m.studio.deselect(); rest()
         assertFalse(m.studio.featherOpen); assertEquals(1, rule.onAllNodesWithText("Desvanecer").fetchSemanticsNodes().size)
         tap("Desvanecer"); assertFalse("sin selección no hace nada", m.studio.featherOpen)
+    }
+
+    /** Licuar desde la varita: los modos, el tamaño y la fuerza (abajo y en la barra lateral), y «Listo». */
+    @Test fun licuarDesdeLosAjustes() {
+        canvas(); layers(0x808080)
+        m.studio.setLiquify(LiquifyBrush(size = 200f, strength = .6f))
+        m.studio.pop = "adjust"; rest()
+        text("Licuar").performScrollTo(); tap("Licuar")
+        assertNull(m.studio.pop); assertEquals("liquify", m.tool)
+        for (k in LiquifyMode.entries) text(k.label).assertIsDisplayed()
+        text("Al revés").assertDoesNotExist()
+        tap("Remolino"); assertEquals(LiquifyMode.TWIRL, m.studio.liq.mode)
+        tap("Al revés"); assertTrue(m.studio.liq.reverse)
+        tap("Inflar"); assertEquals(LiquifyMode.BLOAT, m.studio.liq.mode); text("Al revés").assertDoesNotExist()
+        assertEquals("el motor también lo sabe", m.studio.liq, m.rt.get { it.liquify })
+        // abajo
+        rule.onNodeWithTag("liq-size").performTouchInput { down(Offset(width * .5f, centerY)); moveBy(Offset(30f, 0f)) }; rest()
+        assertTrue("se ve sobre el lienzo mientras se elige", m.studio.liqSizing)
+        rule.onNodeWithTag("liq-size").performTouchInput { up() }; rest()
+        assertFalse(m.studio.liqSizing); assertTrue("${m.studio.liq.size}", m.studio.liq.size != 200f)
+        // y en la barra lateral, sin tocar el pincel de pintar
+        val size = m.studio.liq.size; val brush = m.brush[m.paintId]!!.copy()
+        rule.onNodeWithTag("side-size").performTouchInput { swipe(center, center - Offset(0f, 60f)) }; rest()
+        assertTrue(m.studio.liq.size > size); assertFalse(m.studio.liqSizing)
+        rule.onNodeWithTag("side-opacity").performTouchInput { swipe(center, center + Offset(0f, 60f)) }; rest()
+        assertTrue(m.studio.liq.strength < .6f)
+        assertEquals(brush, m.brush[m.paintId])
+        tap("Listo")
+        assertEquals("paint", m.tool); text("Remolino").assertDoesNotExist()
+        rule.onNodeWithTag("side-size").performTouchInput { swipe(center, center - Offset(0f, 60f)) }; rest()
+        assertTrue("al pintar, otra vez el del pincel", m.brush[m.paintId]!!.size > brush.size)
+        assertEquals("lo que se eligió se recuerda", m.studio.liq, AppModel(RuntimeEnvironment.getApplication(), MesaGpu()).let { x -> x.studio.liq.also { x.close(); x.rt.join(5000) } })
     }
 
     // ---------- pinceles ----------

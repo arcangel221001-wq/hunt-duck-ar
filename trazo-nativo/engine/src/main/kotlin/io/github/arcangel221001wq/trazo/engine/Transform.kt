@@ -102,7 +102,7 @@ class Transformer internal constructor(private val e: Engine) : LiveEdit {
         g.blendNormal()
         warp(floating!!, t, b)
         g.noBlend()
-        e.dirtyRect(r)
+        e.liveChanged(r)
     }
 
     /** Dibuja lo que flota ([src]) en [r], con la mezcla que esté puesta. */
