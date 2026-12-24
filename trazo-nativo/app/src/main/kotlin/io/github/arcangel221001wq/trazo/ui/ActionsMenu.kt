@@ -88,38 +88,38 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 }
                 "share" -> {
                     ActLabel("Imagen")
-                    ActRow("Compartir imagen…", "share") { close(); m.shapes.commit(); act.shareImage() }
-                    ActRow("PNG en Imágenes", "down") { close(); m.shapes.commit(); act.exportImage(false) }
-                    ActRow("JPG en Imágenes", "down") { close(); m.shapes.commit(); act.exportImage(true) }
+                    ActRow("Compartir imagen…", "share") { close(); act.shareImage() }
+                    ActRow("PNG en Imágenes", "down") { close(); act.exportImage(false) }
+                    ActRow("JPG en Imágenes", "down") { close(); act.exportImage(true) }
                     ActLabel("Con capas")
-                    ActRow("PSD (Photoshop y otras apps)", "layers") { close(); m.shapes.commit(); act.exportPsd() }
-                    ActRow("Proyecto Trazo (.trazo)", "folder") { close(); m.shapes.commit(); act.saveProject() }
+                    ActRow("PSD (Photoshop y otras apps)", "layers") { close(); act.exportPsd() }
+                    ActRow("Proyecto Trazo (.trazo)", "folder") { close(); act.saveProject() }
                     ActLabel("Versión completa")
                     ActRow("Abrir este dibujo en la versión completa", "swap") { close(); act.openFull(true) }
                 }
                 "prefs" -> {
                     ActLabel("Aceleración por hardware")
                     ActRow("Modo de alto rendimiento", "bolt", trailing = { Switch(m.hwAccel) }) { m.useHwAccel(!m.hwAccel); act.applyHwAccel(m.hwAccel) }
-                    Txt(hwSummary(m), Modifier.padding(start = 48.dp, end = 16.dp, bottom = 4.dp), size = 12.sp, color = Th.mu, lines = 3)
+                    Para(hwSummary(m), Modifier.padding(start = 48.dp, end = 16.dp, bottom = 4.dp), size = 12.sp)
                     ActRow("Mostrar rendimiento (Hz y FPS)", "gauge", trailing = { Switch(m.showPerf) }) { m.useShowPerf(!m.showPerf) }
                     ActRow("Información de la GPU…", "chip") { close(); m.dialog = "gpu" }
                     ActSep()
-                    ActRow("Interfaz clara", "eye", trailing = { Switch(s.lightUi) }) { s.lightUi = !s.lightUi; Th.light = s.lightUi; m.setPref("light", s.lightUi) }
-                    ActRow("Barra lateral a la derecha", "move", trailing = { Switch(s.rightHand) }) { s.rightHand = !s.rightHand; m.setPref("rightH", s.rightHand) }
+                    ActRow("Interfaz clara", "eye", trailing = { Switch(s.lightUi) }) { s.lightUi = !s.lightUi; Th.light = s.lightUi }
+                    ActRow("Barra lateral a la derecha", "move", trailing = { Switch(s.rightHand) }) { s.rightHand = !s.rightHand }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Txt("Largo de la barra", Modifier.width(130.dp), size = 13.5.sp, color = Th.mu)
-                        HSlider((s.sideSize - 100) / 180f, Modifier.weight(1f)) { v, _ -> s.sideSize = (100 + v * 180).roundToInt(); m.setPref("sideS", s.sideSize) }
+                        HSlider((s.sideSize - 100) / 180f, Modifier.weight(1f)) { v, _ -> s.sideSize = (100 + v * 180).roundToInt() }
                     }
                     ActRow("Pantalla completa", "full", trailing = { Switch(m.fullscreen) }) {
-                        m.fullscreen = !m.fullscreen; m.setPref("full", m.fullscreen); act.applyFullscreen(m.fullscreen)
+                        m.fullscreen = !m.fullscreen; act.applyFullscreen(m.fullscreen)
                     }
-                    ActRow("Mantener el dedo: cuentagotas", "picker", trailing = { Switch(s.holdPick) }) { s.holdPick = !s.holdPick; m.setPref("holdPick", s.holdPick) }
-                    ActRow("Formas rápidas al sostener el trazo", "fpoli", trailing = { Switch(m.quickShapes) }) { m.quickShapes = !m.quickShapes; m.setPref("qs", m.quickShapes) }
+                    ActRow("Mantener el dedo: cuentagotas", "picker", trailing = { Switch(s.holdPick) }) { s.holdPick = !s.holdPick }
+                    ActRow("Formas rápidas al sostener el trazo", "fpoli", trailing = { Switch(m.quickShapes) }) { m.quickShapes = !m.quickShapes }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Txt("Cuatro dedos", Modifier.weight(1f), size = 14.sp)
-                        Seg(listOf("wheel" to "Rueda", "full" to "Ocultar todo"), s.fourFinger) { s.fourFinger = it; m.setPref("four", it) }
+                        Seg(listOf("wheel" to "Rueda", "full" to "Ocultar todo"), s.fourFinger) { s.fourFinger = it }
                     }
                     ActSep()
                     ActLabel("Siempre a la vista (fijos al costado)")
@@ -135,7 +135,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 else -> {
                     ActRow("Gestos y atajos", "help") { close(); m.dialog = "help" }
                     ActRow("Acerca de Trazo", "info") { close(); m.dialog = "about" }
-                    Txt("Trazo 2.5 · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
+                    Txt("Trazo ${appVersion()} · dibujo con la GPU y el S Pen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), size = 12.sp, color = Th.mu)
                 }
             }
         }

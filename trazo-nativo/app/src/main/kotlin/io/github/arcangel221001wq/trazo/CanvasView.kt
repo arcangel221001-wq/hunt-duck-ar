@@ -21,7 +21,7 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
     /** Predicción del trazo (si el sistema no la da, se dibuja sin ella). */
     private val predictor: MotionEventPredictor? = runCatching { MotionEventPredictor.newInstance(this) }.getOrNull()
     private val main get() = m.main
-    private val dp = resources.displayMetrics.density
+    private val dp get() = m.dp
     /** Muestras del lápiz por segundo (para el indicador de rendimiento). */
     private val rate = RateMeter()
 

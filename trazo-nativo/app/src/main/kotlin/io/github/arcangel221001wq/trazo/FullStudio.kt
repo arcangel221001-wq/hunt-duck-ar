@@ -39,9 +39,9 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * La versión completa de Trazo (la de fotos, 3D, texto, filtros y selecciones) dentro de la misma app: una WebView con la
- * página que viene en la app (sin conexión) y el puente «TrazoAndroid» que esa página usa para guardar en Imágenes o
- * Descargas, compartir, pasar a pantalla completa y volver a la versión tablet (con o sin el dibujo abierto).
+ * La versión completa de Trazo (la de fotos, 3D, texto, filtros y selecciones) dentro de la misma app: una WebView con la página que
+ * viene en la app (sin conexión) y el puente «TrazoAndroid» que esa página usa para guardar en Imágenes o Descargas, compartir, pasar
+ * a pantalla completa y volver a la versión tablet (con o sin el dibujo abierto).
  *
  * [host] es la actividad: muestra cada versión, elige archivos y abre en la versión tablet lo que llega de aquí.
  */
@@ -69,18 +69,31 @@ class FullStudio(private val ctx: Context, private val host: Host) {
             WindowInsetsCompat.CONSUMED
         }
     }
+    /** La página. null si se cerró sola mientras no se veía: se vuelve a abrir al mostrarla. */
     var web: WebView? = null
         private set
     /** La página terminó de cargar: ya se le pueden pasar archivos. */
     private var ready = false
     private val pending = ArrayList<Pair<String, String>>()
+    /** La app está en segundo plano. */
+    private var paused = false
+    private val visible get() = root.visibility == View.VISIBLE
     /** Pantalla completa pedida por la página. */
     var immersive = prefs.getBoolean("web.imm", false)
         private set
-    private val transfers = ConcurrentHashMap<String, Transfer>()
-    private val dir get() = File(ctx.cacheDir, "web").also { it.mkdirs() }
 
-    private class Transfer(val file: File, val out: OutputStream, val name: String, val type: String, val mode: String)
+    // ---------- la página: abrir, mostrar y cerrar ----------
+
+    /**
+     * Cuántas veces seguidas se abrió la página sin que llegara a durar un rato: si se cierra apenas vuelve al dibujo (porque no
+     * entra en la memoria), no hay que volver a abrirlo sin parar. Se recuerda, porque puede cerrarse la app entera.
+     */
+    private var tries: Int
+        get() = prefs.getInt("web.intentos", 0)
+        set(v) { if (v != tries) prefs.edit().putInt("web.intentos", v).apply() }
+    private val lasted = Runnable { tries = 0 }
+    /** La página anda bien (o se dejó de usar sin problemas). */
+    private fun allGood() { main.removeCallbacks(lasted); tries = 0 }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create() {
@@ -111,13 +124,20 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         w.webChromeClient = chrome
         root.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         web = w
-        // si se estaba dibujando, se vuelve directo a ese dibujo
-        w.loadUrl(START + if (prefs.getBoolean("web.enEditor", false)) "?reanudar=1" else "")
+        // si se estaba dibujando, se vuelve directo a ese dibujo (salvo que las últimas veces la página se haya cerrado al abrirlo)
+        val n = tries
+        val back = prefs.getBoolean("web.enEditor", false)
+        tries = n + 1
+        main.removeCallbacks(lasted); main.postDelayed(lasted, 20_000)
+        w.loadUrl(START + if (back && n < 2) "?reanudar=1" else "")
+        if (back && n >= 2) host.say("No se pudo volver a abrir el dibujo: quizás no alcanza la memoria. Sigue guardado en el inicio.")
     }
 
     /** Se muestra: la página sigue donde estaba. */
     fun show() {
         root.visibility = View.VISIBLE
+        paused = false
+        if (web == null) create()
         web?.onResume()
         web?.requestFocus()
     }
@@ -125,6 +145,7 @@ class FullStudio(private val ctx: Context, private val host: Host) {
     /** Se oculta (se pasó a la versión tablet): se guarda lo que falte y se pausa. */
     fun hide() {
         flush()
+        allGood()
         web?.onPause()
         root.visibility = View.GONE
     }
@@ -132,8 +153,20 @@ class FullStudio(private val ctx: Context, private val host: Host) {
     /** Guarda lo que falte (al salir de la app o pasar a la otra versión). */
     fun flush() { web?.evaluateJavascript("window.trazoFlush&&trazoFlush()", null) }
 
-    fun pause() { if (root.visibility == View.VISIBLE) { flush(); web?.onPause() } }
-    fun resume() { if (root.visibility == View.VISIBLE) web?.onResume() }
+    fun pause() {
+        paused = true
+        if (!visible) return
+        flush()
+        allGood()
+        web?.onPause()
+    }
+
+    fun resume() {
+        paused = false
+        if (!visible) return
+        if (web == null) create()
+        web?.onResume()
+    }
 
     /** Atrás: la página cierra lo que tenga abierto o vuelve a su inicio; si ya no hay adónde volver, [otherwise]. */
     fun back(otherwise: () -> Unit) {
@@ -141,29 +174,12 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         w.evaluateJavascript("!!(window.trazoBack&&trazoBack())") { r -> if (r != "true") otherwise() }
     }
 
-    /** Pasa un archivo a la página (un dibujo de la versión tablet, pinceles o una imagen): ella decide qué es. */
-    fun receive(file: File, name: String) {
-        val id = UUID.randomUUID().toString().take(12)
-        val d = File(File(ctx.cacheDir, "llevar"), id).also { it.mkdirs() }
-        val dst = File(d, safeName(name))
-        if (!file.renameTo(dst)) { file.copyTo(dst, true); file.delete() }
-        val url = BASE + "llevar/" + id + "/" + Uri.encode(dst.name)
-        if (ready) deliver(url, name) else pending += url to name
-    }
-
-    private fun deliver(url: String, name: String) {
-        web?.evaluateJavascript("window.trazoRecibir&&trazoRecibir(${JSONObject.quote(url)},${JSONObject.quote(name)})", null)
-    }
-
     fun destroy() {
-        flush()
+        allGood()
         web?.let { root.removeView(it); it.destroy() }
         web = null
-        for (t in transfers.values) { runCatching { t.out.close() }; t.file.delete() }
-        transfers.clear()
+        dropTransfers()
     }
-
-    // ---------- la página ----------
 
     private val client = object : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = serve(request.url)
@@ -182,17 +198,35 @@ class FullStudio(private val ctx: Context, private val host: Host) {
             for ((u, n) in p) deliver(u, n)
         }
 
-        /** La página se cerró (por falta de memoria, casi siempre): se vuelve a abrir, con lo último que guardó. */
+        /** La página se cerró sola (casi siempre, por falta de memoria): se vuelve a abrir, con lo último que guardó. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
             Log.w("Trazo", "la versión completa se cerró (crash=${detail?.didCrash()})")
             root.removeView(view)
             runCatching { view.destroy() }
-            if (view === web) {
-                web = null
-                create()
-                if (root.visibility == View.VISIBLE) host.say("El lienzo se reinició. Se recuperó lo último guardado.")
-            }
+            if (view === web) gone()
             return true
+        }
+    }
+
+    private fun gone() {
+        web = null
+        ready = false
+        main.removeCallbacks(lasted)
+        dropTransfers()
+        when {
+            // no se está usando: se abre al volver
+            paused || !visible -> tries = 0
+            tries < 3 -> {
+                val drawing = tries < 2
+                create()
+                if (drawing) host.say("El lienzo se reinició. Se recuperó lo último guardado.")
+            }
+            // ni siquiera el inicio dura abierto
+            else -> {
+                tries = 0
+                host.showTablet(null)
+                host.say("La versión completa se cierra sola: puede faltar memoria. Cierra otras apps y vuelve a intentarlo.")
+            }
         }
     }
 
@@ -204,25 +238,54 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         }
     }
 
+    // ---------- pasarle archivos ----------
+
+    /** Donde quedan los archivos que se le pasan, cada uno en su carpeta, hasta que los lee. */
+    private val inbox get() = File(ctx.cacheDir, "llevar")
+
+    /** Pasa un archivo a la página (un dibujo de la versión tablet, pinceles o una imagen): ella decide qué es. */
+    fun receive(file: File, name: String) {
+        val id = shortId()
+        val dst = File(File(inbox, id).also { it.mkdirs() }, safeName(name))
+        try {
+            if (!file.renameTo(dst)) { file.copyTo(dst, true); file.delete() }
+        } catch (e: Exception) {
+            Log.w("Trazo", "pasar a la versión completa", e)
+            file.delete(); dst.parentFile?.deleteRecursively()
+            host.say("No se pudo abrir «$name»")
+            return
+        }
+        val url = BASE + "llevar/" + id + "/" + Uri.encode(dst.name)
+        if (ready) deliver(url, name) else pending += url to name
+    }
+
+    private fun deliver(url: String, name: String) {
+        web?.evaluateJavascript("window.trazoRecibir&&trazoRecibir(${JSONObject.quote(url)},${JSONObject.quote(name)})", null)
+    }
+
+    /** El archivo de [inbox] que dice la dirección [u], si existe (nunca uno de otra carpeta). */
+    private fun inboxFile(u: Uri): File? {
+        val path = u.path.orEmpty()
+        if (u.host != HOST || !path.startsWith("/llevar/")) return null
+        val base = inbox.canonicalFile
+        val f = File(base, path.removePrefix("/llevar/")).canonicalFile
+        return f.takeIf { it.path.startsWith(base.path + File.separator) && it.isFile }
+    }
+
     /** Lo que pide la página a su propia dirección: la página misma (de la app) y los archivos que se le pasan. */
     fun serve(u: Uri): WebResourceResponse? {
         if (u.scheme != "https" || u.host != HOST) return null
-        val path = u.path.orEmpty()
         return try {
-            when {
-                path == "/" || path == "/web/" || path == "/web/index.html" || path == "/assets/index.html" ->
+            when (u.path) {
+                "/", "/web/", "/web/index.html", "/assets/index.html" ->
                     WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ctx.assets.open("web/index.html"))
-                path.startsWith("/llevar/") -> {
-                    val base = File(ctx.cacheDir, "llevar").canonicalFile
-                    val f = File(base, path.removePrefix("/llevar/")).canonicalFile
-                    if (!f.path.startsWith(base.path + File.separator) || !f.isFile) missing()
-                    else WebResourceResponse("application/octet-stream", null, 200, "OK",
+                else -> inboxFile(u)?.let { f ->
+                    WebResourceResponse("application/octet-stream", null, 200, "OK",
                         mapOf("Content-Length" to f.length().toString(), "Cache-Control" to "no-store"), FileInputStream(f))
-                }
-                else -> missing()
+                } ?: missing()
             }
         } catch (e: Exception) {
-            Log.w("Trazo", "no se pudo servir $path", e)
+            Log.w("Trazo", "no se pudo servir ${u.path}", e)
             missing()
         }
     }
@@ -231,13 +294,21 @@ class FullStudio(private val ctx: Context, private val host: Host) {
 
     // ---------- el puente (lo llama la página, desde otro hilo) ----------
 
+    private class Transfer(val file: File, val out: OutputStream, val name: String, val type: String, val mode: String)
+    private val transfers = ConcurrentHashMap<String, Transfer>()
+    private val outbox get() = File(ctx.cacheDir, "web")
+
+    private fun drop(t: Transfer) { runCatching { t.out.close() }; t.file.delete(); t.file.parentFile?.delete() }
+    private fun dropTransfers() { for (k in transfers.keys.toList()) transfers.remove(k)?.let(::drop) }
+
+    /** No cambies los nombres de estos métodos: la página los llama así (y R8 los conserva, ver proguard-rules.pro). */
     inner class Bridge {
         @JavascriptInterface fun version(): String =
             runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
 
         @JavascriptInterface fun setImmersive(on: Boolean) {
             prefs.edit().putBoolean("web.imm", on).apply()
-            main.post { immersive = on; if (root.visibility == View.VISIBLE) host.webImmersive(on) }
+            main.post { immersive = on; if (visible) host.webImmersive(on) }
         }
 
         /** Si se está dibujando (para volver directo al dibujo si Android cierra la app). */
@@ -245,11 +316,10 @@ class FullStudio(private val ctx: Context, private val host: Host) {
 
         /** La página ya leyó un archivo que se le pasó ([receive]): se borra de la tableta. */
         @JavascriptInterface fun soltar(url: String?) {
-            val path = Uri.parse(url ?: return).takeIf { it.host == HOST }?.path ?: return
-            if (!path.startsWith("/llevar/")) return
-            val base = File(ctx.cacheDir, "llevar").canonicalFile
-            val f = File(base, path.removePrefix("/llevar/")).canonicalFile
-            if (f.path.startsWith(base.path + File.separator) && f.isFile) { f.delete(); f.parentFile?.takeIf { it != base }?.delete() }
+            val f = inboxFile(Uri.parse(url ?: return)) ?: return
+            f.delete()
+            // su carpeta (no se borra si no está vacía)
+            if (f.parentFile != inbox.canonicalFile) f.parentFile?.delete()
         }
 
         /** Pasa a la otra versión, sin llevar nada. */
@@ -259,7 +329,7 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         @JavascriptInterface fun begin(fn: String?, type: String?, mode: String?): String = try {
             cleanOld()
             val name = safeName(fn ?: "archivo")
-            val f = File(File(dir, UUID.randomUUID().toString().take(12)).also { it.mkdirs() }, name)
+            val f = File(File(outbox, shortId()).also { it.mkdirs() }, name)
             val id = UUID.randomUUID().toString()
             transfers[id] = Transfer(f, FileOutputStream(f).buffered(1 shl 16), name, type?.takeIf { '/' in it } ?: "application/octet-stream",
                 mode?.takeIf { it == "share" || it == "tablet" } ?: "save")
@@ -272,6 +342,7 @@ class FullStudio(private val ctx: Context, private val host: Host) {
             catch (e: Exception) { Log.w("Trazo", "chunk", e); abort(id); false }
         }
 
+        /** «ok», o cómo quedó guardado, o «error…». */
         @JavascriptInterface fun end(id: String?): String {
             val t = transfers.remove(id ?: return "error") ?: return "error"
             return try {
@@ -279,21 +350,15 @@ class FullStudio(private val ctx: Context, private val host: Host) {
                 when (t.mode) {
                     "share" -> { main.post { share(t) }; "ok" }
                     "tablet" -> { main.post { host.showTablet(t.file) }; "ok" }
-                    else -> save(t)
+                    else -> try { save(t) } finally { drop(t) }
                 }
-            } catch (e: Exception) {
-                Log.w("Trazo", "end", e); t.file.delete(); "error: no se pudo guardar el archivo"
-            }
+            } catch (e: Exception) { Log.w("Trazo", "end", e); drop(t); "error: no se pudo guardar el archivo" }
         }
 
-        @JavascriptInterface fun abort(id: String?) {
-            val t = transfers.remove(id ?: return) ?: return
-            runCatching { t.out.close() }
-            t.file.delete()
-        }
+        @JavascriptInterface fun abort(id: String?) { transfers.remove(id ?: return)?.let(::drop) }
     }
 
-    /** A Imágenes › Trazo (las imágenes) o Descargas › Trazo (lo demás), como la app de antes. */
+    /** A Imágenes › Trazo (las imágenes) o Descargas › Trazo (lo demás). */
     private fun save(t: Transfer): String {
         val image = t.type.startsWith("image/")
         val coll = if (image) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -305,15 +370,12 @@ class FullStudio(private val ctx: Context, private val host: Host) {
             put(MediaStore.MediaColumns.RELATIVE_PATH, (if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS) + "/Trazo")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = runCatching { cr.insert(coll, cv) }.getOrNull()
-        if (uri == null) { t.file.delete(); return "error: no se pudo guardar el archivo" }
-        return try {
-            (cr.openOutputStream(uri) ?: throw IllegalStateException("sin salida")).use { o -> t.file.inputStream().use { it.copyTo(o, 1 shl 16) } }
+        val uri = cr.insert(coll, cv) ?: throw IllegalStateException("MediaStore")
+        try {
+            (cr.openOutputStream(uri) ?: throw IllegalStateException("MediaStore")).use { o -> t.file.inputStream().use { it.copyTo(o, 1 shl 16) } }
             cv.clear(); cv.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(uri, cv, null, null)
-            (if (image) "Se guardó en Imágenes › Trazo: " else "Se guardó en Descargas › Trazo: ") + t.name
-        } catch (e: Exception) {
-            Log.w("Trazo", "guardar", e); runCatching { cr.delete(uri, null, null) }; "error: no se pudo guardar el archivo"
-        } finally { t.file.delete() }
+        } catch (e: Exception) { runCatching { cr.delete(uri, null, null) }; throw e }
+        return (if (image) "Se guardó en Imágenes › Trazo: " else "Se guardó en Descargas › Trazo: ") + t.name
     }
 
     private fun share(t: Transfer) {
@@ -329,10 +391,12 @@ class FullStudio(private val ctx: Context, private val host: Host) {
     /** Lo que quedó de otras veces (archivos compartidos o pasados de una versión a la otra) se borra al día. */
     private fun cleanOld() {
         val old = System.currentTimeMillis() - 24L * 3600_000
-        for (d in listOf(dir, File(ctx.cacheDir, "llevar"))) d.listFiles()?.forEach { if (it.lastModified() < old) it.deleteRecursively() }
+        for (d in listOf(outbox, inbox)) d.listFiles()?.forEach { if (it.lastModified() < old) it.deleteRecursively() }
     }
 
-    // al final: create() usa client y chrome, que tienen que estar listos
+    private fun shortId() = UUID.randomUUID().toString().take(12)
+
+    // al final: create() usa todo lo de arriba, que tiene que estar listo
     init { cleanOld(); create() }
 
     companion object {
@@ -342,13 +406,19 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         /** El fondo de la página (el grafito de Trazo). */
         const val BG = 0xFF232428.toInt()
 
-        /** Un nombre de archivo sin carpetas ni caracteres raros. */
-        fun safeName(n: String): String =
-            n.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[\\u0000-\\u001f:*?\"<>|]"), " ").trim().take(120).ifBlank { "archivo" }
+        /** Un nombre de archivo sin carpetas ni caracteres raros, que entre en el disco sin perder la extensión. */
+        fun safeName(n: String): String {
+            var s = n.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[\\u0000-\\u001f:*?\"<>|]"), " ").trim()
+            if (s.isEmpty() || s.all { it == '.' }) return "archivo"
+            if (s.length > 120) s = s.take(100) + s.takeLast(20)
+            // el disco cuenta bytes (hasta 255), no letras
+            while (s.toByteArray().size > 200) s = s.removeRange(s.length / 2, s.length / 2 + 1)
+            return s
+        }
 
         /**
-         * Los tipos para el selector de archivos, según lo que acepta el `<input>` de la página. Si alguno no tiene tipo
-         * conocido (.abr, .trazo), se pide cualquier archivo: si no, esos no se podrían elegir.
+         * Los tipos para el selector de archivos, según lo que acepta el `<input>` de la página. Si alguno no tiene tipo conocido
+         * (.abr, .trazo), se pide cualquier archivo: si no, esos no se podrían elegir.
          */
         fun mimesFor(accept: List<String>): Array<String> {
             val out = LinkedHashSet<String>()

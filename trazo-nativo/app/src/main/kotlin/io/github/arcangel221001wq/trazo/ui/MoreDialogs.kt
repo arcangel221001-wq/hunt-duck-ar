@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.placeBitmap
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -95,21 +95,15 @@ fun AddTextDialog(m: AppModel, close: () -> Unit) {
     // tamaño en px del dibujo: 8 … 1000, en escala logarítmica
     var size by remember { mutableStateOf(m.prefF("txS", (minOf(d.w, d.h) / 10f).coerceIn(8f, 1000f))) }
     val add = {
+        close()
         val t = text.trimEnd()
         if (t.isNotBlank()) {
-            close()
             m.setPref("txF", font); m.setPref("txB", bold); m.setPref("txI", italic); m.setPref("txA", align); m.setPref("txS", size)
             val c = m.color
-            m.busy = "Agregando el texto…"
-            if (m.studio.hasSel) m.rt.post { it.selectNone() }
-            m.store.io.execute {
-                val bm = runCatching { renderText(t, d.w, d.h, size, font, bold, italic, align, c) }.getOrNull()
-                if (bm == null) m.main.post { m.busy = null; m.say("No se pudo crear el texto") }
-                else m.store.placeBitmap(bm, t.lines().first().take(24).ifBlank { "Texto" }, m.rt) { ok ->
-                    m.main.post { m.busy = null; if (ok) m.transformNew() else m.say("No se pudo crear el texto") }
-                }
+            m.place("Agregando el texto…", "No se pudo crear el texto") {
+                m.store.placeBitmap(renderText(t, d.w, d.h, size, font, bold, italic, align, c), t.lines().first { it.isNotBlank() }.trim().take(24))
             }
-        } else close()
+        }
     }
     Dlg("Agregar texto", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Agregar", icon = "text", pri = true, onClick = add) }) {
         BasicTextField(text, { text = it.take(2000) },
@@ -118,8 +112,8 @@ fun AddTextDialog(m: AppModel, close: () -> Unit) {
                 fontFamily = family(font), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 textAlign = when (align) { "left" -> TextAlign.Start; "right" -> TextAlign.End; else -> TextAlign.Center }),
             cursorBrush = SolidColor(Th.ac))
-        if (text.isEmpty()) Txt("Escribe arriba. El texto se pone en una capa nueva, con el color actual, y queda listo para moverlo y escalarlo.",
-            size = 12.5.sp, color = Th.mu, lines = 3)
+        if (text.isEmpty()) Para("Escribe arriba. El texto se pone en una capa nueva, con el color actual, y queda listo para moverlo y escalarlo.",
+            size = 12.5.sp)
         Seg(FONTS, font) { font = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Toggle("Negrita", bold) { bold = it }
@@ -143,8 +137,14 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
     var scale by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(true) }
     var anchor by remember { mutableIntStateOf(4) }
-    val nw = w.toIntOrNull()?.coerceIn(16, Engine.MAX_DOC) ?: d.w
-    val nh = h.toIntOrNull()?.coerceIn(16, Engine.MAX_DOC) ?: d.h
+    val max = m.maxSide
+    val wantW = w.toIntOrNull() ?: d.w; val wantH = h.toIntOrNull() ?: d.h
+    // sin deformar, si un lado pasa del máximo se achican los dos por igual
+    val (nw, nh) = if (scale && keep) fitCanvas(wantW, wantH, max) else wantW.coerceIn(16, max) to wantH.coerceIn(16, max)
+    fun put(a: Int, b: Int) { w = a.toString(); h = b.toString() }
+    /** El alto que le toca al ancho escrito (y al revés), si se mantiene la proporción. */
+    fun followW() { if (scale && keep) w.toIntOrNull()?.let { h = (it.toLong() * d.h / d.w.toDouble()).roundToInt().toString() } }
+    fun followH() { if (scale && keep) h.toIntOrNull()?.let { w = (it.toLong() * d.w / d.h.toDouble()).roundToInt().toString() } }
     val ax = anchor % 3; val ay = anchor / 3
     val ox = if (scale) 0 else ((nw - d.w) * ax / 2f).roundToInt()
     val oy = if (scale) 0 else ((nh - d.h) * ay / 2f).roundToInt()
@@ -165,21 +165,20 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("Ancho", Modifier.width(48.dp), color = Th.mu, size = 13.5.sp)
-                    Field(w, { v -> w = v.filter { it.isDigit() }.take(4); if (keep && scale) w.toIntOrNull()?.let { h = (it * d.h / d.w.toFloat()).roundToInt().toString() } },
-                        Modifier.width(90.dp), number = true)
+                    Field(w, { v -> w = v.filter { it in '0'..'9' }.take(4); followW() }, Modifier.width(90.dp), number = true)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("Alto", Modifier.width(48.dp), color = Th.mu, size = 13.5.sp)
-                    Field(h, { v -> h = v.filter { it.isDigit() }.take(4); if (keep && scale) h.toIntOrNull()?.let { w = (it * d.w / d.h.toFloat()).roundToInt().toString() } },
-                        Modifier.width(90.dp), number = true)
+                    Field(h, { v -> h = v.filter { it in '0'..'9' }.take(4); followH() }, Modifier.width(90.dp), number = true)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Txt("%.1f × %.1f cm a %d ppp".format(nw / d.dpi * 2.54f, nh / d.dpi * 2.54f, d.dpi.roundToInt()), size = 12.5.sp, color = Th.mu)
             }
         }
-        Toggle("Remuestrear (estirar el dibujo al tamaño nuevo)", scale) { scale = it }
-        if (scale) Toggle("Mantener la proporción", keep) { keep = it }
+        if (maxOf(wantW, wantH) > max) Para("Queda en $nw × $nh px: el máximo es $max px por lado.", size = 12.5.sp, color = Th.ac)
+        Toggle("Remuestrear (estirar el dibujo al tamaño nuevo)", scale) { scale = it; followW() }
+        if (scale) Toggle("Mantener la proporción", keep) { keep = it; followW() }
         else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Txt("Dónde queda el dibujo", size = 13.5.sp, color = Th.mu)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -192,13 +191,14 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Btn("Original", height = 32.dp) { w = d.w.toString(); h = d.h.toString() }
-            Btn("Cuadrado", height = 32.dp) { val s = minOf(d.w, d.h); w = s.toString(); h = s.toString() }
-            Btn("Girar", height = 32.dp) { val t = w; w = h; h = t }
-            Btn("× 2", height = 32.dp) { w = (nw * 2).coerceAtMost(Engine.MAX_DOC).toString(); h = (nh * 2).coerceAtMost(Engine.MAX_DOC).toString(); scale = true }
-            Btn("÷ 2", height = 32.dp) { w = (nw / 2).coerceAtLeast(16).toString(); h = (nh / 2).coerceAtLeast(16).toString(); scale = true }
+            Btn("Original", height = 32.dp) { put(d.w, d.h) }
+            // un cuadrado, o los lados cambiados, no tienen la proporción del dibujo
+            Btn("Cuadrado", height = 32.dp) { if (scale) keep = false; val s = minOf(d.w, d.h); put(s, s) }
+            Btn("Girar", height = 32.dp) { if (scale) keep = false; put(nh, nw) }
+            Btn("× 2", height = 32.dp) { scale = true; val (a, b) = fitCanvas(nw * 2, nh * 2, max); put(a, b); followW() }
+            Btn("÷ 2", height = 32.dp) { scale = true; val (a, b) = fitCanvas(nw / 2, nh / 2, max); put(a, b); followW() }
         }
-        Txt("Lo que quede fuera del lienzo nuevo se pierde (se puede deshacer).", size = 12.sp, color = Th.mu, lines = 2)
+        Para("Lo que quede fuera del lienzo nuevo se pierde (se puede deshacer).", size = 12.sp)
     }
 }
 
@@ -233,7 +233,7 @@ fun GuideDialog(m: AppModel, close: () -> Unit) {
         if (kind == "sym") {
             Seg(listOf("1" to "Vertical", "2" to "Horizontal", "3" to "Cuadrante", "4" to "Radial"), s.sym.mode.toString()) { s.setSymmetry(Symmetry(it.toInt(), s.sym.rotational)) }
             Toggle("Simetría rotacional (gira en vez de reflejar)", s.sym.rotational) { s.setSymmetry(Symmetry(s.sym.mode, it)) }
-            Txt("Lo que dibujas se repite en espejo alrededor del centro del lienzo; las líneas azules muestran los ejes.", size = 12.5.sp, color = Th.mu, lines = 3)
+            Para("Lo que dibujas se repite en espejo alrededor del centro del lienzo; las líneas azules muestran los ejes.", size = 12.5.sp)
         }
     }
 }
@@ -251,7 +251,7 @@ fun CanvasInfoDialog(m: AppModel, close: () -> Unit) {
         row("Tamaño impreso", "%.1f × %.1f cm  (%.2f × %.2f in)".format(d.w / d.dpi * 2.54f, d.h / d.dpi * 2.54f, d.w / d.dpi, d.h / d.dpi))
         row("Capas", "${d.layers.size} (${d.layers.count { it.visible }} visibles)")
         val mb = d.w.toLong() * d.h * 4 / (1024 * 1024)
-        row("Memoria por capa", "$mb MB")
+        row("Memoria por capa", if (mb < 1) "menos de 1 MB" else "$mb MB")
         row("Papel", if (d.paperOn) hexUpper(d.paper) else "transparente")
         row("Deshacer", d.undoLabel ?: "nada")
         row("Guardado", if (m.saved) "sí" else "pendiente")
@@ -268,11 +268,11 @@ fun GpuDialog(m: AppModel, act: Actions, close: () -> Unit) {
     Dlg("Aceleración por hardware", close, width = 500.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
         @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(190.dp), color = Th.mu, size = 13.5.sp); Txt(v, size = 13.5.sp, lines = 3) }
         Toggle("Modo de alto rendimiento", m.hwAccel) { on -> m.useHwAccel(on); act.applyHwAccel(on) }
-        Txt(hwSummary(m), color = Th.mu, size = 13.sp, lines = 3)
+        Para(hwSummary(m), size = 13.sp)
         val g = m.gpu
         row("GPU", g?.renderer ?: "sin OpenGL")
         row("OpenGL ES", g?.version?.removePrefix("OpenGL ES ")?.take(48) ?: "—")
-        row("Textura más grande", if (g != null) "${g.maxTex} px (lienzos de hasta ${minOf(g.maxTex, io.github.arcangel221001wq.trazo.engine.Engine.MAX_DOC)} px)" else "—")
+        row("Textura más grande", if (g != null) "${g.maxTex} px (lienzos de hasta ${m.maxSide} px)" else "—")
         row("Precisión del trazo", if (g?.halfFloat == true) "16 bits (el aerógrafo acumula sin escalones)" else "8 bits")
         row("Pantalla", "${Refresh.label(m.refreshHz)} ahora · hasta ${Refresh.label(m.maxHz)}")
         row("Procesador", when {
@@ -282,10 +282,7 @@ fun GpuDialog(m: AppModel, act: Actions, close: () -> Unit) {
             else -> "pidiendo la sesión de rendimiento…"
         })
         row("Guardar y miniaturas", if (m.hwAccel) "se copian de la GPU sin frenar el dibujo" else "se copian esperando a la GPU")
-        if (m.maxHz < 90f) Txt("Esta pantalla no pasa de ${Refresh.label(m.maxHz)}. Si sabes que llega a 120 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
-            color = Th.mu, size = 12.5.sp, lines = 4)
+        if (m.maxHz < 90f) Para("Esta pantalla no pasa de ${Refresh.label(m.maxHz)}. Si sabes que llega a 120 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
+            size = 12.5.sp)
     }
 }
-
-@Suppress("unused")
-private val keep2 = Modifier.height(0.dp).hashCode() + Color.Unspecified.hashCode() + Guide().hashCode()

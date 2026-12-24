@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.arcangel221001wq.trazo.engine.DocInfo
+import java.util.concurrent.Future
 import kotlin.math.roundToInt
 
 /**
@@ -20,6 +21,8 @@ internal class Documents(private val m: AppModel) {
     private var inside = false
     /** Se está guardando para salir. */
     private var leaving = false
+    /** Se está abriendo otro. */
+    private var opening = false
     /** Cuenta los cambios del dibujo abierto: así se sabe si lo que se guardó es lo último. */
     private var edits = 0L
     /** Desde cuándo hay algo sin guardar (0: nada). */
@@ -30,6 +33,8 @@ internal class Documents(private val m: AppModel) {
     private var waiting: (() -> Unit)? = null
 
     private val open get() = inside && m.rt.failed == null
+    /** Hay un dibujo abierto, o se está abriendo: se le puede agregar algo (el hilo del disco va en orden). */
+    val here get() = inside || opening
     private fun now() = SystemClock.uptimeMillis()
 
     // ---------- el estado que publica el motor ----------
@@ -143,7 +148,9 @@ internal class Documents(private val m: AppModel) {
         if (label != null) m.busy = label
         leave {
             if (label != null) m.busy = label
+            opening = true
             m.onDisk(run) { r ->
+                opening = false
                 m.busy = null
                 r.fold({ entered(fresh, it) }) { err ->
                     m.say(explain(err, failed))
@@ -156,6 +163,7 @@ internal class Documents(private val m: AppModel) {
     private fun entered(fresh: Boolean, damaged: List<String>) {
         inside = true
         m.screen = Screen.CANVAS
+        if (m.pref(RESTORING, "").isNotEmpty()) m.setPref(RESTORING, "")
         m.saved = !fresh
         if (fresh) { edits++; unsavedSince = now(); plan(800) }
         if (damaged.isNotEmpty()) m.tell("Hay partes que no se pudieron leer",
@@ -172,6 +180,14 @@ internal class Documents(private val m: AppModel) {
     fun open(id: String) = enter("Abriendo…", "No se pudo abrir el dibujo", false) { store.open(id) }
 
     fun import(label: String, run: () -> List<String>) = enter(label, "No se pudo abrir ese archivo", true, run)
+
+    /** Android cerró la app en segundo plano: al volver, sigue el dibujo que estaba abierto. */
+    fun restore(id: String) {
+        // si la vez pasada la app se cerró al intentarlo, no se insiste: se empieza en la galería
+        val again = m.pref(RESTORING, "") == id
+        m.setPref(RESTORING, if (again) "" else id)
+        if (!again) open(id)
+    }
 
     /** Android reinició la GPU y lo que tenía se perdió: se vuelve a abrir el dibujo como quedó la última vez que se guardó. */
     fun reopen() {
@@ -224,14 +240,16 @@ internal class Documents(private val m: AppModel) {
         save { refresh() }
     }
 
-    fun close() {
+    fun close(): Future<*> {
         m.main.removeCallbacks(autosave)
         m.brushFile.flush()
-        store.io.execute { m.rt.shutdown() }
+        return store.io.submit { m.rt.shutdown() }
     }
 
     private companion object {
         const val SAVING = "Guardando…"
+        /** (Preferencia) El dibujo que se está volviendo a abrir solo. */
+        const val RESTORING = "volver"
         /** Aunque se dibuje sin parar, no pasa más de esto sin guardar. */
         const val MAX_WAIT = 60_000L
     }

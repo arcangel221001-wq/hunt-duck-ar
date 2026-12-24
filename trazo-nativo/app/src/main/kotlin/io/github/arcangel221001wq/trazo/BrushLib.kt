@@ -16,7 +16,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -346,7 +345,7 @@ class BrushLib(private val ctx: Context, private val disk: Disk = Disk()) {
         var png: File? = null
         var grainPng: File? = null
         try {
-            ZipInputStream(input.buffered()).use { z ->
+            ImportFiles.zip(input.buffered()).use { z ->
                 while (true) {
                     val e = z.nextEntry ?: break
                     when (e.name.substringAfterLast('/')) {

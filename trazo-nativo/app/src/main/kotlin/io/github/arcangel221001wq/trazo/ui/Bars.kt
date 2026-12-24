@@ -96,7 +96,7 @@ fun ContextBottom(m: AppModel, modifier: Modifier = Modifier) {
     val s = m.studio
     when (m.tool) {
         "select" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (s.featherOpen) FloatBar {
+            if (s.featherOpen && s.hasSel) FloatBar {
                 Txt("Desvanecer", Modifier.padding(horizontal = 6.dp), weight = FontWeight.SemiBold)
                 HSlider(s.feather / 100f, Modifier.width(240.dp)) { v, end -> s.featherTo(v * 100f, end); if (end) s.featherOpen = false }
                 Txt("${s.feather.roundToInt()} px", Modifier.widthIn(min = 52.dp), size = 13.sp)
@@ -176,7 +176,7 @@ private fun AdjustPanel(m: AppModel, k: AdjKind, modifier: Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f))
             Btn("Cancelar") { s.adjustFinish(false); m.selectTool("paint") }
-            Btn("Aplicar", icon = "check", pri = true) { s.adjustFinish(true); m.selectTool("paint") }
+            Btn("Aplicar", icon = "check", pri = true) { m.selectTool("paint") }
         }
     }
 }
@@ -218,10 +218,11 @@ private fun CurveEditor(m: AppModel) {
                 onDragStart = { p -> drag = nearest(pts, p.x / size.width, 1f - p.y / size.height) },
                 onDrag = { c, _ ->
                     val i = drag
-                    if (i >= 0) {
-                        val lo = if (i == 0) 0f else pts[i - 1].first + .01f
-                        val hi = if (i == pts.size - 1) 1f else pts[i + 1].first - .01f
-                        val x = if (i == 0 || i == pts.size - 1) pts[i].first else (c.position.x / size.width).coerceIn(lo, hi)
+                    if (i in pts.indices) {
+                        // los extremos no se mueven de lado, y los demás quedan entre sus vecinos (si hay lugar)
+                        val lo = if (i == 0) 1f else pts[i - 1].first + .01f
+                        val hi = if (i == pts.size - 1) 0f else pts[i + 1].first - .01f
+                        val x = if (lo > hi) pts[i].first else (c.position.x / size.width).coerceIn(lo, hi)
                         pts[i] = x to (1f - c.position.y / size.height).coerceIn(0f, 1f)
                         s.adjustUpdate()
                     }

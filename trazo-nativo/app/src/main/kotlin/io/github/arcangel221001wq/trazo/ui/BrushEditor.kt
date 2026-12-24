@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +58,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.BrushLib
+import io.github.arcangel221001wq.trazo.createBrush
+import io.github.arcangel221001wq.trazo.duplicateBrush
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.openEditor
+import io.github.arcangel221001wq.trazo.padSample
+import io.github.arcangel221001wq.trazo.renameBrush
+import io.github.arcangel221001wq.trazo.sample
+import io.github.arcangel221001wq.trazo.setBrushKind
+import kotlinx.coroutines.delay
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -192,8 +201,8 @@ private fun GroupChip(m: AppModel, g: LibGroup, on: Boolean) {
 private fun EmptyMine(m: AppModel, act: Actions) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Todavía no tienes pinceles propios", weight = FontWeight.SemiBold)
-        Txt("Crea uno desde cero, duplica uno de la biblioteca (mantenlo apretado) o importa pinceles: un archivo .trazopincel " +
-            "o pinceles de Photoshop (.abr), que quedan en su propio grupo.", size = 13.sp, color = Th.mu, lines = 5)
+        Para("Crea uno desde cero, duplica uno de la biblioteca (mantenlo apretado) o importa pinceles: un archivo .trazopincel " +
+            "o pinceles de Photoshop (.abr), que quedan en su propio grupo.", size = 13.sp)
         Btn("Crear pincel", icon = "plus", pri = true) { m.studio.pop = null; m.createBrush() }
         Btn("Importar pinceles…", icon = "import") { act.importBrush() }
     }
@@ -205,7 +214,7 @@ private fun BrushRow(m: AppModel, act: Actions, tool: String, id: String, on: Bo
     val mine = m.brushLib.isMine(id)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .18f) else Th.bg)
         .border(1.5.dp, if (on) Th.ac else Color.Transparent, RoundedCornerShape(10.dp))
-        .pointerInput(id, on) { detectTapGestures(onTap = { if (on) m.openEditor(id) else m.pickBrush(tool, id) }, onLongPress = { menu = true }) }
+        .pointerInput(id, on, tool) { detectTapGestures(onTap = { if (on) m.openEditor(id) else m.pickBrush(tool, id) }, onLongPress = { menu = true }) }
         .padding(start = 10.dp, end = 2.dp, top = if (compact) 0.dp else 2.dp, bottom = if (compact) 0.dp else 6.dp)) {
         if (compact) {
             // fijo al costado: en una sola fila, para que quepan más
@@ -266,7 +275,7 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
     val mine = m.brushLib.get(id)
     var tab by remember { mutableStateOf("forma") }
     Dlg("Editor de pinceles", close, width = 920.dp, actions = {
-        Btn("Duplicar", icon = "dup") { m.editBrush = m.duplicateBrush(id) }
+        Btn("Duplicar", icon = "dup") { m.duplicateBrush(id) }
         Btn("Compartir", icon = "share") { act.shareBrush(id) }
         if (mine != null) Btn("Eliminar", icon = "trash") { m.brushDelBack = true; m.dialog = "deleteBrush" }
         else Btn("Restablecer", icon = "reset") { m.resetBrush(id) }
@@ -276,16 +285,14 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
         // nombre y tipo
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (mine != null) {
-                var name by remember(id) { mutableStateOf(mine.name) }
-                Field(name, { name = it.take(60) }, Modifier.weight(1f)) { m.renameBrush(id, name) }
-                LaunchedEffect(name) { if (name.isNotBlank() && name.trim() != mine.name) { kotlinx.coroutines.delay(600); m.renameBrush(id, name) } }
+                BrushName(m, id, mine.name, Modifier.weight(1f))
                 Seg(listOf("paint" to "Pinta", "erase" to "Borra", "smudge" to "Difumina"), when (mine.kind) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; else -> "paint" }) {
                     m.setBrushKind(id, when (it) { "erase" -> BrushKind.ERASE; "smudge" -> BrushKind.SMUDGE; else -> BrushKind.PAINT })
                 }
             } else {
                 Column(Modifier.weight(1f)) {
                     Txt(Brushes.def(id).name, weight = FontWeight.Bold, size = 16.sp)
-                    Txt("Pincel de fábrica: los cambios se guardan, y «Restablecer» lo deja como venía. «Duplicar» crea uno tuyo.", size = 12.5.sp, color = Th.mu, lines = 2)
+                    Para("Pincel de fábrica: los cambios se guardan, y «Restablecer» lo deja como venía. «Duplicar» crea uno tuyo.", size = 12.5.sp)
                 }
             }
         }
@@ -316,6 +323,16 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
     }
 }
 
+/** El nombre de un pincel propio: se guarda solo un momento después de escribir, y siempre al cerrar el editor. */
+@Composable
+private fun BrushName(m: AppModel, id: String, now: String, modifier: Modifier) {
+    val name = remember(id) { mutableStateOf(now) }
+    fun save() { if (name.value.isNotBlank() && name.value.trim() != m.brushLib.get(id)?.name) m.renameBrush(id, name.value) }
+    Field(name.value, { name.value = it.take(60) }, modifier) { save() }
+    LaunchedEffect(id, name.value) { delay(600); save() }
+    DisposableEffect(id) { onDispose { save() } }
+}
+
 private fun pct(v: Float) = "${(v * 100).roundToInt()} %"
 
 @Composable
@@ -328,7 +345,7 @@ private fun ERow(label: String, v: Float, text: String, enabled: Boolean = true,
 }
 
 @Composable
-private fun Note(text: String) = Txt(text, Modifier.padding(vertical = 4.dp), size = 12.5.sp, color = Th.mu, lines = 3)
+private fun Note(text: String) = Para(text, Modifier.padding(vertical = 4.dp), size = 12.5.sp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -342,7 +359,7 @@ private fun ShapeTab(m: AppModel, act: Actions, id: String) {
             .tap { act.importTip(id) }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon("image", size = 26.dp, color = Th.mu)
             Gap(h = 4.dp)
-            Txt("Importar imagen", size = 11.sp, color = Th.mu, lines = 2)
+            Para("Importar imagen", size = 11.sp)
         }
     }
     if (b.tip.startsWith("img:")) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -424,8 +441,8 @@ private fun GrainTab(m: AppModel, id: String) {
             }
             Column(Modifier.weight(1f)) {
                 Txt("Textura del pincel", weight = FontWeight.SemiBold)
-                Txt(if (img != null) "Vino con el pincel. Lo claro deja pasar la tinta y lo oscuro la frena." else "No se encuentra su imagen: se usa el papel.",
-                    size = 12.5.sp, color = Th.mu, lines = 2)
+                Para(if (img != null) "Vino con el pincel. Lo claro deja pasar la tinta y lo oscuro la frena." else "No se encuentra su imagen: se usa el papel.",
+                    size = 12.5.sp)
             }
             Btn("Usar el papel", icon = "reset") { m.setBrush(id) { it.grainImg = "" } }
         }
@@ -446,7 +463,7 @@ private fun PressureTab(m: AppModel, id: String) {
         Toggle("Presión → opacidad", b.pressureOpacity) { v -> m.setBrush(id) { it.pressureOpacity = v } }
     }
     ERow("Tamaño mínimo", b.minSize, pct(b.minSize), enabled = b.pressureSize) { v -> m.setBrush(id) { it.minSize = v } }
-    Note("La curva de la presión del lápiz está en Preferencias → Lápiz.")
+    Note("Qué tan fuerte hay que apretar el lápiz se elige en Acciones → Preferencias → «Ajustes del S Pen…».")
 }
 
 @Composable
@@ -487,7 +504,9 @@ private fun TestPad(m: AppModel, id: String, modifier: Modifier) {
             m.padSample(id, w, h, m.color, all) { ib ->
                 if (ib != null) pad.img = ib
                 pad.busy = false
-                if (pad.again && ib != null) { pad.again = false; render() } else pad.again = false
+                val again = pad.again && ib != null
+                pad.again = false
+                if (again) render()
             }
         }
         LaunchedEffect(b, kind, pad.strokes.size, pad.current, w, h, m.color) { render() }
@@ -506,7 +525,7 @@ private fun TestPad(m: AppModel, id: String, modifier: Modifier) {
                     pad.current = pts.toList()
                     if (!c.pressed) break
                 }
-                if (pts.size > 0) pad.strokes.add(pts.toList())
+                pad.strokes.add(pts.toList())
                 pad.current = null
             }
         })

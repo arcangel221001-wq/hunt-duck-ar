@@ -32,7 +32,6 @@ import io.github.arcangel221001wq.trazo.Tools
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -243,7 +242,7 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
 
     fun switchMode(md: String) {
         if (md == mode) return
-        val was = mode; mode = md; m.wheelMode = md; m.setPref("cwm", md); vr = 0f; hsl = hslOf(m.color, hsl)
+        val was = mode; mode = md; m.wheelMode = md; vr = 0f; hsl = hslOf(m.color, hsl)
         if (md == "sw") { sl.d = -1; sl.t0 = now; sw.d = 1; sw.t0 = now + 130 }
         else { if (was == "sw") { sw.d = -1; sw.t0 = now }; sl.d = 1; slMode = md; sl.t0 = now + (if (was == "sw") 130 else 0) }
     }
@@ -390,7 +389,7 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
 
     fun up(id: Long, x: Float, y: Float, canceled: Boolean) {
         ptrs.remove(id)
-        if (pz != null) { if (ptrs.size < 2) { pz = null; m.setPref("cwS", m.wheelSize) }; return }
+        if (pz != null) { if (ptrs.size < 2) pz = null; return }
         val pr = p ?: return
         if (pr.id != id) return
         p = null; tp = -1
@@ -654,6 +653,3 @@ fun ColorWheel(m: AppModel, at: Offset) {
         }
     }
 }
-
-@Suppress("unused")
-private fun unusedCbrt(x: Double) = cbrt(x)

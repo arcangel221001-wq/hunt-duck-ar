@@ -45,6 +45,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +68,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -117,11 +119,11 @@ fun App(m: AppModel, act: Actions) {
     val s = m.studio
     // los paneles fijos que tocan un costado también lo tapan
     val reach by remember(m) { derivedStateOf { panelReach(m) } }
-    LaunchedEffect(s.hideUi, s.rightHand, reach) {
-        val d = m.dp; val hide = s.hideUi; val right = s.rightHand
-        val side = if (hide) 0f else SIDE_W * d
-        val l = maxOf(if (right) 0f else side, reach.first * d); val r = maxOf(if (right) side else 0f, reach.second * d)
-        m.engine { e -> if (e.view.setInsets(l, if (hide) 0f else 50 * d, r, 0f)) e.viewChanged() }
+    val d = LocalDensity.current.density
+    LaunchedEffect(s.hideUi, s.rightHand, reach, d) {
+        val side = if (s.hideUi) 0f else SIDE_W * d
+        m.setInsets(maxOf(if (s.rightHand) 0f else side, reach.first * d), if (s.hideUi) 0f else 50 * d,
+            maxOf(if (s.rightHand) side else 0f, reach.second * d), 0f)
     }
     Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)
@@ -149,7 +151,7 @@ fun App(m: AppModel, act: Actions) {
 }
 
 @Composable
-fun Spinner(size: androidx.compose.ui.unit.Dp = 22.dp) {
+fun Spinner(size: Dp = 22.dp) {
     val t = rememberTicker()
     Canvas(Modifier.size(size)) {
         val a = (t % 1000L) / 1000f * 360f
@@ -161,7 +163,7 @@ fun Spinner(size: androidx.compose.ui.unit.Dp = 22.dp) {
 @Composable
 fun rememberTicker(): Long {
     var t by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) { while (true) { androidx.compose.runtime.withFrameMillis { t = it } } }
+    LaunchedEffect(Unit) { while (true) withFrameMillis { t = it } }
     return t
 }
 
@@ -185,7 +187,7 @@ fun ToastHost(m: AppModel) {
 }
 
 @Composable
-fun Wordmark(size: androidx.compose.ui.unit.Dp = 24.dp, text: Boolean = true, fontSize: androidx.compose.ui.unit.TextUnit = 20.sp) {
+fun Wordmark(size: Dp = 24.dp, text: Boolean = true, fontSize: TextUnit = 20.sp) {
     val p = remember { PathParser().parsePathString("M3.5 16.5c2.6-5.2 5.4-7.6 8.3-4.6 2.6 2.7 5.2.6 8.7-5").toPath() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
         Canvas(Modifier.size(size)) {
@@ -257,7 +259,7 @@ fun TopBar(m: AppModel, act: Actions) {
         Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).tap { s.pop = null; m.goHome() }.padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center) { Txt("Galería", weight = FontWeight.SemiBold) }
         TopIcon("wrench", s.pop == "actions") { s.toggle("actions") }
-        TopIcon("wand", t == "adjust" || s.pop == "adjust") { if (t == "adjust") { s.adjustFinish(true); m.selectTool("paint") } else s.toggle("adjust") }
+        TopIcon("wand", t == "adjust" || s.pop == "adjust") { if (t == "adjust") m.selectTool("paint") else s.toggle("adjust") }
         TopIcon("lasso", t == "select") { s.pop = null; m.selectTool(if (t == "select") "paint" else "select") }
         TopIcon("cursor", t == "transform") { s.pop = null; m.selectTool(if (t == "transform") "paint" else "transform") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -285,35 +287,36 @@ private fun ColorDot(m: AppModel) {
     Box(Modifier.size(42.dp).onGloballyPositioned { origin = it.positionInRoot() }
         .pointerInput(Unit) { detectTapGestures { s.toggle("colors") } }
         .pointerInput(Unit) {
-            var holdJob: Job? = null
-            var hx = 0f
-            var t0 = 0f
-            fun canvasPt(p: Offset) = Offset(origin.x + p.x - StageBox.x, origin.y + p.y - StageBox.y)
+            // sostenerlo quieto sobre el lienzo ([rest]: dónde; un temblor no cuenta como movimiento)
+            var hold: Job? = null
+            var rest = Offset.Zero
+            var x0 = 0f
+            var threshold0 = 0f
+            /** El color está sobre el lienzo (y no sobre la barra de arriba). */
+            fun onStage(at: Pair<Float, Float>) = at.second - StageBox.y > 60 * m.dp
+            fun drop(at: Pair<Float, Float>, final: Boolean) = s.dropAt(at.first - StageBox.x, at.second - StageBox.y, final)
+            fun still(p: Offset) {
+                rest = p
+                hold?.cancel()
+                hold = scope.launch {
+                    delay(550)
+                    val at = s.dragColorAt ?: return@launch
+                    if (onStage(at)) { x0 = at.first; threshold0 = s.dropThreshold; s.dropAdjusting = true; drop(at, false) }
+                }
+            }
             detectDragGestures(
-                onDragStart = { p -> s.pop = null; s.dragColorAt = (origin.x + p.x) to (origin.y + p.y) },
+                onDragStart = { p -> val at = origin + p; s.pop = null; s.dragColorAt = at.x to at.y; still(at) },
                 onDrag = { ch, _ ->
-                    val p = ch.position
-                    val root = (origin.x + p.x) to (origin.y + p.y)
-                    if (s.dropAdjusting) {
-                        s.dropThresholdTo(t0 + (root.first - hx) / (3f * m.dp))
-                    } else {
-                        s.dragColorAt = root
-                        holdJob?.cancel()
-                        holdJob = scope.launch {
-                            delay(550)
-                            val c = canvasPt(p)
-                            if (c.y > 60 * m.dp) { s.dropAdjusting = true; hx = root.first; t0 = s.dropThreshold; s.dropAt(c.x, c.y, false) }
-                        }
-                    }
+                    val at = origin + ch.position
+                    if (s.dropAdjusting) s.dropThresholdTo(threshold0 + (at.x - x0) / (3f * m.dp))
+                    else { s.dragColorAt = at.x to at.y; if ((at - rest).getDistance() > 6 * m.dp) still(at) }
                 },
                 onDragEnd = {
-                    holdJob?.cancel()
-                    val at = s.dragColorAt
-                    if (s.dropAdjusting) s.dropAt(0f, 0f, true)
-                    else if (at != null && at.second - StageBox.y > 60 * m.dp) s.dropAt(at.first - StageBox.x, at.second - StageBox.y, true)
+                    hold?.cancel()
+                    s.dragColorAt?.let { if (s.dropAdjusting || onStage(it)) drop(it, true) }
                     s.dragColorAt = null
                 },
-                onDragCancel = { holdJob?.cancel(); if (s.dropAdjusting) s.dropAt(0f, 0f, true); s.dragColorAt = null },
+                onDragCancel = { hold?.cancel(); s.dropCancel() },
             )
         }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(30.dp).clip(CircleShape).background(rgbColor(m.color)).border(2.dp, if (s.pop == "colors") Th.ac else Th.ink.copy(alpha = .8f), CircleShape))
@@ -393,29 +396,32 @@ private fun SideTip(m: AppModel, which: String, size: Float) {
 fun CanvasOverlays(m: AppModel) {
     val s = m.studio
     val q = s.xfQuad
-    val pts = s.selPts.toList()
+    val lasso = s.selPts.toList()
     val rect = s.selRect
     val loupe = s.loupe
-    if (q == null && pts.isEmpty() && rect == null && loupe == null) return
+    if (q == null && lasso.isEmpty() && rect == null && loupe == null) return
     // la vista solo se sigue cuando hay algo encima del lienzo (si no, mover la vista no vuelve a armar esto)
     val tick = m.stateTick
     // solo el borde de la selección en curso se mueve: las asas y la lupa no piden cuadros (así no se gasta batería)
-    val ants = if (pts.isNotEmpty() || rect != null) rememberTicker() else 0L
+    val ants = if (lasso.isNotEmpty() || rect != null) rememberTicker() else 0L
     Canvas(Modifier.fillMaxSize()) {
         val dpx = m.dp
         val phase = (ants % 1000L) / 1000f * 12f * dpx
         val dash = PathEffect.dashPathEffect(floatArrayOf(6f * dpx, 6f * dpx), phase)
-        if (pts.isNotEmpty()) {
+        if (lasso.isNotEmpty()) {
+            // los puntos son del dibujo: siguen a la vista
+            @Suppress("UNUSED_EXPRESSION") tick
+            val pts = lasso.map { val (x, y) = s.toScreen(it); Offset(x, y) }
             val p = Path()
-            p.moveTo(pts[0].first, pts[0].second)
-            for (i in 1 until pts.size) p.lineTo(pts[i].first, pts[i].second)
+            p.moveTo(pts[0].x, pts[0].y)
+            for (i in 1 until pts.size) p.lineTo(pts[i].x, pts[i].y)
             drawPath(p, Color.Black, style = Stroke(2.2f * dpx))
             drawPath(p, Color.White, style = Stroke(2.2f * dpx, pathEffect = dash))
             // la línea que cerraría el lazo y el punto de partida (tocarlo cierra)
-            drawLine(Color.White.copy(alpha = .55f), Offset(pts.last().first, pts.last().second), Offset(pts[0].first, pts[0].second), 1.2f * dpx,
+            drawLine(Color.White.copy(alpha = .55f), pts.last(), pts[0], 1.2f * dpx,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f * dpx, 5f * dpx)))
-            drawCircle(Color.White, 7f * dpx, Offset(pts[0].first, pts[0].second))
-            drawCircle(Th.ac, 7f * dpx, Offset(pts[0].first, pts[0].second), style = Stroke(2.5f * dpx))
+            drawCircle(Color.White, 7f * dpx, pts[0])
+            drawCircle(Th.ac, 7f * dpx, pts[0], style = Stroke(2.5f * dpx))
         }
         if (rect != null) {
             val x0 = minOf(rect[0], rect[2]); val y0 = minOf(rect[1], rect[3]); val w = abs(rect[2] - rect[0]); val h = abs(rect[3] - rect[1])
@@ -473,9 +479,7 @@ fun VertexChip(m: AppModel) {
     if (!g.vertexKind || i !in g.p.indices || m.doc == null) return
     // la vista del último cuadro (stateTick sube cada vez que se mueve): el vértice en la pantalla
     @Suppress("UNUSED_VARIABLE") val tick = m.stateTick
-    val a = m.eng?.screenM ?: io.github.arcangel221001wq.trazo.engine.Affine.I
-    val q = g.p[i]
-    val x = a.mapX(q.x.toFloat(), q.y.toFloat()); val y = a.mapY(q.x.toFloat(), q.y.toFloat())
+    val (x, y) = m.studio.toScreen(g.p[i])
     val bends = g.bends(i)
     if (!bends && !g.open && !sh.canRemove) return
     Layout(content = {

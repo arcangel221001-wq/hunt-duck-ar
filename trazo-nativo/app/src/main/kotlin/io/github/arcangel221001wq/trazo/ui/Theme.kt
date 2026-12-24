@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +30,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -91,6 +89,11 @@ fun Txt(
         maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 
+/** Un párrafo: ocupa los renglones que le hagan falta (un [Txt] se corta con «…»). */
+@Composable
+fun Para(text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, color: Color = Th.mu) =
+    Txt(text, modifier, size, color, lines = Int.MAX_VALUE)
+
 /** Tocar sin el efecto de onda (no hay Material). */
 fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     this.clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
@@ -142,15 +145,13 @@ fun HSlider(
     onChange: (Float, Boolean) -> Unit,
 ) {
     val cb by rememberUpdatedState(onChange)
-    var w by remember { mutableFloatStateOf(1f) }
     Canvas(
         modifier.height(30.dp).alpha(if (enabled) 1f else .35f).pointerInput(enabled) {
             if (!enabled) return@pointerInput
             awaitEachGesture {
                 val d = awaitFirstDown()
-                w = size.width.toFloat()
                 val pad = 11.dp.toPx()
-                fun v(x: Float) = ((x - pad) / (w - 2 * pad)).coerceIn(0f, 1f)
+                fun v(x: Float) = ((x - pad) / maxOf(1f, size.width - 2 * pad)).coerceIn(0f, 1f)
                 cb(v(d.position.x), false)
                 while (true) {
                     val e = awaitPointerEvent()
@@ -192,7 +193,7 @@ fun VSlider(value: Float, modifier: Modifier = Modifier, enabled: Boolean = true
             if (!enabled) return@pointerInput
             awaitEachGesture {
                 val d = awaitFirstDown()
-                val h = size.height.toFloat()
+                val h = maxOf(1f, size.height.toFloat())
                 var v = v0.value
                 var last = d.position.y
                 while (true) {
@@ -345,6 +346,3 @@ fun Gap(w: Dp = 0.dp, h: Dp = 0.dp) = Spacer(Modifier.size(w, h))
 fun Scrim(onClose: () -> Unit, alpha: Float = .45f, content: @Composable () -> Unit = {}) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = alpha)).tap(onClick = onClose), contentAlignment = Alignment.Center) { content() }
 }
-
-@Suppress("unused")
-private fun Modifier.minTouch() = this.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)

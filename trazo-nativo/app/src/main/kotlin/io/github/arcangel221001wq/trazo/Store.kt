@@ -241,6 +241,8 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         val j = readDoc(dir) ?: throw Problem("Los datos de ese dibujo están dañados: no se pudo abrir")
         val w = j.optInt("w"); val h = j.optInt("h")
         if (w !in 1..Engine.MAX_DOC || h !in 1..Engine.MAX_DOC) throw Problem("Los datos de ese dibujo están dañados: no se pudo abrir")
+        val side = rt.get { it.maxSide }
+        if (maxOf(w, h) > side) throw Problem("Ese dibujo mide $w × $h px, y la GPU de esta tableta llega a $side px por lado")
         val damaged = ArrayList<String>()
         loading {
             val doc = rt.get { e ->

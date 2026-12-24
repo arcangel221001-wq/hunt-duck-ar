@@ -22,6 +22,8 @@ import io.github.arcangel221001wq.trazo.gl.Gpu
 import io.github.arcangel221001wq.trazo.gl.RenderThread
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 
 /**
  * El estado de la app que ve la interfaz (Compose) y el puente con el motor, que vive en el hilo de dibujo. Todo lo de aquí se usa
@@ -29,8 +31,11 @@ import org.json.JSONObject
  *
  * Está repartido en piezas: abrir, guardar y salir ([Documents]); los pinceles propios (MyBrushes.kt); los paneles, la selección,
  * transformar y los ajustes ([Studio]); las formas ([ShapeTool]); y lo que hace el lápiz con cada herramienta (PenTools.kt).
+ *
+ * [before]: el modelo anterior todavía está guardando (se cerró la app y se volvió a abrir enseguida): nada toca el disco hasta que
+ * termine.
  */
-class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk()) : RenderThread.Host {
+class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before: Future<*>? = null) : RenderThread.Host {
     val main = Handler(Looper.getMainLooper())
     internal val prefs = Prefs(ctx)
     /** Los pinceles propios se leen antes que todo lo demás: el pincel elegido puede ser uno de ellos. */
@@ -95,6 +100,8 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk()) : Rend
     /** No hay OpenGL: por qué. */
     var glError by mutableStateOf<String?>(null)
     var gpu by mutableStateOf<GpuInfo?>(null)
+    /** Lo más que puede medir un lienzo en esta tableta, en px por lado. */
+    val maxSide get() = minOf(Engine.MAX_DOC, gpu?.maxTex ?: Engine.MAX_DOC)
 
     // ---------- lápiz y dedos ----------
 
@@ -203,6 +210,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk()) : Rend
     val studio = Studio(this)
 
     init {
+        before?.let { f -> store.io.execute { runCatching { f.get(20, TimeUnit.SECONDS) } } }
         for (b in Brushes.all) brush[b.id] = loadBrush(b.id, b.defaults)
         for (c in brushLib.list) brush[c.id] = (brushLib.loaded[c.id] ?: BrushLib.BASE).copy()
         cleanBrushes()
@@ -284,6 +292,16 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk()) : Rend
     fun engine(f: (Engine) -> Unit) = rt.post { if (it.ready) f(it) }
     /** Una orden que cambia el dibujo: primero se aplica la forma pendiente. */
     fun act(f: (Engine) -> Unit) { shapes.commit(); engine(f) }
+    /** Lo mismo con la capa [id], que pasa a ser la activa. Si mientras tanto dejó de existir, nada: nunca se hace en otra. */
+    fun onLayer(id: Int, f: (Engine) -> Unit = {}) = act { e ->
+        val i = e.doc.layers.indexOfFirst { it.id == id }
+        if (i >= 0) { if (i != e.doc.cur) e.selectLayer(i); f(e) }
+    }
+    /** Cambia de lugar la capa [id]: queda en [to] (0: la de más abajo). */
+    fun moveLayer(id: Int, to: Int) = act { e ->
+        val i = e.doc.layers.indexOfFirst { it.id == id }
+        if (i >= 0) e.moveLayer(i, to.coerceIn(0, e.doc.layers.size - 1))
+    }
 
     // ---------- elegir herramienta ----------
 
@@ -459,6 +477,6 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk()) : Rend
     fun leaveAnyway() = docs.leaveAnyway()
     fun saveNow(then: (Throwable?) -> Unit = {}) = docs.save(then)
     fun onStop() = docs.onStop()
-    /** Se cierra la app: después de lo que falte guardar (el hilo de disco va en orden), se suelta la GPU. */
-    fun close() = docs.close()
+    /** Se cierra la app: después de lo que falte guardar (el hilo del disco va en orden), se suelta la GPU. Avisa cuando terminó. */
+    fun close(): Future<*> = docs.close()
 }

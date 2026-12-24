@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,10 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.deleteBrush
+import io.github.arcangel221001wq.trazo.deleteGroup
+import io.github.arcangel221001wq.trazo.renameBrush
+import io.github.arcangel221001wq.trazo.renameGroup
 import io.github.arcangel221001wq.trazo.Tools
 import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.ln
@@ -59,7 +63,7 @@ fun Dialogs(m: AppModel, act: Actions) {
         }
         "renameDrawing" -> {
             val d = m.galleryTarget
-            if (d == null) SideEffect(close) else TextDialog("Nombre del dibujo", d.name, close) { n -> m.store.io.execute { m.store.rename(d.id, n); m.refreshGallery() } }
+            if (d == null) SideEffect(close) else TextDialog("Nombre del dibujo", d.name, close) { n -> m.renameDrawing(d.id, n) }
         }
         "brush" -> BrushEditorDialog(m, act, close)
         "renameBrush" -> {
@@ -74,7 +78,7 @@ fun Dialogs(m: AppModel, act: Actions) {
             if (b == null) SideEffect(close) else Dlg("¿Eliminar «${b.name}»?", back, actions = {
                 Btn("Cancelar", onClick = back)
                 Btn("Eliminar", icon = "trash", pri = true) { close(); m.deleteBrush(b.id) }
-            }) { Txt("El pincel se borra de este dispositivo. Si lo compartiste, ese archivo sigue sirviendo para importarlo.", color = Th.mu, lines = 3) }
+            }) { Para("El pincel se borra de este dispositivo. Si lo compartiste, ese archivo sigue sirviendo para importarlo.") }
         }
         "renameGroup" -> {
             val g = m.groupTarget
@@ -98,16 +102,20 @@ fun Dialogs(m: AppModel, act: Actions) {
             if (n == null) SideEffect(close) else Dlg(n.title, close, width = 520.dp, actions = {
                 Btn("Entendido", pri = true, onClick = close)
             }) {
-                Txt(n.text, color = Th.mu, lines = 10)
+                Para(n.text)
             }
         }
         "deleteDrawing" -> {
             val d = m.galleryTarget
             if (d == null) SideEffect(close) else Dlg("¿Borrar «${d.name}»?", close, actions = {
                 Btn("Cancelar", onClick = close)
-                Btn("Borrar", icon = "trash", pri = true) { close(); m.store.io.execute { m.store.delete(d.id); m.refreshGallery() } }
-            }) { Txt("El dibujo se borra de este dispositivo y no se puede recuperar.", color = Th.mu, lines = 3) }
+                Btn("Borrar", icon = "trash", pri = true) { close(); m.deleteDrawings(listOf(d.id)) }
+            }) { Para("El dibujo se borra de este dispositivo y no se puede recuperar.") }
         }
+        "unsaved" -> Dlg("No se pudo guardar el dibujo", close, width = 520.dp, actions = {
+            Btn("Salir sin guardar") { m.leaveAnyway() }
+            Btn("Quedarme", pri = true, onClick = close)
+        }) { Para(m.unsaved) }
     }
 }
 
@@ -120,18 +128,17 @@ fun AbrDoneDialog(m: AppModel, close: () -> Unit) {
         Btn("Listo", icon = "check", pri = true, onClick = close)
     }) {
         Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Txt(if (r.groups.size == 1) "Están en la biblioteca de pinceles, en su propio grupo:" else "Están en la biblioteca de pinceles, en estos grupos:",
-                color = Th.mu, lines = 2)
+            Para(if (r.groups.size == 1) "Están en la biblioteca de pinceles, en su propio grupo:" else "Están en la biblioteca de pinceles, en estos grupos:")
             for ((g, n) in r.groups) Txt("«$g» · $n ${if (n == 1) "pincel" else "pinceles"}", weight = FontWeight.SemiBold, lines = 2)
-            if (r.skipped > 0) Txt(if (r.skipped == 1) "1 pincel no se pudo usar: le faltaba la punta o estaba dañado."
-                else "${r.skipped} pinceles no se pudieron usar: les faltaba la punta o estaban dañados.", size = 13.sp, color = Th.mu, lines = 2)
-            if (r.failed.isNotEmpty()) Txt("No se pudo leer: ${r.failed.joinToString()}", size = 13.sp, color = Th.mu, lines = 3)
+            if (r.skipped > 0) Para(if (r.skipped == 1) "1 pincel no se pudo usar: le faltaba la punta o estaba dañado."
+                else "${r.skipped} pinceles no se pudieron usar: les faltaba la punta o estaban dañados.", size = 13.sp)
+            if (r.failed.isNotEmpty()) Para("No se pudo leer: ${r.failed.joinToString()}", size = 13.sp)
             if (r.approx.isNotEmpty()) {
                 Txt("Lo que Trazo no tiene igual quedó aproximado:", Modifier.padding(top = 8.dp), weight = FontWeight.SemiBold)
-                for ((k, n) in r.approx) Txt("• ${approxText(k)} (${if (n == 1) "1 pincel" else "$n pinceles"})", size = 13.sp, color = Th.mu, lines = 2)
+                for ((k, n) in r.approx) Para("• ${approxText(k)} (${if (n == 1) "1 pincel" else "$n pinceles"})", size = 13.sp)
             }
-            Txt("Cada pincel se puede ajustar en el editor de pinceles: toca dos veces el pincel elegido.", Modifier.padding(top = 8.dp),
-                size = 13.sp, color = Th.mu, lines = 2)
+            Para("Cada pincel se puede ajustar en el editor de pinceles: toca dos veces el pincel elegido.", Modifier.padding(top = 8.dp),
+                size = 13.sp)
         }
     }
 }
@@ -164,6 +171,9 @@ fun TextDialog(title: String, value: String, close: () -> Unit, onOk: (String) -
     }
 }
 
+/** Lo que se puede escribir en una medida: dígitos y coma o punto (nada que después no se entienda como número). */
+private fun numeric(s: String, max: Int) = s.filter { it in "0123456789.," }.take(max)
+
 @Composable
 fun NewDialog(m: AppModel, close: () -> Unit) {
     var pi by remember { mutableIntStateOf(0) }
@@ -181,8 +191,8 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
     val d = dpi.replace(',', '.').toFloatOrNull()?.coerceIn(30f, 1200f) ?: 300f
     fun px(s: String): Int { val v = s.replace(',', '.').toDoubleOrNull() ?: 0.0; return if (mm) (v / 25.4 * d).roundToInt() else v.roundToInt() }
     val pw = px(w); val ph = px(h)
-    val k = if (maxOf(pw, ph) > Engine.MAX_DOC) Engine.MAX_DOC.toDouble() / maxOf(pw, ph) else 1.0
-    val fw = (pw * k).roundToInt().coerceIn(16, 4096); val fh = (ph * k).roundToInt().coerceIn(16, 4096)
+    val less = maxOf(pw, ph) > m.maxSide
+    val (fw, fh) = fitCanvas(pw, ph, m.maxSide)
     val create = { close(); m.newDrawing(fw, fh, d, paper, name.trim().ifEmpty { "Sin título" }) }
     Dlg("Nuevo dibujo", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Crear", icon = "plus", pri = true, onClick = create) }) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -197,8 +207,8 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = it.take(7) }, Modifier.width(86.dp), number = true)
-            Txt("Alto", color = Th.mu, size = 13.5.sp); Field(h, { h = it.take(7) }, Modifier.width(86.dp), number = true)
+            Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = numeric(it, 7) }, Modifier.width(86.dp), number = true)
+            Txt("Alto", color = Th.mu, size = 13.5.sp); Field(h, { h = numeric(it, 7) }, Modifier.width(86.dp), number = true)
             Seg(listOf("px" to "px", "mm" to "mm"), if (mm) "mm" else "px") { u ->
                 val nm = u == "mm"
                 if (nm != mm) {
@@ -208,10 +218,10 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt("Resolución", color = Th.mu, size = 13.5.sp); Field(dpi, { dpi = it.take(5) }, Modifier.width(70.dp), number = true); Txt("ppp", color = Th.mu, size = 13.5.sp)
+            Txt("Resolución", color = Th.mu, size = 13.5.sp); Field(dpi, { dpi = numeric(it, 5) }, Modifier.width(70.dp), number = true); Txt("ppp", color = Th.mu, size = 13.5.sp)
             for (q in listOf("72", "150", "300", "600")) Btn(q, on = dpi == q, height = 32.dp) { dpi = q }
         }
-        Txt("Lienzo: $fw × $fh px" + (if (k < 1.0) " (reducido: el máximo es 4096 px por lado)" else ""), size = 13.sp, color = if (k < 1.0) Th.ac else Th.mu)
+        Para("Lienzo: $fw × $fh px" + (if (less) " (reducido: el máximo es ${m.maxSide} px por lado)" else ""), size = 13.sp, color = if (less) Th.ac else Th.mu)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt("Papel", color = Th.mu, size = 13.5.sp)
             for (c in listOf(0xFFFFFF, 0xF7F1E3, 0xE8E8EA, 0x8A8A92, 0x232428, 0x000000)) {
@@ -229,8 +239,8 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
 fun PenDialog(m: AppModel, close: () -> Unit) {
     Dlg("Ajustes del S Pen", close, width = 520.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
         Txt("Con el dedo", weight = FontWeight.SemiBold)
-        Seg(listOf("auto" to "Automático", "draw" to "Dibujar", "nav" to "Solo mover"), m.finger) { m.finger = it; m.setPref("finger", it) }
-        Txt("Automático: con el dedo se dibuja hasta que uses el S Pen; desde entonces el dedo mueve, gira y hace zoom.", size = 13.sp, color = Th.mu, lines = 3)
+        Seg(listOf("auto" to "Automático", "draw" to "Dibujar", "nav" to "Solo mover"), m.finger) { m.finger = it }
+        Para("Automático: con el dedo se dibuja hasta que uses el S Pen; desde entonces el dedo mueve, gira y hace zoom.", size = 13.sp)
         Txt("Presión", weight = FontWeight.SemiBold)
         // gamma .4 … 2.5, como la versión web
         val v = (ln(m.gamma / .4f) / ln(2.5f / .4f)).coerceIn(0f, 1f)
@@ -238,9 +248,9 @@ fun PenDialog(m: AppModel, close: () -> Unit) {
             m.changeGamma(.4f * (2.5f / .4f).pow(x))
         }
         Txt("Botón del lápiz", weight = FontWeight.SemiBold)
-        Seg(listOf("pick" to "Cuentagotas", "none" to "Nada"), m.penButton) { m.penButton = it; m.setPref("penBtn", it) }
-        Toggle("Ignorar la palma (toques grandes)", m.palmReject) { m.palmReject = it; m.setPref("palm", it) }
-        Toggle("Formas rápidas: dejar el lápiz quieto al final del trazo", m.quickShapes) { m.quickShapes = it; m.setPref("qs", it) }
+        Seg(listOf("pick" to "Cuentagotas", "none" to "Nada"), m.penButton) { m.penButton = it }
+        Toggle("Ignorar la palma (toques grandes)", m.palmReject) { m.palmReject = it }
+        Toggle("Formas rápidas: dejar el lápiz quieto al final del trazo", m.quickShapes) { m.quickShapes = it }
     }
 }
 
@@ -250,10 +260,10 @@ fun GestDialog(m: AppModel, close: () -> Unit) {
         Btn("Probar la rueda") { close(); m.openWheel(StageBox.w / 2, StageBox.h / 2) }
         Btn("Listo", pri = true, onClick = close)
     }) {
-        Txt("Toque con dos dedos: deshacer · tres dedos: rehacer · cuatro dedos: rueda de color", size = 13.5.sp, color = Th.mu, lines = 2)
+        Para("Toque con dos dedos: deshacer · tres dedos: rehacer · cuatro dedos: rueda de color", size = 13.5.sp)
         Txt("Tamaño de la rueda", weight = FontWeight.SemiBold)
         LabeledSlider("", (m.wheelSize - 60) / 90f, "${m.wheelSize} %", width = 260.dp) { x, _ ->
-            m.wheelSize = ((60 + 90 * x) / 5).roundToInt() * 5; m.setPref("cwS", m.wheelSize)
+            m.wheelSize = ((60 + 90 * x) / 5).roundToInt() * 5
         }
         Txt("Herramientas de la rueda (hasta 12)", weight = FontWeight.SemiBold)
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -291,21 +301,26 @@ fun HelpDialog(close: () -> Unit) {
             "La mano" to "Con el S Pen en uso, la palma y los toques grandes no pintan ni mueven la vista.",
             "Versión tablet y versión completa" to "Trazo trae dos versiones en la misma app: la versión tablet (esta, hecha para dibujar con el S Pen, rápida y fluida) y la versión completa (con edición de fotos, 3D, texto, filtros y selecciones). Arriba en la galería, «Tablet» y «Completa» pasan de una a otra; la app abre la que usaste por última vez. Cada una tiene su galería. Para llevar un dibujo: Acciones → Compartir → «Abrir este dibujo en la versión completa», o en la versión completa, Archivo → «Abrir en la versión tablet». Al importar no hay tope de tamaño ni de cantidad: el límite es el espacio libre de la tableta.",
         )) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Txt(t, weight = FontWeight.Bold); Txt(d, color = Th.mu, size = 13.5.sp, lines = 6) }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) { Txt(t, weight = FontWeight.Bold); Para(d, size = 13.5.sp) }
         }
     }
+}
+
+/** La versión de la app que está instalada («2.7»). */
+@Composable
+fun appVersion(): String {
+    val ctx = LocalContext.current
+    return remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
 }
 
 @Composable
 fun AboutDialog(close: () -> Unit) {
     Dlg("Acerca de Trazo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
         Wordmark(34.dp, fontSize = 28.sp)
-        Txt("Trazo $version · versión tablet", weight = FontWeight.SemiBold)
-        Txt("La versión tablet de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", color = Th.mu, size = 13.5.sp, lines = 6)
-        Txt("La versión completa (fotos, 3D, texto, filtros y selecciones) está en la misma app: «Completa», arriba en la galería.", color = Th.mu, size = 13.5.sp, lines = 3)
-        Txt("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo (los mismos de la versión completa), y exporta PSD con capas para otras apps.", color = Th.mu, size = 13.5.sp, lines = 3)
+        Txt("Trazo ${appVersion()} · versión tablet", weight = FontWeight.SemiBold)
+        Para("La versión tablet de Trazo: el lienzo se dibuja con la GPU (OpenGL ES 3) y el S Pen llega con todas sus muestras y la predicción del sistema, para que el trazo siga a la punta.", size = 13.5.sp)
+        Para("La versión completa (fotos, 3D, texto, filtros y selecciones) está en la misma app: «Completa», arriba en la galería.", size = 13.5.sp)
+        Para("Tus dibujos se guardan en este dispositivo. Abre y guarda proyectos .trazo (los mismos de la versión completa), y exporta PSD con capas para otras apps.", size = 13.5.sp)
     }
 }
 
@@ -328,11 +343,8 @@ fun PaperDialog(m: AppModel, close: () -> Unit) {
 fun ExportDialog(m: AppModel, act: Actions, close: () -> Unit) {
     Dlg("Exportar imagen", close, width = 420.dp, actions = { Btn("Cancelar", onClick = close) }) {
         Txt("Se guarda en Imágenes › Trazo, con el papel.", color = Th.mu, size = 13.5.sp)
-        Btn("PNG (sin pérdida)", icon = "down", modifier = Modifier.fillMaxWidth()) { close(); m.shapes.commit(); act.exportImage(false) }
-        Btn("JPG (más liviano)", icon = "down", modifier = Modifier.fillMaxWidth()) { close(); m.shapes.commit(); act.exportImage(true) }
-        Btn("Compartir…", icon = "share", modifier = Modifier.fillMaxWidth()) { close(); m.shapes.commit(); act.shareImage() }
+        Btn("PNG (sin pérdida)", icon = "down", modifier = Modifier.fillMaxWidth()) { close(); act.exportImage(false) }
+        Btn("JPG (más liviano)", icon = "down", modifier = Modifier.fillMaxWidth()) { close(); act.exportImage(true) }
+        Btn("Compartir…", icon = "share", modifier = Modifier.fillMaxWidth()) { close(); act.shareImage() }
     }
 }
-
-@Suppress("unused")
-private val keep = listOf(Color.Unspecified, mutableFloatStateOf(0f)).size + Modifier.padding(0.dp).hashCode() + RoundedCornerShape(1.dp).hashCode()

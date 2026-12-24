@@ -68,12 +68,18 @@ val PRESETS = listOf(
     Preset("Video Full HD", 1920.0, 1080.0),
 )
 
-/** Crea un dibujo nuevo con un tamaño de la lista (hasta 4096 px por lado). */
+/** Un lienzo de [w] × [h] px, achicado sin deformarlo si algún lado pasa de [max]. */
+fun fitCanvas(w: Int, h: Int, max: Int): Pair<Int, Int> {
+    val k = minOf(1.0, max.toDouble() / maxOf(w, h, 1))
+    return (w * k).roundToInt().coerceIn(16, max) to (h * k).roundToInt().coerceIn(16, max)
+}
+
+/** Crea un dibujo nuevo con un tamaño de la lista. */
 fun newFromPreset(m: AppModel, p: Preset, dpi: Float = if (p.mm) 300f else 132f, paper: Int = 0xFFFFFF, name: String = "Sin título") {
-    var (w, h) = p.px(dpi)
-    val k = minOf(1.0, 4096.0 / maxOf(w, h))
-    if (k < 1.0) { w = (w * k).roundToInt(); h = (h * k).roundToInt(); m.say("El lienzo quedó en $w × $h px (el máximo es 4096 px por lado)") }
-    m.newDrawing(w.coerceIn(16, 4096), h.coerceIn(16, 4096), dpi, paper, name)
+    val (w0, h0) = p.px(dpi)
+    val (w, h) = fitCanvas(w0, h0, m.maxSide)
+    if (maxOf(w0, h0) > m.maxSide) m.say("El lienzo quedó en $w × $h px (el máximo es ${m.maxSide} px por lado)")
+    m.newDrawing(w, h, dpi, paper, name)
 }
 
 /** La galería: tus obras en cuadrícula, con la barra de arriba para seleccionar, importar y crear. */
@@ -96,8 +102,7 @@ fun Home(m: AppModel, act: Actions) {
                 Txt(if (selected.isEmpty()) "Toca las obras" else "${selected.size} seleccionada" + if (selected.size == 1) "" else "s", color = Th.mu, size = 13.5.sp)
                 Gap(w = 8.dp)
                 TextBtn("Duplicar", enabled = selected.isNotEmpty()) {
-                    val ids = selected.toList(); selected.clear()
-                    m.store.io.execute { ids.forEach { m.store.duplicate(it) }; m.refreshGallery() }
+                    m.duplicateDrawings(selected.toList()); selected.clear()
                 }
                 TextBtn("Borrar", enabled = selected.isNotEmpty(), color = Color(0xFFE5534B)) { confirmDelete = true }
                 TextBtn("Listo", bold = true) { selecting = false; selected.clear() }
@@ -146,8 +151,7 @@ fun Home(m: AppModel, act: Actions) {
             Btn("Cancelar") { confirmDelete = false }
             Btn("Borrar", icon = "trash", pri = true) {
                 confirmDelete = false
-                val ids = selected.toList(); selected.clear(); selecting = false
-                m.store.io.execute { ids.forEach { m.store.delete(it) }; m.refreshGallery() }
+                m.deleteDrawings(selected.toList()); selected.clear(); selecting = false
             }
         }) { Txt("Se borran de este dispositivo y no se pueden recuperar.", color = Th.mu, lines = 3) }
     }
@@ -230,7 +234,7 @@ fun ArtworkCard(m: AppModel, d: DrawingMeta, selecting: Boolean, selected: Boole
             if (menu) DropMenu(listOf(
                 MenuItem("Abrir", icon = "image") { m.openDrawing(d.id) },
                 MenuItem("Cambiar nombre…", icon = "text") { m.galleryTarget = d; m.dialog = "renameDrawing" },
-                MenuItem("Duplicar", icon = "dup") { m.store.io.execute { m.store.duplicate(d.id); m.refreshGallery() } },
+                MenuItem("Duplicar", icon = "dup") { m.duplicateDrawings(listOf(d.id)) },
                 null,
                 MenuItem("Borrar…", icon = "trash") { m.galleryTarget = d; m.dialog = "deleteDrawing" },
             ), { menu = false })

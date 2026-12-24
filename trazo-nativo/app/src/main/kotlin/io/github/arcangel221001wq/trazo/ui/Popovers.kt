@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,10 +70,10 @@ import androidx.compose.ui.zIndex
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Store
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.openEditor
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -251,40 +253,44 @@ private fun Row2(label: String, v: Float, text: String, onChange: (Float) -> Uni
 @Composable
 fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
     val d = m.doc ?: return
-    var options by remember { mutableIntStateOf(-1) }
-    var blendFor by remember { mutableIntStateOf(-1) }
+    // de qué capa se ven las opciones, o la opacidad y el modo (si la capa ya no está, de ninguna)
+    var optionsOf by remember { mutableIntStateOf(-1) }
+    var blendOf by remember { mutableIntStateOf(-1) }
+    fun known(id: Int) = if (d.layers.any { it.id == id }) id else -1
+    val options = known(optionsOf); val blendFor = known(blendOf)
     val fold = folded(m, "layers", docked)
     Row(verticalAlignment = Alignment.Top) {
-        if (options >= 0 && !docked) LayerOptions(m, options) { options = -1 }
-        if (blendFor >= 0 && !docked) BlendPanel(m, blendFor) { blendFor = -1 }
+        if (options >= 0 && !docked) LayerOptions(m, options) { optionsOf = -1 }
+        if (blendFor >= 0 && !docked) BlendPanel(m, blendFor)
         Column(Modifier.width(w).then(panelHeight(docked, fold, 600.dp))) {
             Header("Capas", grip = docked) { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
             if (fold) return@Column
             // fijo, las opciones de la capa van en lugar de la lista
             if (docked && options >= 0) {
-                BackRow { options = -1 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { LayerOptions(m, options, fill = true) { options = -1 } }
+                BackRow { optionsOf = -1 }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { LayerOptions(m, options, fill = true) { optionsOf = -1 } }
                 return@Column
             }
             if (docked && blendFor >= 0) {
-                BackRow { blendFor = -1 }
-                BlendPanel(m, blendFor, Modifier.weight(1f), fill = true) { blendFor = -1 }
+                BackRow { blendOf = -1 }
+                BlendPanel(m, blendFor, Modifier.weight(1f), fill = true)
                 return@Column
             }
-            var dragFrom by remember { mutableIntStateOf(-1) }
+            // la capa que se está cambiando de lugar, y cuánto se movió
+            var dragId by remember { mutableIntStateOf(-1) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             val rowH = 62f * m.dp
             Column(Modifier.weight(1f, fill = docked).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (i in d.layers.indices.reversed()) {
                     val l = d.layers[i]
-                    LayerRow(m, l, i, i == d.cur, if (dragFrom == i) dragDy else 0f,
-                        onThumb = { if (i == d.cur) { blendFor = -1; options = if (options == l.id) -1 else l.id } else m.act { it.selectLayer(i) } },
-                        onBlend = { options = -1; blendFor = if (blendFor == l.id) -1 else l.id },
+                    LayerRow(m, l, i == d.cur, if (dragId == l.id) dragDy else 0f,
+                        onThumb = { if (i == d.cur) { blendOf = -1; optionsOf = if (options == l.id) -1 else l.id } else m.onLayer(l.id) },
+                        onBlend = { optionsOf = -1; blendOf = if (blendFor == l.id) -1 else l.id },
                         onDrag = { dy, end ->
-                            if (!end) { dragFrom = i; dragDy = dy } else {
+                            if (!end) { dragId = l.id; dragDy = dy } else {
                                 val to = (i - (dy / rowH).roundToInt()).coerceIn(0, d.layers.size - 1)
-                                dragFrom = -1; dragDy = 0f
-                                if (to != i) m.act { it.moveLayer(i, to) }
+                                dragId = -1; dragDy = 0f
+                                if (to != i) m.moveLayer(l.id, to)
                             }
                         })
                 }
@@ -323,29 +329,33 @@ private fun CheckBox(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Una capa: miniatura, nombre, letra del modo de fusión y la casilla para verla. Deslizar a la izquierda muestra más. */
 @Composable
-private fun LayerRow(m: AppModel, l: LayerInfo, i: Int, cur: Boolean, dragDy: Float, onThumb: () -> Unit, onBlend: () -> Unit, onDrag: (Float, Boolean) -> Unit) {
+private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, dragDy: Float, onThumb: () -> Unit, onBlend: () -> Unit, onDrag: (Float, Boolean) -> Unit) {
     var swipe by remember(l.id) { mutableFloatStateOf(0f) }
     val open = swipe < -40f * m.dp
     val ox by animateFloatAsState(if (open) -186f else 0f, label = "swipe")
     var dy by remember { mutableFloatStateOf(0f) }
+    // los gestos siguen andando mientras exista la fila: tienen que usar lo de ahora, no lo de cuando apareció
+    val isCur by rememberUpdatedState(cur)
+    val drag by rememberUpdatedState(onDrag)
     Box(Modifier.fillMaxWidth().height(59.dp).zIndex(if (dragDy != 0f) 2f else 0f).offset { IntOffset(0, dragDy.roundToInt()) }) {
         // acciones detrás de la fila
         Row(Modifier.align(Alignment.CenterEnd).height(59.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             SwipeBtn(if (l.locked) "Desbloquear" else "Bloquear", Th.hi) { swipe = 0f; m.act { it.setProps(l.id) { x -> x.locked = !x.locked } } }
-            SwipeBtn("Duplicar", Th.hi) { swipe = 0f; m.act { e -> e.selectLayer(i); e.duplicateLayer() } }
-            SwipeBtn("Eliminar", Color(0xFFD9443A)) { swipe = 0f; m.act { e -> e.selectLayer(i); e.deleteLayer() } }
+            SwipeBtn("Duplicar", Th.hi) { swipe = 0f; m.onLayer(l.id) { it.duplicateLayer() } }
+            SwipeBtn("Eliminar", Color(0xFFD9443A)) { swipe = 0f; m.onLayer(l.id) { it.deleteLayer() } }
         }
         Row(Modifier.fillMaxSize().offset(x = ox.dp).shadow(if (dragDy != 0f) 10.dp else 0.dp, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp)).background(if (cur) Th.ac else Th.bg)
             .pointerInput(l.id) {
-                detectHorizontalDragGestures(onDragEnd = { if (swipe > -40f * m.dp) swipe = 0f }) { _, dx -> swipe = (swipe + dx).coerceIn(-300f, 0f) }
+                fun settle() { if (swipe > -40f * m.dp) swipe = 0f }
+                detectHorizontalDragGestures(onDragEnd = ::settle, onDragCancel = ::settle) { _, dx -> swipe = (swipe + dx).coerceIn(-150f * m.dp, 0f) }
             }
             .pointerInput(l.id) {
-                detectDragGesturesAfterLongPress(onDragStart = { dy = 0f; onDrag(0f, false) }, onDragEnd = { onDrag(dy, true) }, onDragCancel = { onDrag(0f, true) }) { c, a ->
-                    c.consume(); dy += a.y; onDrag(dy, false)
+                detectDragGesturesAfterLongPress(onDragStart = { dy = 0f; drag(0f, false) }, onDragEnd = { drag(dy, true) }, onDragCancel = { drag(0f, true) }) { c, a ->
+                    c.consume(); dy += a.y; drag(dy, false)
                 }
             }
-            .pointerInput(l.id) { detectTapGestures { if (open) swipe = 0f else if (!cur) m.act { it.selectLayer(i) } } }
+            .pointerInput(l.id) { detectTapGestures { if (swipe < 0f) swipe = 0f else if (!isCur) m.onLayer(l.id) } }
             .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             val fg = if (cur) Color.White else Th.ink
@@ -392,13 +402,10 @@ fun blendLetter(b: Blend) = when (b) {
     Blend.HUE -> "Tn"; Blend.SATURATION -> "Sa"; Blend.COLOR -> "C"; Blend.LUMINOSITY -> "L"
 }
 
-/** Opciones de la capa activa (se abren tocando su miniatura). */
+/** Opciones de la capa [id] (se abren tocando la miniatura de la capa activa). */
 @Composable
 private fun LayerOptions(m: AppModel, id: Int, fill: Boolean = false, close: () -> Unit) {
-    val d = m.doc ?: return
-    val i = d.layers.indexOfFirst { it.id == id }
-    if (i < 0) return
-    val l = d.layers[i]
+    val l = m.doc?.layers?.firstOrNull { it.id == id } ?: return
     Column(Modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(230.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp)).padding(vertical = 4.dp)) {
         @Composable fun item(label: String, on: Boolean? = null, f: () -> Unit) {
             Row(Modifier.fillMaxWidth().height(40.dp).tap { f() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -408,23 +415,23 @@ private fun LayerOptions(m: AppModel, id: Int, fill: Boolean = false, close: () 
         }
         item("Cambiar nombre") { close(); m.renameLayerId = id; m.dialog = "renameLayer" }
         item("Seleccionar") { close(); m.studio.pop = null; m.act { it.selectFromLayer(id) }; m.selectTool("select") }
-        item("Copiar") { close(); m.act { it.copySelection(false) } }
-        item("Rellenar capa") { close(); val c = m.color; m.act { it.fillLayer(c) } }
-        item("Borrar contenido") { close(); m.act { it.clearLayer() } }
+        item("Copiar") { close(); m.onLayer(id) { it.copySelection(false) } }
+        item("Rellenar capa") { close(); val c = m.color; m.onLayer(id) { it.fillLayer(c) } }
+        item("Borrar contenido") { close(); m.onLayer(id) { it.clearLayer() } }
         item("Bloqueo alfa", l.lockAlpha) { m.act { it.setProps(id) { x -> x.lockAlpha = !x.lockAlpha } } }
         item("Máscara de recorte", l.clip) { m.act { it.setProps(id) { x -> x.clip = !x.clip } } }
-        item("Invertir colores") { close(); m.act { it.adjustNow(AdjKind.INVERT) } }
+        item("Invertir colores") { close(); m.onLayer(id) { it.adjustNow(AdjKind.INVERT) } }
         item("Referencia", l.reference) { m.act { e -> e.refLayerId = if (e.refLayerId == id) -1 else id; e.publish() } }
-        item("Combinar hacia abajo") { close(); m.act { it.mergeDown() } }
-        item("Duplicar") { close(); m.act { it.duplicateLayer() } }
+        item("Combinar hacia abajo") { close(); m.onLayer(id) { it.mergeDown() } }
+        item("Duplicar") { close(); m.onLayer(id) { it.duplicateLayer() } }
         item(if (l.locked) "Desbloquear" else "Bloquear", l.locked) { m.act { it.setProps(id) { x -> x.locked = !x.locked } } }
-        item("Eliminar") { close(); m.act { it.deleteLayer() } }
+        item("Eliminar") { close(); m.onLayer(id) { it.deleteLayer() } }
     }
 }
 
 /** Opacidad y modo de fusión de una capa. */
 @Composable
-private fun BlendPanel(m: AppModel, id: Int, modifier: Modifier = Modifier, fill: Boolean = false, close: () -> Unit) {
+private fun BlendPanel(m: AppModel, id: Int, modifier: Modifier = Modifier, fill: Boolean = false) {
     val l = m.doc?.layers?.firstOrNull { it.id == id } ?: return
     Column(modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(250.dp).heightIn(max = 520.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp))
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -511,7 +518,7 @@ private fun setHsv(m: AppModel, hsv: FloatArray, h: Float = hsv[0], s: Float = h
 
 /** Disco: anillo de tono afuera y cuadrado de saturación y brillo adentro. */
 @Composable
-private fun DiscPicker(m: AppModel, diam: androidx.compose.ui.unit.Dp = 260.dp) {
+private fun DiscPicker(m: AppModel, diam: Dp = 260.dp) {
     val hsv = rememberHsv(m)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         var zone by remember { mutableIntStateOf(0) }
@@ -585,14 +592,15 @@ private fun HarmonyPicker(m: AppModel) {
     var mode by remember { mutableStateOf(m.pref("harm", "comp")) }
     val offs = when (mode) { "comp" -> listOf(180f); "split" -> listOf(150f, 210f); "analog" -> listOf(-30f, 30f); "triad" -> listOf(120f, 240f); else -> listOf(90f, 180f, 270f) }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        fun pickAt(p: Offset, size: IntSize) {
+            val cx = size.width / 2f; val cy = size.height / 2f
+            val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
+            setHsv(m, hsv, h = (a + 360f) % 360f, s = (hypot(p.x - cx, p.y - cy) / cx).coerceIn(0f, 1f))
+        }
         Canvas(Modifier.size(240.dp).pointerInput(Unit) {
-            fun at(p: Offset, end: Boolean) {
-                val cx = size.width / 2f; val cy = size.height / 2f; val R = size.width / 2f
-                val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
-                setHsv(m, hsv, h = (a + 360f) % 360f, s = (hypot(p.x - cx, p.y - cy) / R).coerceIn(0f, 1f), end = end)
-            }
-            detectDragGestures(onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ -> at(c.position, false) }
-        }) {
+            fun at(p: Offset) = pickAt(p, size)
+            detectDragGestures(onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ -> at(c.position) }
+        }.pointerInput(Unit) { detectTapGestures { pickAt(it, size); setHsv(m, hsv, end = true) } }) {
             @Suppress("UNUSED_EXPRESSION") m.color
             val c = Offset(size.width / 2, size.height / 2); val R = size.width / 2
             drawCircle(Brush.sweepGradient(List(13) { rgbColor(rgbOf(it * 30f, 1f, 1f)) }, c), R, c)
@@ -662,7 +670,8 @@ private fun ValuePicker(m: AppModel) {
     var hex by remember(c) { mutableStateOf(Store.hex(c).drop(1).uppercase()) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt("Hex  #", color = Th.mu)
-        Field(hex, { v -> hex = v.take(6); if (hex.length == 6) runCatching { m.setColor(hex.toInt(16), true) } }, Modifier.width(120.dp))
+        // se puede pegar con «#»; lo que no es un dígito no entra
+        Field(hex, { v -> hex = v.filter { it in "0123456789abcdefABCDEF" }.take(6); if (hex.length == 6) m.setColor(hex.toInt(16), true) }, Modifier.width(120.dp))
     }
 }
 
@@ -688,7 +697,7 @@ private fun PalettesPicker(m: AppModel, perRow: Int = 10) {
             if (m.color !in mine.value) { mine.value = (mine.value + m.color).takeLast(40); m.setPref("myPal", mine.value.joinToString(",") { "%06x".format(it) }) }
         }
     }
-    if (mine.value.isEmpty()) Txt("Toca «Guardar el color» para agregar el actual. Mantén un color para quitarlo.", size = 12.sp, color = Th.mu, lines = 2)
+    if (mine.value.isEmpty()) Para("Toca «Guardar el color» para agregar el actual. Mantén un color para quitarlo.", size = 12.sp)
     else pal("", mine.value, editable = true)
     for ((name, cs) in Palettes.all) pal(name, cs)
 }
@@ -728,6 +737,3 @@ fun AdjustMenu(m: AppModel) {
         }
     }
 }
-
-@Suppress("unused")
-private fun dummy(a: Float, b: Float) = min(a, b)

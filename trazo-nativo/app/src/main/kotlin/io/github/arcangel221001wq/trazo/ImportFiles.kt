@@ -1,5 +1,6 @@
 package io.github.arcangel221001wq.trazo
 
+import android.os.Build
 import io.github.arcangel221001wq.trazo.engine.*
 import java.io.File
 import java.io.IOException
@@ -80,6 +81,15 @@ object ImportFiles {
     }
 
     /**
+     * Abre un .zip para leerlo de corrido. Desde Android 14 el sistema rechaza los que traen rutas como «../x.abr» o «/x.abr», para
+     * proteger a las apps que escriben los archivos donde dice el .zip. Trazo no lo hace: solo mira el final del nombre.
+     */
+    fun zip(input: InputStream, cs: Charset = Charsets.UTF_8): ZipInputStream {
+        if (Build.VERSION.SDK_INT >= 34) runCatching { dalvik.system.ZipPathValidator.clearCallback() }
+        return ZipInputStream(input, cs)
+    }
+
+    /**
      * Lo que trae un .zip: sus .abr (copiados a [dir], con su nombre) y pistas de lo demás, para explicar por qué no
      * hay pinceles: [otherApp] (pinceles .brush o .brushset de otra app), [archives] (otro comprimido adentro, .rar o
      * .7z), [presets] (ajustes de herramientas .tpl), [full] (no hubo espacio) y [damaged] (el .zip está roto).
@@ -121,7 +131,7 @@ object ImportFiles {
                             if (f == null) full = true else { left -= f.length(); out += f to n }
                         }
                         // un .zip adentro de otro (no se cierra: cerraría el de afuera)
-                        ln.endsWith(".zip") && depth == 0 -> scan(ZipInputStream(z, cs), 1)
+                        ln.endsWith(".zip") && depth == 0 -> scan(zip(z, cs), 1)
                         ln.endsWith(".brush") || ln.endsWith(".brushset") || ln == "brush.archive" || ln == "brushset.plist" -> otherApp = true
                         ln.endsWith(".rar") || ln.endsWith(".7z") || ln.endsWith(".tar.gz") || ln.endsWith(".tgz") -> archives = true
                         ln.endsWith(".tpl") -> presets = true
@@ -136,7 +146,7 @@ object ImportFiles {
             }
         }
         try {
-            ZipInputStream(input.buffered(), cs).use { scan(it, 0) }
+            zip(input.buffered(), cs).use { scan(it, 0) }
         } catch (x: IOException) {
             damaged = true
         }
