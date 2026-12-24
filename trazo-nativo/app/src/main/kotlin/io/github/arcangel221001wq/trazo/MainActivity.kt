@@ -314,6 +314,11 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(WindowInsetsCompat.Type.systemBars())
         } else c.show(WindowInsetsCompat.Type.systemBars())
+        // Android 10, con el tamaño «estable», sigue apartando el lugar de las barras aunque estén ocultas
+        if (Build.VERSION.SDK_INT < 30) @Suppress("DEPRECATION") window.decorView.run {
+            val stable = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            systemUiVisibility = if (on) systemUiVisibility and stable.inv() else systemUiVisibility or stable
+        }
     }
 
     private fun shownDisplay(): Display? =

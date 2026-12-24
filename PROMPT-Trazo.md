@@ -704,7 +704,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - Importar pinceles .brush o .brushset de otras apps (sí .abr y .trazopincel).
 - Abrir archivos PSD (la versión tablet solo los exporta).
 - Una galería común: cada versión tiene la suya.
-- No se probó en una tableta real ni con pinceles reales de Photoshop; las pruebas son automáticas.
+- No se probó en una tableta real ni con pinceles reales de Photoshop. Las pruebas son automáticas, y la app se usó en tabletas
+  virtuales: con Android 10 (las dos versiones) y con Android 14 (la versión tablet).
 
 ## 11. Si vas a programar
 

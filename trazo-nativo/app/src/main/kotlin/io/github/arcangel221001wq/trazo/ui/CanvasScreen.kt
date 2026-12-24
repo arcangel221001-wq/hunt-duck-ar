@@ -49,6 +49,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -213,7 +214,8 @@ fun CanvasScreen(m: AppModel, act: Actions) {
         val p = it.positionInRoot(); StageBox.x = p.x; StageBox.y = p.y; StageBox.w = it.size.width.toFloat(); StageBox.h = it.size.height.toFloat()
         s.areaW = it.size.width / m.dp; s.areaH = it.size.height / m.dp
     }) {
-        AndroidView(factory = { ctx -> CanvasView(ctx, m) }, modifier = Modifier.fillMaxSize())
+        // recortado: en Android 10 el hueco de la superficie borra también lo de afuera (la franja del reloj quedaba negra)
+        AndroidView(factory = { ctx -> CanvasView(ctx, m) }, modifier = Modifier.fillMaxSize().clipToBounds())
         CanvasOverlays(m)
         // con paneles fijos a un costado, las barras del centro se centran en lo que queda libre
         val reach by remember(m) { derivedStateOf { panelReach(m) } }
