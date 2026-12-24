@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Tools
-import io.github.arcangel221001wq.trazo.engine.Engine
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt

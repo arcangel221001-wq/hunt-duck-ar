@@ -2,21 +2,6 @@ package io.github.arcangel221001wq.trazo.engine
 
 /** Shaders de selección, transformar y ajustes. Igual que el resto: color premultiplicado, fila 0 = arriba. */
 object FxShaders {
-    /** Como QUAD_VS, con una segunda coordenada (v_s) para leer la selección en coordenadas del documento. */
-    const val QUAD2_VS = """#version 300 es
-layout(location=0) in vec2 a_p;
-uniform mat3 u_m;
-uniform mat3 u_t;
-uniform mat3 u_s;
-out vec2 v_t;
-out vec2 v_s;
-void main(){
-  vec3 c = u_m * vec3(a_p, 1.0);
-  gl_Position = vec4(c.xy, 0.0, 1.0);
-  v_t = (u_t * vec3(a_p, 1.0)).xy;
-  v_s = (u_s * vec3(a_p, 1.0)).xy;
-}"""
-
     /** Copia por la selección (u_inv = 1: por fuera de ella). */
     const val COPY_SEL_FS = """#version 300 es
 precision highp float;
@@ -24,14 +9,12 @@ uniform sampler2D u_tex;
 uniform sampler2D u_sel;
 uniform int u_hasSel;
 uniform int u_inv;
-uniform float u_op;
 in vec2 v_t;
-in vec2 v_s;
 out vec4 o;
 void main(){
-  float s = u_hasSel == 1 ? texture(u_sel, v_s).r : 1.0;
+  float s = u_hasSel == 1 ? texture(u_sel, v_t).r : 1.0;
   if (u_inv == 1) s = 1.0 - s;
-  o = texture(u_tex, v_t) * (u_op * s);
+  o = texture(u_tex, v_t) * s;
 }"""
 
     /** Un color por la selección. */
@@ -41,24 +24,48 @@ uniform vec4 u_col;
 uniform sampler2D u_sel;
 uniform int u_hasSel;
 in vec2 v_t;
-in vec2 v_s;
 out vec4 o;
 void main(){
-  float s = u_hasSel == 1 ? texture(u_sel, v_s).r : 1.0;
+  float s = u_hasSel == 1 ? texture(u_sel, v_t).r : 1.0;
   o = u_col * s;
 }"""
 
-    /** Selección nueva a partir de la anterior y una cobertura: 0 reemplazar, 1 añadir, 2 restar, 3 invertir, 4 cruzar. */
+    /**
+     * Resume una imagen: cada píxel dice si en su bloque de 8 × 8 hay alguno con algo en el canal u_ch (para buscar dónde hay
+     * dibujo sin leer la imagen entera, ver Bounds.kt).
+     */
+    const val ANY_FS = """#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec4 u_ch;
+in vec2 v_t;
+out vec4 o;
+void main(){
+  ivec2 size = textureSize(u_tex, 0);
+  ivec2 p0 = ivec2(gl_FragCoord.xy) * 8;
+  float m = 0.0;
+  for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+    ivec2 q = p0 + ivec2(x, y);
+    if (q.x < size.x && q.y < size.y) m = max(m, dot(texelFetch(u_tex, q, 0), u_ch));
+  }
+  o = vec4(m > 0.0 ? 1.0 : 0.0);
+}"""
+
+    /**
+     * Selección nueva a partir de la anterior (sin ella, u_none en todo el lienzo) y una cobertura: 0 reemplazar, 1 añadir,
+     * 2 quitar, 3 invertir, 4 cruzar.
+     */
     const val SEL_FS = """#version 300 es
 precision highp float;
 uniform sampler2D u_old;
 uniform sampler2D u_cov;
 uniform int u_hasOld;
+uniform float u_none;
 uniform int u_mode;
 in vec2 v_t;
 out vec4 o;
 void main(){
-  float m = u_hasOld == 1 ? texture(u_old, v_t).r : 0.0;
+  float m = u_hasOld == 1 ? texture(u_old, v_t).r : u_none;
   float c = texture(u_cov, v_t).r;
   float r;
   if (u_mode == 0) r = c;
@@ -184,10 +191,11 @@ void main(){
     o = vec4(r.r, g.g, b.b, a);
     return;
   }
+  // el píxel exacto, y no v_t: justo en el borde de una celda, el redondeo de v_t la haría dentada
+  vec2 px = gl_FragCoord.xy;
   if (u_mode == 11) {
-    vec2 cell = max(u_a.x, 1.0) * u_px;
-    vec2 c = (floor(v_t / cell) + 0.5) * cell;
-    o = texture(u_tex, c);
+    float cell = max(u_a.x, 1.0);
+    o = texture(u_tex, (floor(px / cell) + 0.5) * cell * u_px);
     return;
   }
   vec4 p = texture(u_tex, v_t);
@@ -215,15 +223,14 @@ void main(){
   } else if (u_mode == 5) {
     c = 1.0 - c;
   } else if (u_mode == 6) {
-    vec2 q = floor(v_t / (u_px * max(u_a.y, 1.0)));
+    vec2 q = floor(px / max(u_a.y, 1.0));
     float n = hash(q + u_a.z) - 0.5;
     c += n * u_a.x * 1.4;
   } else if (u_mode == 9) {
     float l = lum(c);
     c *= smoothstep(u_a.x, min(u_a.x + 0.25, 1.0), l);
   } else if (u_mode == 10) {
-    vec2 cell = max(u_a.x, 2.0) * u_px;
-    vec2 g = fract(v_t / cell) - 0.5;
+    vec2 g = fract(px / max(u_a.x, 2.0)) - 0.5;
     vec3 inkC = 1.0 - c;
     vec3 rr = sqrt(clamp(inkC, 0.0, 1.0)) * 0.72;
     float d = length(g);
@@ -267,23 +274,24 @@ void main(){
 
     /**
      * Transformar: v_t son px del documento; u_h lleva del documento a la imagen flotante (0..1), con perspectiva.
-     * La imagen flotante tiene un borde transparente de 1 px (así el contorno queda suavizado con el filtro bilineal).
+     * La imagen flotante tiene un borde transparente de 1 px (así el contorno queda suavizado con el filtro bilineal) y
+     * mipmaps: al achicar se promedia en vez de saltar píxeles. El −0,5 los usa un poco más tarde (se ve más nítido) y hace
+     * que a tamaño real salga la imagen tal cual.
      */
     const val WARP_FS = """#version 300 es
 precision highp float;
 uniform sampler2D u_tex;
 uniform mat3 u_h;
 uniform vec2 u_size;
-uniform float u_op;
 in vec2 v_t;
 out vec4 o;
 void main(){
   vec3 q = u_h * vec3(v_t, 1.0);
-  if (q.z <= 0.0) discard;
-  vec2 uv = q.xy / q.z;
+  vec2 uv = q.xy / max(q.z, 1e-6);
   vec2 tc = (uv * u_size + 1.0) / (u_size + 2.0);
-  if (tc.x < 0.0 || tc.y < 0.0 || tc.x > 1.0 || tc.y > 1.0) discard;
-  o = texture(u_tex, tc) * u_op;
+  vec4 c = texture(u_tex, tc, -0.5);
+  if (q.z <= 0.0 || tc.x < 0.0 || tc.y < 0.0 || tc.x > 1.0 || tc.y > 1.0) discard;
+  o = c;
 }"""
 
     /** Guías en pantalla: cuadrícula o isométrica (líneas de 1 px) en coordenadas del documento. */

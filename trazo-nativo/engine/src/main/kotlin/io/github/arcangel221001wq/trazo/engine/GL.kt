@@ -12,11 +12,11 @@ interface GL {
     fun deleteTexture(id: Int)
     fun bindTexture(target: Int, id: Int)
     fun activeTexture(unit: Int)
-    fun texImage2D(target: Int, level: Int, internalFormat: Int, w: Int, h: Int, format: Int, type: Int, data: ByteBuffer?)
+    /** Reserva la textura con un tamaño y unos niveles fijos (obligatorio para dibujar en un nivel de mipmap). */
+    fun texStorage2D(target: Int, levels: Int, internalFormat: Int, w: Int, h: Int)
     fun texSubImage2D(target: Int, level: Int, x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, data: ByteBuffer)
     fun texParameteri(target: Int, pname: Int, value: Int)
     fun generateMipmap(target: Int)
-    fun copyTexSubImage2D(target: Int, level: Int, dx: Int, dy: Int, x: Int, y: Int, w: Int, h: Int)
 
     fun genFramebuffer(): Int
     fun deleteFramebuffer(id: Int)
@@ -74,7 +74,6 @@ interface GL {
     fun blendEquation(mode: Int)
     fun clearColor(r: Float, g: Float, b: Float, a: Float)
     fun clear(mask: Int)
-    fun colorMask(r: Boolean, g: Boolean, b: Boolean, a: Boolean)
     fun pixelStorei(pname: Int, v: Int)
     fun readPixels(x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, dst: ByteBuffer)
     /** Lectura hacia el búfer de empaquetado (PBO) que esté enlazado, sin esperar a la GPU. */
@@ -100,6 +99,7 @@ interface GL {
         const val TEXTURE_MAX_LEVEL = 0x813D
         const val NEAREST = 0x2600
         const val LINEAR = 0x2601
+        const val NEAREST_MIPMAP_NEAREST = 0x2700
         const val LINEAR_MIPMAP_LINEAR = 0x2703
         const val CLAMP_TO_EDGE = 0x812F
         const val REPEAT = 0x2901
@@ -123,13 +123,10 @@ interface GL {
         const val ARRAY_BUFFER = 0x8892
         const val PIXEL_PACK_BUFFER = 0x88EB
         const val STATIC_DRAW = 0x88E4
-        const val DYNAMIC_DRAW = 0x88E8
         const val STREAM_DRAW = 0x88E0
         const val STREAM_READ = 0x88E1
 
-        const val TRIANGLES = 0x0004
         const val TRIANGLE_STRIP = 0x0005
-        const val LINES = 0x0001
 
         const val VERTEX_SHADER = 0x8B31
         const val FRAGMENT_SHADER = 0x8B30
@@ -140,17 +137,10 @@ interface GL {
         const val SCISSOR_TEST = 0x0C11
         const val ZERO = 0
         const val ONE = 1
-        const val SRC_ALPHA = 0x0302
+        const val ONE_MINUS_SRC_COLOR = 0x0301
         const val ONE_MINUS_SRC_ALPHA = 0x0303
         const val DST_ALPHA = 0x0304
-        const val ONE_MINUS_DST_ALPHA = 0x0305
-        const val DST_COLOR = 0x0306
-        const val ONE_MINUS_SRC_COLOR = 0x0301
-        const val ONE_MINUS_DST_COLOR = 0x0307
         const val FUNC_ADD = 0x8006
-        const val FUNC_REVERSE_SUBTRACT = 0x800B
-        const val MIN = 0x8007
-        const val MAX = 0x8008
 
         const val PACK_ALIGNMENT = 0x0D05
         const val UNPACK_ALIGNMENT = 0x0CF5
@@ -159,5 +149,6 @@ interface GL {
         const val RENDERER = 0x1F01
         const val VERSION = 0x1F02
         const val NO_ERROR = 0
+        const val OUT_OF_MEMORY = 0x0505
     }
 }

@@ -29,9 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Refresh
-import io.github.arcangel221001wq.trazo.engine.Guide
-import io.github.arcangel221001wq.trazo.engine.Symmetry
-import io.github.arcangel221001wq.trazo.engine.flipCanvas
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.roundToInt
 
 /** El menú de la llave: añadir, lienzo, compartir, preferencias y ayuda. */

@@ -1,7 +1,7 @@
 package io.github.arcangel221001wq.trazo.gl
 
 import android.opengl.GLES30
-import io.github.arcangel221001wq.trazo.engine.GL
+import io.github.arcangel221001wq.trazo.engine.*
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 
@@ -13,14 +13,12 @@ class AndroidGL : GL {
     override fun deleteTexture(id: Int) { i1[0] = id; GLES30.glDeleteTextures(1, i1, 0) }
     override fun bindTexture(target: Int, id: Int) = GLES30.glBindTexture(target, id)
     override fun activeTexture(unit: Int) = GLES30.glActiveTexture(unit)
-    override fun texImage2D(target: Int, level: Int, internalFormat: Int, w: Int, h: Int, format: Int, type: Int, data: ByteBuffer?) =
-        GLES30.glTexImage2D(target, level, internalFormat, w, h, 0, format, type, data)
+    override fun texStorage2D(target: Int, levels: Int, internalFormat: Int, w: Int, h: Int) =
+        GLES30.glTexStorage2D(target, levels, internalFormat, w, h)
     override fun texSubImage2D(target: Int, level: Int, x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, data: ByteBuffer) =
         GLES30.glTexSubImage2D(target, level, x, y, w, h, format, type, data)
     override fun texParameteri(target: Int, pname: Int, value: Int) = GLES30.glTexParameteri(target, pname, value)
     override fun generateMipmap(target: Int) = GLES30.glGenerateMipmap(target)
-    override fun copyTexSubImage2D(target: Int, level: Int, dx: Int, dy: Int, x: Int, y: Int, w: Int, h: Int) =
-        GLES30.glCopyTexSubImage2D(target, level, dx, dy, x, y, w, h)
 
     override fun genFramebuffer(): Int { GLES30.glGenFramebuffers(1, i1, 0); return i1[0] }
     override fun deleteFramebuffer(id: Int) { i1[0] = id; GLES30.glDeleteFramebuffers(1, i1, 0) }
@@ -81,7 +79,6 @@ class AndroidGL : GL {
     override fun blendEquation(mode: Int) = GLES30.glBlendEquation(mode)
     override fun clearColor(r: Float, g: Float, b: Float, a: Float) = GLES30.glClearColor(r, g, b, a)
     override fun clear(mask: Int) = GLES30.glClear(mask)
-    override fun colorMask(r: Boolean, g: Boolean, b: Boolean, a: Boolean) = GLES30.glColorMask(r, g, b, a)
     override fun pixelStorei(pname: Int, v: Int) = GLES30.glPixelStorei(pname, v)
     override fun readPixels(x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, dst: ByteBuffer) =
         GLES30.glReadPixels(x, y, w, h, format, type, dst)

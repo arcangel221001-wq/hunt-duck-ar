@@ -20,14 +20,12 @@ class LwjglGL : GL {
     override fun deleteTexture(id: Int) = GLES20.glDeleteTextures(id)
     override fun bindTexture(target: Int, id: Int) = GLES20.glBindTexture(target, id)
     override fun activeTexture(unit: Int) = GLES20.glActiveTexture(unit)
-    override fun texImage2D(target: Int, level: Int, internalFormat: Int, w: Int, h: Int, format: Int, type: Int, data: ByteBuffer?) =
-        GLES20.glTexImage2D(target, level, internalFormat, w, h, 0, format, type, data)
+    override fun texStorage2D(target: Int, levels: Int, internalFormat: Int, w: Int, h: Int) =
+        GLES30.glTexStorage2D(target, levels, internalFormat, w, h)
     override fun texSubImage2D(target: Int, level: Int, x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, data: ByteBuffer) =
         GLES20.glTexSubImage2D(target, level, x, y, w, h, format, type, data)
     override fun texParameteri(target: Int, pname: Int, value: Int) = GLES20.glTexParameteri(target, pname, value)
     override fun generateMipmap(target: Int) = GLES20.glGenerateMipmap(target)
-    override fun copyTexSubImage2D(target: Int, level: Int, dx: Int, dy: Int, x: Int, y: Int, w: Int, h: Int) =
-        GLES20.glCopyTexSubImage2D(target, level, dx, dy, x, y, w, h)
 
     override fun genFramebuffer() = GLES20.glGenFramebuffers()
     override fun deleteFramebuffer(id: Int) = GLES20.glDeleteFramebuffers(id)
@@ -88,7 +86,6 @@ class LwjglGL : GL {
     override fun blendEquation(mode: Int) = GLES20.glBlendEquation(mode)
     override fun clearColor(r: Float, g: Float, b: Float, a: Float) = GLES20.glClearColor(r, g, b, a)
     override fun clear(mask: Int) = GLES20.glClear(mask)
-    override fun colorMask(r: Boolean, g: Boolean, b: Boolean, a: Boolean) = GLES20.glColorMask(r, g, b, a)
     override fun pixelStorei(pname: Int, v: Int) = GLES20.glPixelStorei(pname, v)
     override fun readPixels(x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, dst: ByteBuffer) = GLES20.glReadPixels(x, y, w, h, format, type, dst)
     override fun readPixelsToPbo(x: Int, y: Int, w: Int, h: Int, format: Int, type: Int, offset: Int) = GLES20.glReadPixels(x, y, w, h, format, type, offset.toLong())
@@ -107,7 +104,7 @@ class LwjglGL : GL {
 
 /** Contexto EGL sin pantalla (Mesa «surfaceless»), uno por proceso de pruebas. */
 object TestGL {
-    val gl: GL by lazy { init(); LwjglGL() }
+    val gl: GL by lazy { init(); StrictGL(LwjglGL()) }
     var info = ""
         private set
 

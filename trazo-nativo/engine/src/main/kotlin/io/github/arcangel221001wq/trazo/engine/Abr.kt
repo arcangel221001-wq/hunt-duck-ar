@@ -90,7 +90,8 @@ object Abr {
         fun alpha(maxSide: Int = 4096): Gray {
             val f = max(1, (max(w, h) + maxSide - 1) / maxSide)
             val ow = (w + f - 1) / f; val oh = (h + f - 1) / f
-            val sum = IntArray(ow * oh); val cnt = IntArray(ow * oh)
+            // con decimales de 16 bits y puntas enormes, la suma de un cuadro no entra en un Int
+            val sum = LongArray(ow * oh); val cnt = IntArray(ow * oh)
             val bpp = depth / 8
             val rowBytes = w * bpp
             val row = ByteArray(rowBytes)

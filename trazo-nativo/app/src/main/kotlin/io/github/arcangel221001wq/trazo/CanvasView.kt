@@ -9,7 +9,7 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.input.motionprediction.MotionEventPredictor
-import io.github.arcangel221001wq.trazo.engine.PenPoint
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.hypot
 
 /**

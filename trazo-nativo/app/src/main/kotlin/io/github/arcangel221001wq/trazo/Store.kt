@@ -12,15 +12,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
-import io.github.arcangel221001wq.trazo.engine.Blend
-import io.github.arcangel221001wq.trazo.engine.Engine
-import io.github.arcangel221001wq.trazo.engine.Layer
-import io.github.arcangel221001wq.trazo.engine.LoadedLayer
-import io.github.arcangel221001wq.trazo.engine.PendingRead
-import io.github.arcangel221001wq.trazo.engine.Psd
-import io.github.arcangel221001wq.trazo.engine.PsdLayer
-import io.github.arcangel221001wq.trazo.engine.Thumb
-import io.github.arcangel221001wq.trazo.engine.View
+import io.github.arcangel221001wq.trazo.engine.*
 import io.github.arcangel221001wq.trazo.gl.RenderThread
 import org.json.JSONArray
 import org.json.JSONObject
@@ -137,7 +129,7 @@ class Store(private val ctx: Context) {
             if (d.id.isEmpty()) return@onGl null
             val ls = d.layers.map { LayerMeta(it.id, it.name, it.opacity, it.visible, it.blend.key, it.lockAlpha, it.clip, it.extra, it.mask != null, it.maskOn, it.locked) }
             val todo = d.layers.filter { it.version != it.savedVersion }.map { it.id }
-            val masks = d.layers.filter { it.mask != null && !it.maskSaved }.map { it.id }
+            val masks = d.layers.filter { it.mask != null && it.maskVersion != it.savedMaskVersion }.map { it.id }
             val j = JSONObject()
             j.put("app", "trazo"); j.put("native", 1); j.put("v", 2)
             j.put("name", d.name); j.put("w", d.w); j.put("h", d.h); j.put("dpi", d.dpi.toDouble())
@@ -167,10 +159,10 @@ class Store(private val ctx: Context) {
         }
         for (lid in snap.masks) {
             val f = File(dir, "M$lid.bin")
-            if (fast && gpuRead(rt, { e -> e.doc.layer(lid)?.let { l -> l.mask?.readAsync()?.also { l.maskSaved = true } } }) { px ->
+            if (fast && gpuRead(rt, { e -> e.doc.layer(lid)?.let { l -> l.mask?.readAsync()?.also { l.savedMaskVersion = l.maskVersion } } }) { px ->
                     writeAtomic(f) { writePixels(it, px) }
                 }) continue
-            val px = onGl(rt) { e -> val l = e.doc.layer(lid) ?: return@onGl null; l.maskSaved = true; l.mask?.read() } ?: continue
+            val px = onGl(rt) { e -> val l = e.doc.layer(lid) ?: return@onGl null; l.savedMaskVersion = l.maskVersion; l.mask?.read() } ?: continue
             writeAtomic(f) { writePixels(it, px) }
         }
         // 3) miniatura

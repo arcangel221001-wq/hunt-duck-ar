@@ -57,10 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.BrushLib
-import io.github.arcangel221001wq.trazo.engine.BrushKind
-import io.github.arcangel221001wq.trazo.engine.Brushes
-import io.github.arcangel221001wq.trazo.engine.PenPoint
-import io.github.arcangel221001wq.trazo.engine.Tips
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt

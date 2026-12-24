@@ -77,8 +77,7 @@ import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.Screen
 import io.github.arcangel221001wq.trazo.Tools
 import io.github.arcangel221001wq.trazo.TransformGeom
-import io.github.arcangel221001wq.trazo.engine.Brushes
-import io.github.arcangel221001wq.trazo.engine.Shapes
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.abs

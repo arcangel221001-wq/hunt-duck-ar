@@ -1,6 +1,6 @@
 package io.github.arcangel221001wq.trazo.engine
 
-/** Modos de mezcla de capa (mismos nombres que la versión web, para abrir y guardar .trazo). */
+/** Modos de mezcla de capa (mismos nombres que la versión completa, para abrir y guardar .trazo). */
 enum class Blend(val key: String, val label: String, val code: Int) {
     NORMAL("source-over", "Normal", 0),
     MULTIPLY("multiply", "Multiplicar", 1),
@@ -36,20 +36,38 @@ class Layer(val id: Int, var name: String, var tex: Tex) {
     var locked = false
     /** Máscara de capa (blanco con alfa = visible) y si está activa. */
     var mask: Tex? = null
+        set(v) { if (v !== field) { field = v; maskVersion++ } }
     var maskOn = true
-    /** Datos de la versión web que aquí no se editan (texto, estilos, 3D): se guardan tal cual. */
+
+    /**
+     * De dónde salen sus píxeles en la versión completa (el texto o la escena 3D que se puede volver a editar allá). Vale
+     * mientras los píxeles sean los suyos: si aquí se cambian, se quita (y al deshacer vuelve).
+     */
+    var source: String? = null
+    /** Otros datos de la versión completa que aquí no se usan (estilos de capa…): se guardan tal cual. */
     var extra: String? = null
+
     /** Sube cada vez que cambian sus píxeles (para guardar y para la miniatura). */
     var version = 1L
+        private set
     var savedVersion = 0L
-    /** La máscara ya está guardada (las máscaras todavía no se editan aquí). */
-    var maskSaved = false
+    /** Igual, para la máscara. */
+    var maskVersion = 1L
+        private set
+    var savedMaskVersion = 0L
+
+    /** La máscara, si se está usando. */
+    val shownMask get() = if (maskOn) mask else null
+    /** Memoria de la GPU que ocupa. */
+    val bytes: Long get() = tex.bytes + (mask?.bytes ?: 0L)
 
     fun touch() { version++ }
+    fun touchMask() { maskVersion++ }
+    fun release() { tex.release(); mask?.release() }
 }
 
 /** Documento en la GPU. Sus métodos se llaman solo desde el hilo de dibujo. */
-class Doc(val gl: GL, w: Int, h: Int) {
+class Doc(private val g: Gfx, w: Int, h: Int) {
     var w = w
         private set
     var h = h
@@ -60,24 +78,20 @@ class Doc(val gl: GL, w: Int, h: Int) {
     /** Color del papel (RGB) y si se ve; sin papel, el fondo es transparente. */
     var paper = 0xFFFFFF
     var paperOn = true
+    var created = System.currentTimeMillis()
     val layers = ArrayList<Layer>()
+    /** La capa activa (su lugar en [layers]). */
     var cur = 0
     private var nextId = 1
-    var created = System.currentTimeMillis()
-    /** Sube con cualquier cambio de capas o propiedades (no de píxeles). */
-    var metaVersion = 1L
-    var savedMetaVersion = 0L
 
-    val curLayer get() = layers[cur.coerceIn(0, layers.size - 1)]
+    /** Ya tiene capas (recién creado, o a medio abrir, todavía no). */
+    val ready get() = layers.isNotEmpty()
+    val curLayer: Layer get() = layers[cur.coerceIn(0, maxOf(0, layers.size - 1))]
+    val full get() = IRect(0, 0, w, h)
+    /** El píxel (x, y) está en el lienzo. */
+    fun contains(x: Int, y: Int) = x in 0 until w && y in 0 until h
 
-    fun newId() = nextId++
-    fun noteId(id: Int) { if (id >= nextId) nextId = id + 1 }
-
-    fun newLayer(name: String): Layer {
-        val t = Tex(gl, w, h)
-        t.clear()
-        return Layer(newId(), name, t)
-    }
+    fun newLayer(name: String): Layer = Layer(nextId++, name, g.tex(w, h).also { it.clear() })
 
     fun nextLayerName(): String {
         var n = layers.size + 1
@@ -85,16 +99,27 @@ class Doc(val gl: GL, w: Int, h: Int) {
         return "Capa $n"
     }
 
-    fun indexOf(id: Int) = layers.indexOfFirst { it.id == id }
     fun layer(id: Int) = layers.firstOrNull { it.id == id }
 
-    /** Cambia el tamaño en memoria (al abrir otro documento o cambiar el lienzo). */
-    fun resizeTo(nw: Int, nh: Int) { w = nw; h = nh }
+    /**
+     * La capa que recorta a la que está en [i] (la primera sin recorte hacia abajo), o null si esa no es máscara de recorte
+     * o no tiene ninguna debajo.
+     */
+    fun baseOf(i: Int): Layer? {
+        if (!layers[i].clip) return null
+        for (j in i - 1 downTo 0) if (!layers[j].clip || j == 0) return layers[j]
+        return null
+    }
 
-    fun release() { layers.forEach { it.tex.release(); it.mask?.release() }; layers.clear() }
+    /** El lugar encima de la capa activa y de las máscaras de recorte que tenga encima (metida entre ellas, las recortaría la capa nueva). */
+    fun aboveGroup(): Int { var i = cur + 1; while (i < layers.size && layers[i].clip) i++; return i }
 
-    fun dirtyMeta() { metaVersion++ }
-    val paperR get() = ((paper shr 16) and 255) / 255f
-    val paperG get() = ((paper shr 8) and 255) / 255f
-    val paperB get() = (paper and 255) / 255f
+    /** El lienzo pasa a medir [nw] × [nh] (las texturas las cambia quien llama). */
+    internal fun resizeTo(nw: Int, nh: Int) { w = nw; h = nh }
+
+    fun release() { layers.forEach { it.release() }; layers.clear() }
+
+    val paperR get() = Rgb.r(paper)
+    val paperG get() = Rgb.g(paper)
+    val paperB get() = Rgb.b(paper)
 }

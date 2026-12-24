@@ -39,8 +39,7 @@ import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Curves
 import io.github.arcangel221001wq.trazo.Gradients
-import io.github.arcangel221001wq.trazo.engine.AdjKind
-import io.github.arcangel221001wq.trazo.engine.SelMode
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 

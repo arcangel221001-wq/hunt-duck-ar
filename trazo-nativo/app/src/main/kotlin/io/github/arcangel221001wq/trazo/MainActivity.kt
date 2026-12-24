@@ -27,7 +27,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.warmWheel
-import io.github.arcangel221001wq.trazo.engine.selectNone
+import io.github.arcangel221001wq.trazo.engine.*
 
 /**
  * La única pantalla, con las dos versiones de Trazo: la versión tablet (la nativa, en Compose, con su estado y el hilo de

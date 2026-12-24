@@ -11,7 +11,7 @@ class GlSmokeTest {
         println("GL: " + TestGL.info)
         val tex = gl.genTexture()
         gl.bindTexture(GL.TEXTURE_2D, tex)
-        gl.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA8, 8, 8, GL.RGBA, GL.UNSIGNED_BYTE, null)
+        gl.texStorage2D(GL.TEXTURE_2D, 1, GL.RGBA8, 8, 8)
         val fb = gl.genFramebuffer()
         gl.bindFramebuffer(GL.FRAMEBUFFER, fb)
         gl.framebufferTexture2D(GL.FRAMEBUFFER, GL.COLOR_ATTACHMENT0, GL.TEXTURE_2D, tex, 0)

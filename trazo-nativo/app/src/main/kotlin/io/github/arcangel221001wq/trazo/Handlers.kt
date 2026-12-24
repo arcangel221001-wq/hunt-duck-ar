@@ -1,8 +1,6 @@
 package io.github.arcangel221001wq.trazo
 
-import io.github.arcangel221001wq.trazo.engine.AdjKind
-import io.github.arcangel221001wq.trazo.engine.Affine
-import io.github.arcangel221001wq.trazo.engine.PenPoint
+import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot

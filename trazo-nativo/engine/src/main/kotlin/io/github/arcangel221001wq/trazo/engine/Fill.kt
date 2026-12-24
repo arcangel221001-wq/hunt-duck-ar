@@ -1,34 +1,44 @@
 package io.github.arcangel221001wq.trazo.engine
 
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import java.util.Arrays
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 
-/** Bote de pintura, igual que la versión web: tolerancia por canal, contiguo o no, y crece 1 px para tapar el borde. */
+/** Zona de color parecido: bote de pintura, igual que la versión completa (tolerancia por canal, contigua o no). */
 object Fill {
-    class Region(val mask: ByteArray, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+    /** Los píxeles elegidos de una imagen de ancho [w] (1 en [mask]) y la caja que los encierra. */
+    class Region(val mask: ByteArray, val w: Int, val rect: IRect) {
+        /** Un byte por píxel de [rect]: 255 donde está elegido. */
+        fun coverage(): ByteBuffer {
+            val out = ByteArray(rect.w * rect.h)
+            var o = 0
+            for (y in rect.y0 until rect.y1) for (i in y * w + rect.x0 until y * w + rect.x1) { if (mask[i].toInt() != 0) out[o] = -1; o++ }
+            return directOf(out)
+        }
+    }
 
+    /**
+     * Rellena con [rgb] la zona parecida al punto ([xf], [yf]) del documento. [all]: mira todo el lienzo y no solo la capa activa.
+     * [grow]: cuánto crece la zona, para tapar el borde suavizado de las líneas.
+     */
     fun at(e: Engine, xf: Float, yf: Float, rgb: Int, tol: Int, all: Boolean, contiguous: Boolean, grow: Int = 1, opacity: Float = 1f) {
+        e.settle()
         val d = e.doc
         val x = floor(xf).toInt(); val y = floor(yf).toInt()
-        if (x < 0 || y < 0 || x >= d.w || y >= d.h) return
-        val l = d.curLayer
-        if (!l.visible) { e.toast("Esta capa está oculta: actívala para trabajar en ella"); return }
-        val src = if (all) e.readComposite(false) else e.readLayer(l)
-        val px = ByteArray(d.w * d.h * 4)
-        src.position(0); src.get(px)
-        unpremultiply(px)
-        var reg = flood(px, d.w, d.h, x, y, tol, contiguous) ?: return
-        if (grow > 0) reg = dilate(reg, d.w, d.h, grow)
-        val r = IRect(reg.x0, reg.y0, reg.x1 + 1, reg.y1 + 1)
-        val cov = ByteBuffer.allocateDirect(r.w * r.h).order(ByteOrder.nativeOrder())
-        for (yy in r.y0 until r.y1) {
-            val row = yy * d.w
-            for (xx in r.x0 until r.x1) cov.put(if (reg.mask[row + xx].toInt() != 0) 255.toByte() else 0)
-        }
-        cov.flip()
-        e.paintCoverage(r, cov, rgb, opacity, "Bote de pintura")
+        if (!d.contains(x, y) || !e.editable(d.curLayer)) return
+        val px = pixels(if (all) e.readComposite(false) else e.readLayer(d.curLayer))
+        val reg = dilate(flood(px, d.w, d.h, x, y, tol, contiguous) ?: return, d.h, grow)
+        e.paintCoverage(reg.rect, reg.coverage(), rgb, opacity, "Bote de pintura")
+    }
+
+    /** Los píxeles de una lectura de la GPU, sin premultiplicar (como los da un lienzo de la web). */
+    internal fun pixels(src: ByteBuffer): ByteArray {
+        val b = src.duplicate()
+        b.rewind()
+        return ByteArray(b.remaining()).also { b.get(it); unpremultiply(it) }
     }
 
     /** Como getImageData: colores sin premultiplicar. */
@@ -37,12 +47,16 @@ object Fill {
         while (i < px.size) {
             val a = px[i + 3].toInt() and 255
             if (a in 1..254) {
-                for (k in 0..2) { val c = px[i + k].toInt() and 255; px[i + k] = minOf(255, (c * 255 + a / 2) / a).toByte() }
+                for (k in 0..2) { val c = px[i + k].toInt() and 255; px[i + k] = min(255, (c * 255 + a / 2) / a).toByte() }
             } else if (a == 0) { px[i] = 0; px[i + 1] = 0; px[i + 2] = 0 }
             i += 4
         }
     }
 
+    /**
+     * Los píxeles de [px] (RGBA sin premultiplicar, [w] × [h]) que se parecen al de ([sx], [sy]): ningún canal se aparta más de
+     * [tol] (0..100). [contiguous]: solo los que se tocan con él.
+     */
     fun flood(px: ByteArray, w: Int, h: Int, sx: Int, sy: Int, tol: Int, contiguous: Boolean): Region? {
         val t = Math.round(tol * 2.55f)
         val o = (sy * w + sx) * 4
@@ -53,51 +67,54 @@ object Fill {
                 abs((px[j + 2].toInt() and 255) - b0) <= t && abs((px[j + 3].toInt() and 255) - a0) <= t
         }
         val m = ByteArray(w * h)
-        var x0 = sx; var x1 = sx; var y0 = sy; var y1 = sy
+        var x0 = w; var x1 = -1; var y0 = h; var y1 = -1
         if (!contiguous) {
-            x0 = w; y0 = h; x1 = -1; y1 = -1
             for (y in 0 until h) for (x in 0 until w) {
                 val i = y * w + x
-                if (ok(i)) { m[i] = 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y }
+                if (ok(i)) { m[i] = 1; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = y }
             }
-            return if (x1 < 0) null else Region(m, x0, y0, x1, y1)
-        }
-        var st = IntArray(1024); var n = 0
-        fun push(x: Int, y: Int) { if (n + 2 > st.size) st = st.copyOf(st.size * 2); st[n++] = x; st[n++] = y }
-        push(sx, sy)
-        while (n > 0) {
-            val y = st[--n]; val x = st[--n]
-            val row = y * w
-            if (m[row + x].toInt() != 0 || !ok(row + x)) continue
-            var l = x; var r = x
-            while (l > 0 && m[row + l - 1].toInt() == 0 && ok(row + l - 1)) l--
-            while (r < w - 1 && m[row + r + 1].toInt() == 0 && ok(row + r + 1)) r++
-            java.util.Arrays.fill(m, row + l, row + r + 1, 1)
-            if (l < x0) x0 = l; if (r > x1) x1 = r; if (y < y0) y0 = y; if (y > y1) y1 = y
-            for (ny in intArrayOf(y - 1, y + 1)) {
-                if (ny < 0 || ny >= h) continue
-                var inside = false
-                val nr = ny * w
-                for (k in l..r) {
-                    if (m[nr + k].toInt() == 0 && ok(nr + k)) { if (!inside) { push(k, ny); inside = true } } else inside = false
+        } else {
+            // por tramos horizontales: de cada uno se buscan los que empiezan en la fila de arriba y en la de abajo
+            var st = IntArray(1024); var n = 0
+            fun push(x: Int, y: Int) { if (n + 2 > st.size) st = st.copyOf(st.size * 2); st[n++] = x; st[n++] = y }
+            push(sx, sy)
+            while (n > 0) {
+                val y = st[--n]; val x = st[--n]
+                val row = y * w
+                if (m[row + x].toInt() != 0 || !ok(row + x)) continue
+                var l = x; var r = x
+                while (l > 0 && m[row + l - 1].toInt() == 0 && ok(row + l - 1)) l--
+                while (r < w - 1 && m[row + r + 1].toInt() == 0 && ok(row + r + 1)) r++
+                Arrays.fill(m, row + l, row + r + 1, 1)
+                x0 = min(x0, l); x1 = max(x1, r); y0 = min(y0, y); y1 = max(y1, y)
+                for (dy in -1..1 step 2) {
+                    val ny = y + dy
+                    if (ny < 0 || ny >= h) continue
+                    var inside = false
+                    for (k in l..r) {
+                        val i = ny * w + k
+                        if (m[i].toInt() == 0 && ok(i)) { if (!inside) { push(k, ny); inside = true } } else inside = false
+                    }
                 }
             }
         }
-        return Region(m, x0, y0, x1, y1)
+        return if (x1 < 0) null else Region(m, w, IRect(x0, y0, x1 + 1, y1 + 1))
     }
 
-    fun dilate(f: Region, w: Int, h: Int, n: Int): Region {
-        var m = f.mask; var x0 = f.x0; var y0 = f.y0; var x1 = f.x1; var y1 = f.y1
+    /** La zona [f] crecida [n] px (arriba, abajo y a los lados) dentro de una imagen de alto [h]. */
+    fun dilate(f: Region, h: Int, n: Int): Region {
+        val w = f.w
+        var m = f.mask; var r = f.rect
         repeat(n) {
             val o = m.copyOf()
-            val ax = maxOf(0, x0 - 1); val bx = minOf(w - 1, x1 + 1); val ay = maxOf(0, y0 - 1); val by = minOf(h - 1, y1 + 1)
-            for (y in ay..by) for (x in ax..bx) {
+            r = r.grow(1).clip(w, h)
+            for (y in r.y0 until r.y1) for (x in r.x0 until r.x1) {
                 val i = y * w + x
                 if (m[i].toInt() == 0 && ((x > 0 && m[i - 1].toInt() != 0) || (x < w - 1 && m[i + 1].toInt() != 0) ||
                         (y > 0 && m[i - w].toInt() != 0) || (y < h - 1 && m[i + w].toInt() != 0))) o[i] = 1
             }
-            m = o; x0 = ax; x1 = bx; y0 = ay; y1 = by
+            m = o
         }
-        return Region(m, x0, y0, x1, y1)
+        return Region(m, w, r)
     }
 }

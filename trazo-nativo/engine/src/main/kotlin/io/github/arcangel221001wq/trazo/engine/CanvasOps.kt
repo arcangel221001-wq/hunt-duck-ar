@@ -1,103 +1,111 @@
 package io.github.arcangel221001wq.trazo.engine
 
-/** Guías de dibujo que se ven sobre el lienzo: 0 ninguna, 1 cuadrícula, 2 isométrica. [step] en px del documento. */
-data class Guide(val kind: Int = 0, val step: Float = 100f, val rgb: Int = 0x3B85FF, val opacity: Float = .45f)
+// ---------- voltear ----------
 
-/** Voltear el lienzo: deshacer es voltear otra vez. */
-class FlipEdit(private val e: Engine, private val horizontal: Boolean) :
-    Edit(if (horizontal) "Voltear lienzo horizontalmente" else "Voltear lienzo verticalmente") {
-    override fun undo(c: EditCtx) = e.flipAll(horizontal)
-    override fun redo(c: EditCtx) = e.flipAll(horizontal)
-    override val meta get() = true
-}
-
-/** Cambio del tamaño del lienzo: las texturas de antes y de después de cada capa. */
-class CanvasEdit(
-    private val e: Engine, private val ow: Int, private val oh: Int, private val nw: Int, private val nh: Int,
-    private val layers: List<Layer>, private val olds: List<Tex>, private val news: List<Tex>,
-    private val oldMasks: List<Tex?>, private val newMasks: List<Tex?>,
-) : Edit("Recortar y redimensionar") {
-    override fun undo(c: EditCtx) {
-        layers.forEachIndexed { i, l -> l.tex = olds[i]; l.mask = oldMasks[i]; l.touch() }
-        e.docResized(ow, oh)
-    }
-    override fun redo(c: EditCtx) {
-        layers.forEachIndexed { i, l -> l.tex = news[i]; l.mask = newMasks[i]; l.touch() }
-        e.docResized(nw, nh)
-    }
-    override val bytes get() = olds.sumOf { it.bytes } + news.sumOf { it.bytes }
-    override fun discard(applied: Boolean) {
-        if (applied) { olds.forEach { it.release() }; oldMasks.forEach { it?.release() } }
-        else { news.forEach { it.release() }; newMasks.forEach { it?.release() } }
-    }
-    override val meta get() = true
-}
-
-/** Voltea todas las capas (y sus máscaras) y la selección. */
-internal fun Engine.flipAll(horizontal: Boolean) {
-    val w = doc.w; val h = doc.h
-    val tmps = HashMap<TexFmt, Tex>()
-    fun flip(t: Tex) {
-        val tmp = tmps.getOrPut(t.fmt) { Tex(gl, w, h, t.fmt) }
-        gl.bindFramebuffer(GL.READ_FRAMEBUFFER, t.fbo())
-        gl.bindFramebuffer(GL.DRAW_FRAMEBUFFER, tmp.fbo())
-        if (horizontal) gl.blitFramebuffer(0, 0, w, h, w, 0, 0, h, GL.COLOR_BUFFER_BIT, GL.NEAREST)
-        else gl.blitFramebuffer(0, 0, w, h, 0, h, w, 0, GL.COLOR_BUFFER_BIT, GL.NEAREST)
-        gl.bindFramebuffer(GL.FRAMEBUFFER, 0)
-        g.copyRect(tmp, t, IRect(0, 0, w, h))
-    }
-    for (l in doc.layers) { flip(l.tex); l.mask?.let { flip(it) }; l.touch() }
-    sel.mask?.let { flip(it); sel.version++ }
-    tmps.values.forEach { it.release() }
-    pxCacheClear()
-    doc.layers.forEach { queueThumb(it.id, 100L) }
-    invalidate(); publish()
-}
-
-/** Voltear el lienzo entero (no la vista): todas las capas. */
+/** Voltear el lienzo entero (no la vista): todas las capas, sus máscaras y la selección. */
 fun Engine.flipCanvas(horizontal: Boolean) {
-    commitProps()
-    if (stroke.active) strokeEnd()
-    flipAll(horizontal)
-    hist.push(FlipEdit(this, horizontal))
-    publish()
+    settle()
+    val steps = ArrayList<() -> Edit>()
+    steps.add { perform(FlipEdit(this, horizontal)) }
+    sel.saved?.let { s ->
+        steps.add {
+            val t = g.tex(doc.w, doc.h, TexFmt.R8)
+            g.flip(s.tex, t, horizontal)
+            val a = s.area
+            val area = if (horizontal) IRect(doc.w - a.x1, a.y0, doc.w - a.x0, a.y1) else IRect(a.x0, doc.h - a.y1, a.x1, doc.h - a.y0)
+            perform(SelEdit("", sel, s, SelMask(t, area)))
+        }
+    }
+    record(together(if (horizontal) "Voltear lienzo horizontalmente" else "Voltear lienzo verticalmente", steps), 100L)
 }
+
+/** Voltear las capas: deshacerlo es voltearlas otra vez. */
+private class FlipEdit(private val e: Engine, private val horizontal: Boolean) : Edit("") {
+    /** Los textos y las escenas 3D de la versión completa ya no corresponden a los píxeles volteados. */
+    private var sources: List<Pair<Layer, String?>> = emptyList()
+
+    override fun redo(c: EditCtx) {
+        flip(c)
+        sources = c.doc.layers.map { it to it.source }
+        c.doc.layers.forEach { it.source = null }
+    }
+    override fun undo(c: EditCtx) {
+        flip(c)
+        sources.forEach { (l, s) -> l.source = s }
+    }
+
+    /** Con una textura de más alcanza: cada capa queda en la que dejó libre la anterior. */
+    private fun flip(c: EditCtx) {
+        var spare = c.g.tex(c.doc.w, c.doc.h)
+        fun flipped(t: Tex): Tex { c.g.flip(t, spare, horizontal); return spare.also { spare = t } }
+        for (l in c.doc.layers) {
+            l.tex = flipped(l.tex); l.touch()
+            l.mask?.let { l.mask = flipped(it) }
+        }
+        spare.release()
+        e.pxCache = null
+    }
+
+    override val touched get() = e.doc.layers.toList()
+}
+
+private fun Gfx.flip(src: Tex, dst: Tex, horizontal: Boolean) {
+    val w = src.w; val h = src.h
+    if (horizontal) blitTo(src, dst, 0, 0, w, h, w, 0, 0, h, GL.NEAREST) else blitTo(src, dst, 0, 0, w, h, 0, h, w, 0, GL.NEAREST)
+}
+
+// ---------- tamaño del lienzo ----------
 
 /**
- * Recortar o ampliar el lienzo a [nw] × [nh]. Sin [scale], el lienzo de antes queda con su esquina en ([ox], [oy]) del nuevo
+ * Recortar o ampliar el lienzo a [nw0] × [nh0]. Sin [scale], el lienzo de antes queda con su esquina en ([ox], [oy]) del nuevo
  * (lo de afuera se recorta); con [scale], el dibujo se estira al tamaño nuevo (remuestrear).
  */
 fun Engine.resizeCanvas(nw0: Int, nh0: Int, ox: Int, oy: Int, scale: Boolean) {
-    commitProps()
-    if (stroke.active) strokeEnd()
+    settle()
     val nw = nw0.coerceIn(1, maxSide); val nh = nh0.coerceIn(1, maxSide)
-    val ow = doc.w; val oh = doc.h
-    if (nw == ow && nh == oh && ox == 0 && oy == 0) return
-    fun make(src: Tex): Tex {
-        val t = Tex(gl, nw, nh, src.fmt)
-        t.clear()
-        gl.bindFramebuffer(GL.READ_FRAMEBUFFER, src.fbo())
-        gl.bindFramebuffer(GL.DRAW_FRAMEBUFFER, t.fbo())
-        if (scale) gl.blitFramebuffer(0, 0, ow, oh, 0, 0, nw, nh, GL.COLOR_BUFFER_BIT, GL.LINEAR)
-        else {
-            val sx0 = maxOf(0, -ox); val sy0 = maxOf(0, -oy)
-            val sx1 = minOf(ow, nw - ox); val sy1 = minOf(oh, nh - oy)
-            if (sx1 > sx0 && sy1 > sy0)
-                gl.blitFramebuffer(sx0, sy0, sx1, sy1, sx0 + ox, sy0 + oy, sx1 + ox, sy1 + oy, GL.COLOR_BUFFER_BIT, GL.NEAREST)
+    if (nw == doc.w && nh == doc.h && (scale || (ox == 0 && oy == 0))) return
+    val sheets = g.scope {
+        fun make(src: Tex, mask: Boolean): Tex {
+            if (scale) return own(g.resized(src, nw, nh))
+            val t = tex(nw, nh, src.fmt)
+            // lo que se agrega queda transparente; en una máscara, en cambio, queda a la vista
+            val v = if (mask) 1f else 0f
+            t.clear(null, v, v, v, v)
+            val r = IRect(ox, oy, ox + src.w, oy + src.h).clip(nw, nh)
+            g.blit(src, IRect(r.x0 - ox, r.y0 - oy, r.x1 - ox, r.y1 - oy), t, r.x0, r.y0)
+            return t
         }
-        gl.bindFramebuffer(GL.FRAMEBUFFER, 0)
-        return t
+        val all = doc.layers.map { l -> CanvasEdit.Sheet(l, make(l.tex, false), l.mask?.let { make(it, true) }) }
+        all.forEach { keep(it.tex); it.mask?.let(::keep) }
+        all
     }
-    val ls = doc.layers.toList()
-    val olds = ls.map { it.tex }
-    val oldMasks = ls.map { it.mask }
-    val news = ls.map { make(it.tex) }
-    val newMasks = ls.map { l -> l.mask?.let { make(it) } }
-    val parts = ArrayList<Edit>()
-    if (sel.mask != null) { parts.add(SelEdit("", sel, sel.mask, null)); sel.mask = null; sel.version++ }
-    ls.forEachIndexed { i, l -> l.tex = news[i]; l.mask = newMasks[i]; l.touch() }
-    parts.add(CanvasEdit(this, ow, oh, nw, nh, ls, olds, news, oldMasks, newMasks))
-    docResized(nw, nh)
-    hist.push(CompoundEdit("Recortar y redimensionar", parts))
-    publish()
+    val steps = ArrayList<() -> Edit>()
+    sel.saved?.let { s -> steps.add { perform(SelEdit("", sel, s, null)) } }
+    steps.add { perform(CanvasEdit(this, nw, nh, sheets)) }
+    record(together("Recortar y redimensionar", steps), 100L)
+}
+
+/** Cambio del tamaño del lienzo: guarda las capas del otro tamaño ([w] × [h]) y las intercambia con las que están puestas. */
+private class CanvasEdit(private val e: Engine, private var w: Int, private var h: Int, private val sheets: List<Sheet>) : Edit("") {
+    class Sheet(val layer: Layer, var tex: Tex, var mask: Tex?) { var source: String? = null }
+
+    override fun undo(c: EditCtx) = swap(c.doc)
+    override fun redo(c: EditCtx) = swap(c.doc)
+
+    private fun swap(d: Doc) {
+        val ow = d.w; val oh = d.h
+        e.resizeDoc(w, h) {
+            for (s in sheets) {
+                val l = s.layer
+                val t = l.tex; l.tex = s.tex; s.tex = t; l.touch()
+                val m = l.mask; l.mask = s.mask; s.mask = m
+                val o = l.source; l.source = s.source; s.source = o
+            }
+        }
+        w = ow; h = oh
+    }
+
+    override fun bytes(applied: Boolean) = sheets.sumOf { it.tex.bytes + (it.mask?.bytes ?: 0L) }
+    override fun discard(applied: Boolean) = sheets.forEach { it.tex.release(); it.mask?.release() }
+    override val touched get() = sheets.map { it.layer }
 }
