@@ -228,6 +228,7 @@ private fun CurveEditor(m: AppModel) {
                     }
                 },
                 onDragEnd = { drag = -1 },
+                onDragCancel = { drag = -1 },
             )
         }) {
         @Suppress("UNUSED_EXPRESSION") s.adjTick

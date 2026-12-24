@@ -1,0 +1,240 @@
+package io.github.arcangel221001wq.trazo
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
+import io.github.arcangel221001wq.trazo.engine.*
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
+import java.io.File
+import java.io.FileOutputStream
+import java.time.Duration
+
+/** La actividad con el motor de verdad: los selectores, el paso de una versión a la otra y lo que hace Android por su cuenta. */
+@RunWith(MesaRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-xhdpi")
+class ActividadTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val models = ArrayList<AppModel>()
+
+    @After fun close() {
+        idle()
+        MainActivity.Holder.model = null; MainActivity.Holder.closing = null
+        for (x in models) { x.settle(); x.close(); x.rt.join(5000) }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Un modelo con OpenGL de verdad para la próxima actividad. */
+    private fun model() = AppModel(app, MesaGpu()).also { models.add(it); MainActivity.Holder.model = it }
+    private fun start(i: Intent? = null): ActivityController<MainActivity> =
+        (if (i == null) Robolectric.buildActivity(MainActivity::class.java) else Robolectric.buildActivity(MainActivity::class.java, i)).setup()
+
+    private fun AppModel.canvas() { waitFor("el lienzo") { screen == Screen.CANVAS && busy == null }; rt.setSurface(fakeSurface(), 400, 300); waitFor("el dibujo") { doc != null }; settle() }
+    private fun AppModel.start(name: String) { newDrawing(80, 60, 72f, 0xFFFFFF, name); canvas() }
+    private fun AppModel.colors(): List<Int> = rt.get { e -> e.doc.layers.map { l -> val p = e.readLayer(l); val i = (30 * 80 + 40) * 4; if (p.get(i + 3).toInt() == 0) -1 else ((p.get(i).toInt() and 255) shl 16) or ((p.get(i + 1).toInt() and 255) shl 8) or (p.get(i + 2).toInt() and 255) } }
+
+    private fun image(name: String, w: Int = 20, h: Int = 20) = File(app.filesDir, name).also { f ->
+        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas(bm).drawColor(Color.GRAY)
+        FileOutputStream(f).use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    /** Contesta lo último que se pidió a otra app. */
+    private fun answer(a: MainActivity, uri: Uri?) {
+        val r = shadowOf(a).nextStartedActivityForResult
+        a.activityResultRegistry.dispatchResult(r.requestCode, if (uri != null) Activity.RESULT_OK else Activity.RESULT_CANCELED, uri?.let { Intent().setData(it) })
+        idle()
+    }
+
+    // ---------- los selectores ----------
+
+    @Test fun unaImagenComoCapaDesdeElSelector() {
+        val m = model(); val a = start().get(); m.start("Prueba")
+        a.openImage(true); answer(a, null)
+        assertEquals("cancelar no hace nada", 1, m.doc!!.layers.size); assertNull(m.busy)
+        a.openImage(true); answer(a, Uri.fromFile(image("foto.png")))
+        m.waitFor("la capa") { m.doc?.layers?.size == 2 }
+        a.openImage(false); answer(a, Uri.fromFile(image("otra.png", 33, 44)))
+        m.waitFor("el dibujo nuevo") { m.doc?.w == 33 }
+        assertEquals(2, m.store.list().size + if (m.saved) 0 else 1)
+    }
+
+    /** Mientras se elige la imagen (o se saca la foto), Android cierra la app: al volver, va al mismo dibujo, como capa. */
+    @Test fun siAndroidCierraLaAppMientrasSeEligeNoSePierde() {
+        val m = model(); val c = start(); m.start("Prueba")
+        m.act { it.fillLayer(0x336699) }; m.settle()
+        c.get().openImage(true)
+        val code = shadowOf(c.get()).nextStartedActivityForResult.requestCode
+        val state = Bundle()
+        c.pause().stop().saveInstanceState(state); m.settle(); assertTrue(m.saved)
+        // la app nueva, sin nada en la memoria
+        MainActivity.Holder.model = null
+        val b = AppModel(app, MesaGpu()).also { models.add(it) }
+        // (el modelo lo crea la actividad: se le cambia la GPU por una que ande)
+        MainActivity.Holder.model = b
+        val c2 = Robolectric.buildActivity(MainActivity::class.java).create(state)
+        b.docs.restore(state.getString("dibujo")!!)
+        c2.start().restoreInstanceState(state)
+        c2.get().activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(Uri.fromFile(image("foto.png"))))
+        c2.resume()
+        b.canvas()
+        b.waitFor("la capa") { b.doc?.layers?.size == 2 }
+        assertEquals("Prueba", b.doc!!.name); assertEquals(0x336699, b.colors()[0]); assertEquals("Imagen", b.doc!!.layers[1].name)
+        assertEquals(1, b.store.list().size)
+    }
+
+    @Test fun laFotoDeLaCamara() {
+        val m = model(); val a = start().get()
+        a.takePhoto(); assertNull("sin dibujo, no", shadowOf(a).nextStartedActivityForResult)
+        m.start("Prueba")
+        a.takePhoto()
+        val r = shadowOf(a).nextStartedActivityForResult
+        @Suppress("DEPRECATION") val out = r.intent.getParcelableExtra<Uri>(android.provider.MediaStore.EXTRA_OUTPUT)!!
+        assertTrue("$out", out.path!!.contains("foto-"))
+        // la cámara escribe ahí
+        val f = File(File(app.cacheDir, "camera"), out.lastPathSegment!!)
+        image("x.png", 30, 10).copyTo(f, true)
+        shadowOf(app.contentResolver).registerInputStream(out, f.inputStream())
+        a.activityResultRegistry.dispatchResult(r.requestCode, Activity.RESULT_OK, null); idle()
+        m.waitFor("la capa") { m.doc?.layers?.size == 2 }
+    }
+
+    // ---------- otra app ----------
+
+    /** Al volver desde «recientes», Android repite el pedido con que se abrió la app: no se importa otra vez. */
+    @Test fun volverDesdeRecientesNoImportaOtraVez() {
+        val uri = Uri.fromFile(image("foto.png", 33, 44))
+        val m = model(); start(Intent(Intent.ACTION_VIEW, uri)); m.canvas()
+        assertEquals(33, m.doc!!.w)
+        val b = model()
+        start(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        repeat(4) { b.settle() }
+        assertEquals(Screen.GALLERY, b.screen); assertNull(b.doc)
+    }
+
+    @Test fun algoQueMandaOtraAppMientrasSeDibuja() {
+        val m = model(); val c = start(); m.start("Prueba"); m.act { it.fillLayer(0x336699) }; m.settle()
+        c.newIntent(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, Uri.fromFile(image("foto.png", 33, 44))))
+        m.waitFor("la imagen") { m.doc?.w == 33 }
+        // lo que se estaba dibujando quedó guardado
+        val d = m.store.list().first { it.name == "Prueba" }
+        m.openDrawing(d.id); m.waitFor("el de antes") { m.doc?.name == "Prueba" }; m.settle()
+        assertEquals(listOf(0x336699), m.colors())
+        // un pedido sin archivo no hace nada
+        c.newIntent(Intent(Intent.ACTION_SEND)); c.newIntent(Intent(Intent.ACTION_VIEW)); m.settle()
+        assertEquals("Prueba", m.doc!!.name); assertNull(m.busy)
+    }
+
+    // ---------- de una versión a la otra ----------
+
+    @Test fun elDibujoPasaALaCompletaConLoQueEstabaAMedias() {
+        val m = model(); val a = start().get(); m.start("Con / raro")
+        m.act { it.fillLayer(0x808080) }; m.settle()
+        m.studio.adjustStart(AdjKind.INVERT); m.settle()
+        a.openFull(true)
+        m.waitFor("la completa") { a.isFull }
+        assertEquals(Screen.GALLERY, m.screen); assertNull(m.busy); assertNull(m.doc)
+        val web = a.studio!!.web!!; val sw = shadowOf(web)
+        sw.webViewClient.onPageFinished(web, FullStudio.START)
+        val js = sw.lastEvaluatedJavascript.replace("\\/", "/")
+        assertTrue(js, js.startsWith("window.trazoRecibir&&trazoRecibir(") && js.endsWith(",\"Con _ raro.trazo\")"))
+        val url = Uri.parse(js.substringAfter("trazoRecibir(\"").substringBefore('"'))
+        val j = JSONObject(String(a.studio!!.serve(url)!!.data.use { it.readBytes() }))
+        assertEquals("Con / raro", j.getString("name")); assertEquals(1, j.getJSONArray("layers").length())
+        // al leerlo, la página avisa y la copia se borra
+        a.studio!!.let { (shadowOf(it.web!!).getJavascriptInterface("TrazoAndroid") as FullStudio.Bridge).soltar(url.toString()) }
+        assertEquals(404, a.studio!!.serve(url)!!.statusCode)
+        // y de vuelta, como lo entrega la página
+        val f = File(File(app.cacheDir, "web/abc").also { it.mkdirs() }, "vuelta.trazo").also { it.writeText(j.put("name", "De vuelta").toString()) }
+        a.showTablet(f); m.canvas()
+        assertFalse(a.isFull); assertEquals("De vuelta", m.doc!!.name); assertEquals(listOf(0x7F7F7F), m.colors())
+        assertFalse(f.exists()); assertFalse(f.parentFile!!.exists())
+        assertEquals(2, m.store.list().size + if (m.saved) 0 else 1)
+    }
+
+    // ---------- la página que se cierra ----------
+
+    private class Host : FullStudio.Host {
+        val said = ArrayList<String>(); var tablet = 0
+        override fun webImmersive(on: Boolean) {}
+        override fun showTablet(project: File?) { tablet++ }
+        override fun pickForWeb(mimes: Array<String>, multiple: Boolean, done: (Array<Uri>?) -> Unit) = done(null)
+        override fun openOutside(uri: Uri) {}
+        override fun say(msg: String) { said += msg }
+    }
+    private val prefs get() = app.getSharedPreferences("trazo", Context.MODE_PRIVATE)
+    private fun FullStudio.crash() { val w = web!!; assertTrue(shadowOf(w).webViewClient.onRenderProcessGone(w, null)) }
+    private fun FullStudio.url() = shadowOf(web!!).lastLoadedUrl
+
+    /** Si la página se cierra cada vez que vuelve al dibujo, no se insiste sin parar: primero el inicio, y después la versión tablet. */
+    @Test fun unaPaginaQueSeCierraSinParar() {
+        prefs.edit().putBoolean("web.enEditor", true).commit()
+        val h = Host(); val st = FullStudio(ContextWrapper(app), h); st.show()
+        assertEquals(FullStudio.START + "?reanudar=1", st.url())
+        st.crash(); assertEquals("se intenta otra vez", FullStudio.START + "?reanudar=1", st.url())
+        st.crash(); assertEquals("después, el inicio", FullStudio.START, st.url())
+        assertEquals("No se pudo volver a abrir el dibujo: quizás no alcanza la memoria. Sigue guardado en el inicio.", h.said.last())
+        assertEquals(0, h.tablet)
+        st.crash()
+        assertEquals("y si ni el inicio dura, la versión tablet", 1, h.tablet); assertNull(st.web)
+        // al volver se empieza de nuevo
+        st.show(); assertEquals(FullStudio.START + "?reanudar=1", st.url())
+        // si dura un rato, la cuenta vuelve a cero
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(21))
+        assertEquals(0, prefs.getInt("web.intentos", -1))
+        st.crash(); assertEquals(FullStudio.START + "?reanudar=1", st.url())
+        st.destroy()
+    }
+
+    /** Aunque se cierre la app entera junto con la página, la cuenta sigue. */
+    @Test fun unaPaginaQueSeLlevaLaApp() {
+        prefs.edit().putBoolean("web.enEditor", true).commit()
+        FullStudio(ContextWrapper(app), Host()); FullStudio(ContextWrapper(app), Host())
+        val h = Host(); val st = FullStudio(ContextWrapper(app), h)
+        assertEquals(FullStudio.START, st.url()); assertEquals(1, h.said.size)
+        st.pause(); assertEquals("salir bien de la app cuenta como que anduvo", 0, prefs.getInt("web.intentos", -1))
+    }
+
+    /** En segundo plano, Android cierra la página para tener memoria: no se vuelve a abrir hasta que se vuelve. */
+    @Test fun siSeCierraEnSegundoPlanoSeAbreAlVolver() {
+        val h = Host(); val st = FullStudio(ContextWrapper(app), h); st.show()
+        st.pause(); st.crash()
+        assertNull(st.web); assertTrue(h.said.isEmpty())
+        st.resume(); assertNotNull(st.web); assertTrue("sin avisos: no pasó nada raro", h.said.isEmpty())
+        // lo mismo mientras se usa la versión tablet
+        st.hide(); st.crash(); assertNull(st.web); st.resume(); assertNull("todavía no se ve", st.web); st.show(); assertNotNull(st.web)
+    }
+
+    @Test fun unaEntregaCortadaNoDejaArchivos() {
+        val st = FullStudio(ContextWrapper(app), Host()); st.show()
+        val b = st.Bridge()
+        val id = b.begin("a.png", "image/png", "save"); assertTrue(b.chunk(id, "AAAA"))
+        assertFalse("un pedazo roto la corta", b.chunk(id, "A")); assertFalse(b.chunk(id, "AAAA")); assertTrue(b.end(id).startsWith("error"))
+        val id2 = b.begin("b.png", "image/png", "save"); b.chunk(id2, "AAAA"); st.crash()
+        assertTrue(b.end(id2).startsWith("error"))
+        assertTrue(File(app.cacheDir, "web").walkTopDown().none { it.isFile })
+        val long = FullStudio.safeName("ñ".repeat(300) + ".trazo")
+        assertTrue(long, long.toByteArray().size in 190..200 && long.endsWith(".trazo")); assertEquals("archivo", FullStudio.safeName(".."))
+        assertEquals("", ShadowToast.getTextOfLatestToast().orEmpty())
+    }
+}

@@ -111,7 +111,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         onBackPressedDispatcher.addCallback(this, webBack)
         // se abre en la versión que se usó la última vez
         if (m.pref("modo", "tablet") == "completa") showFull(null)
-        if (savedInstanceState == null) handleIntent(intent)
+        // (al volver desde «recientes» Android repite el pedido con que se abrió la app: ese archivo ya se importó)
+        if (savedInstanceState == null) { if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleIntent(intent) }
         // Android cerró la app mientras estaba en segundo plano: se vuelve al dibujo
         else if (alive == null && !isFull) savedInstanceState.getString("dibujo")?.let(m.docs::restore)
     }
