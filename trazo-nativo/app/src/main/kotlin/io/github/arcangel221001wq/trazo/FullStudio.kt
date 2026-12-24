@@ -272,13 +272,18 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         return f.takeIf { it.path.startsWith(base.path + File.separator) && it.isFile }
     }
 
-    /** Lo que pide la página a su propia dirección: la página misma (de la app) y los archivos que se le pasan. */
+    /** Lo que pide la página a su propia dirección: la página misma y sus letras (de la app) y los archivos que se le pasan. */
     fun serve(u: Uri): WebResourceResponse? {
         if (u.scheme != "https" || u.host != HOST) return null
+        val path = u.path.orEmpty()
         return try {
-            when (u.path) {
-                "/", "/web/", "/web/index.html", "/assets/index.html" ->
-                    WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ctx.assets.open("web/index.html"))
+            when {
+                path in PAGE -> WebResourceResponse("text/html", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-store"), ctx.assets.open("web/index.html"))
+                FONT.matches(path) -> {
+                    val css = path.endsWith(".css")
+                    WebResourceResponse(if (css) "text/css" else "font/woff2", if (css) "utf-8" else null, 200, "OK",
+                        mapOf("Cache-Control" to "max-age=86400"), ctx.assets.open(path.drop(1)))
+                }
                 else -> inboxFile(u)?.let { f ->
                     WebResourceResponse("application/octet-stream", null, 200, "OK",
                         mapOf("Content-Length" to f.length().toString(), "Cache-Control" to "no-store"), FileInputStream(f))
@@ -403,6 +408,8 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         const val HOST = "appassets.androidplatform.net"
         const val BASE = "https://$HOST/"
         const val START = BASE + "web/index.html"
+        private val PAGE = setOf("/", "/web/", "/web/index.html", "/assets/index.html")
+        private val FONT = Regex("/web/fonts/[a-z0-9-]+\\.(css|woff2)")
         /** El fondo de la página (el grafito de Trazo). */
         const val BG = 0xFF232428.toInt()
 

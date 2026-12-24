@@ -1,13 +1,16 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-/** La versión completa: la página de Trazo (../trazo-rueda-color/index.html) va dentro de la app, en assets/web. */
+/** La versión completa: la página de Trazo (../trazo-rueda-color/index.html) y sus letras van dentro de la app, en assets/web. */
 abstract class WebPage : DefaultTask() {
     @get:InputFile abstract val page: RegularFileProperty
+    @get:InputDirectory abstract val fonts: DirectoryProperty
     @get:OutputDirectory abstract val out: DirectoryProperty
     @TaskAction fun copy() {
-        val d = out.get().asFile
+        val d = File(out.get().asFile, "web")
         d.deleteRecursively()
-        page.get().asFile.copyTo(File(d, "web/index.html"), overwrite = true)
+        page.get().asFile.copyTo(File(d, "index.html"), overwrite = true)
+        // con las licencias de las letras (SIL OFL), que tienen que ir con ellas
+        fonts.get().asFile.copyRecursively(File(d, "fonts"), overwrite = true)
     }
 }
 
@@ -63,7 +66,10 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
-val webPage = tasks.register<WebPage>("webPage") { page.set(rootProject.file("../trazo-rueda-color/index.html")) }
+val webPage = tasks.register<WebPage>("webPage") {
+    page.set(rootProject.file("../trazo-rueda-color/index.html"))
+    fonts.set(rootProject.file("../trazo-rueda-color/fonts"))
+}
 androidComponents {
     onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(webPage, WebPage::out) }
 }

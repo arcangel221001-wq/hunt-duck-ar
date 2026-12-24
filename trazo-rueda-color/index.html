@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Trazo estudio de dibujo</title>
-<meta name="claude:search" content="Trazo es un estudio de dibujo y edición de fotos para tablet con S Pen, instalable como app y para Android: dibujo 3D (tubos, cintas, exporta .glb), rueda de color con cuatro dedos, menú radial, gestos configurables, rechazo de la palma, pinceles con presión, importa pinceles .abr de Photoshop, formas rápidas con vértices editables, capas con máscaras, modos de fusión y estilos, selecciones (lazo, varita mágica), transformar, recortar, clonar, pincel corrector, degradados, texto, ajustes (niveles, curvas) y filtros. Parecida a Photoshop, Clip Studio Paint, Procreate o Krita.">
+<meta name="claude:search" content="Trazo es un estudio de dibujo y edición de fotos para tablet con S Pen, instalable como app y para Android: dibujo 3D (tubos, cintas, exporta .glb), rueda de color con cuatro dedos, menú radial, gestos configurables, rechazo de la palma, pinceles con presión, importa pinceles .abr de Photoshop, formas rápidas con vértices editables, capas con máscaras, modos de fusión y estilos, selecciones (lazo, varita mágica), transformar, recortar, clonar, pincel corrector, degradados, texto, ajustes (niveles, curvas) y filtros.">
 <meta name="theme-color" content="#232428">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -406,7 +406,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
 #rad.out .rw{animation:radOut .17s ease-in forwards}
 #rad.out{pointer-events:none}
 .rs{transition:background .15s,border-color .15s,transform .15s}.rs.hot{transform:scale(1.12)}
-/* rueda de color (como la de Concepts): se dibuja en un lienzo */
+/* rueda de color: se dibuja en un lienzo */
 #cw{position:fixed;inset:0;z-index:17;touch-action:none}
 #cw canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 .cwtl{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 12px;max-height:min(52vh,420px);overflow:auto;padding-right:4px;
@@ -981,7 +981,7 @@ function flScene(X,W,H,dpr,m,k,d){const kf=d.w+'x'+d.h+'|'+d.paper+d.paperOn+'|'
  if(!FL.c||FL.c.width!==d.w||FL.c.height!==d.h){FL.c=mkCanvas(d.w,d.h);FL.k=''}
  if(FL.k!==kf){const x=clr(FL.c);x.fillStyle=d.paperOn?d.paper:CK;x.fillRect(0,0,d.w,d.h);drawDoc(x,{live:true});rs(x);FL.k=kf}
  sceneBase(X,W,H,dpr,m,k,d);X.drawImage(FL.c,0,0)}
-function scene(X,W,H,dpr,m,k){const d=S.doc,lv=S.lv,Ls=d.layers,live=!!(lv&&D),calm=!S.mv&&!S.tf&&!S.pw&&!S.te&&!S.vs&&!S.qm&&Ls.length>1;let i=-1;
+function scene(X,W,H,dpr,m,k){const d=S.doc,lv=S.lv,Ls=d.layers,live=!!(lv&&D),calm=(!lv||live)&&!S.mv&&!S.tf&&!S.pw&&!S.te&&!S.vs&&!S.qm&&Ls.length>1;let i=-1;
  const vk=W+'x'+H+'|'+dpr+'|'+m.join(',')+'|',moving=vk!==VWK;VWK=vk;
  /* con fondo transparente y zoom de 2× o más el damero se dibuja suavizado: ahí se sigue como antes */
  if(moving&&calm&&!live&&(d.paperOn||k<2)&&!window.__noFL){flScene(X,W,H,dpr,m,k,d);return}
@@ -2640,8 +2640,8 @@ async function abrBuild(r,file){const id='s'+Date.now().toString(36)+Math.random
  for(let i=0;i<keys.length;i++){const k='t'+i;km.set(keys[i],k);tips[k]=await tipEncode(sm.get(keys[i]));if(i%10===9)setStatus('Preparando pinceles… '+Math.round((i+1)/keys.length*100)+' %')}
  const presets=list.map((p,j)=>({name:String(p.name||'').trim().slice(0,80)||base+' '+(j+1),tip:p.tip!=null?km.get(p.tip):null,hard:p.hard,size:p.size,sp:p.sp,ang:p.ang,rnd:p.rnd,fx:p.fx,fy:p.fy,dyn:p.dyn,pS:p.pS,pO:p.pO,min:p.min}));
  const o={id,name:base,file:String(file||'').slice(0,120),created:Date.now(),presets,tips};
- if(!BS.noDB)try{await IDB.put(o,'b')}catch(e){console.warn(e);BS.noDB=true}
- regImported(o);return o}
+ let kept=!BS.noDB;if(kept)try{await IDB.put(o,'b')}catch(e){console.warn(e);kept=false}
+ regImported(o);return{n:presets.length,kept}}
 /* qué es un archivo, por sus primeros bytes (h); si no alcanzan, por su nombre */
 function fileKind(h,name){const b=i=>i<h.length?h[i]:-1,w=i=>b(i)<<8|b(i+1),at=(i,t)=>{for(let k=0;k<t.length;k++)if(b(i+k)!==t.charCodeAt(k))return false;return true};
  let k=b(0)===239&&b(1)===187&&b(2)===191?3:0;while(b(k)===9||b(k)===10||b(k)===13||b(k)===32)k++;
@@ -2715,7 +2715,7 @@ async function zipAbrs(f,depth=0,o={abrs:[],other:0,arch:0,tpl:0,bad:0,enc:0,nod
   if(m===8)try{z=await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}catch(err){console.warn(err);o.bad++;continue}
   await zipAbrs(z,1,o)}
  return o}
-async function abrImport(fs){fs=fs.filter(Boolean);if(!fs.length)return;let tot=0,ok=0;const bad=[],fail=(t,x)=>bad.push({t,x});
+async function abrImport(fs){fs=fs.filter(Boolean);if(!fs.length)return;let tot=0,ok=0,kept=true;const bad=[],fail=(t,x)=>bad.push({t,x});
  const DL='Puede que no se haya terminado de descargar: prueba a descargarlo otra vez.';
  /* un .abr: {b: el archivo (Blob), m: 8 si viene comprimido en un .zip, us: su tamaño sin comprimir} */
  const one=async(src,name)=>{let r;
@@ -2725,7 +2725,7 @@ async function abrImport(fs){fs=fs.filter(Boolean);if(!fs.length)return;let tot=
    else if(m==='empty')fail('No trae pinceles',`«${name}» no trae pinceles que Trazo pueda usar.`);
    else fail('No se pudieron leer los pinceles',`«${name}» parece un archivo de pinceles de Photoshop, pero está dañado o incompleto. ${DL}`);
    return}
-  try{const o=await abrBuild(r,name);tot+=o.presets.length;ok++}
+  try{const o=await abrBuild(r,name);tot+=o.n;ok++;if(!o.kept)kept=false}
   catch(e){console.warn(e);if(e&&e.message==='empty')fail('No trae pinceles',`«${name}» no trae pinceles que Trazo pueda usar.`);
    else fail('No se pudieron preparar los pinceles',`No se pudieron preparar los pinceles de «${name}». Puede que falte espacio en el dispositivo.`)}};
  for(const f of fs){const name=String(f.name||'el archivo');
@@ -2755,7 +2755,7 @@ async function abrImport(fs){fs=fs.filter(Boolean);if(!fs.length)return;let tot=
    ||['Trazo no reconoce este archivo',`«${name}» no es un archivo de pinceles de Photoshop. Trazo importa pinceles .abr, o un .zip que los traiga.`];
   fail(W[0],W[1])}
  statusNow();
- if(ok){libRender();if(!$('#side').classList.contains('off'))setTab('B');toast((tot===1?'Se importó 1 pincel':`Se importaron ${tot} pinceles`)+(BS.noDB?'':' · quedan guardados en este dispositivo'))}
+ if(ok){libRender();if(!$('#side').classList.contains('off'))setTab('B');toast((tot===1?'Se importó 1 pincel':`Se importaron ${tot} pinceles`)+(kept?' · quedan guardados en este dispositivo':BS.noDB?'':' · no hay espacio para guardarlos: duran hasta que cierres Trazo'))}
  if(bad.length){if(!ok)$('#toast').classList.remove('on','act');let t=bad[0].t,body=bad[0].x;
   if(bad.length>1){t=ok?'Algunos archivos no se importaron':'No se importaron los pinceles';body=mk('div');for(const e of bad){const q=mk('p');q.textContent=e.x;body.append(q)}}
   dialog(t,body,[{t:'Entendido',c:'pri',v:true}])}}
@@ -4175,7 +4175,7 @@ function radMenu(path){const i=path.indexOf(' › '),m=path.slice(0,i),l=path.sl
  r.addEventListener('pointerup',end);r.addEventListener('pointercancel',end);r.addEventListener('contextmenu',e=>e.preventDefault())}
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('#cw').hidden){e.preventDefault();e.stopImmediatePropagation();cwClose()}else if(!$('#rad').hidden){e.preventDefault();e.stopImmediatePropagation();radBack()}},true);
 addEventListener('resize',()=>{if(!$('#rad').hidden)radDraw(false);if(!$('#cw').hidden){cwSize();cwKick()}});
-/* ---------- rueda de color (como la de Concepts) ----------
+/* ---------- rueda de color ----------
    Al centro, el color actual y el anterior. Alrededor: un anillo con la paleta y los colores recientes,
    un anillo de grises y las muestras en columnas, como un abanico. Se gira con el dedo (con inercia).
    Pestañas: MUESTRAS, HSL, RGB y cuentagotas. Entre el centro y los colores, un anillo fijo con herramientas.
@@ -4224,7 +4224,7 @@ function cwInner(){const pc=cwPalObj().c.filter(c=>HEX.test(c)).slice(0,24),rc=[
  pc.forEach((c,i)=>{out.push({a0:a,a1:a+sg,c,i});a+=sg});a=-150*dg;for(const c of rc){out.push({a0:a-9.6*dg,a1:a,c,i:-1});a-=9.6*dg}return out}
 const cwInA=(a,a0,a1)=>cwNorm(a-a0)<=cwNorm(a1-a0);
 /* medidas: «Tamaño» (OPT.cwS, %) escala toda la rueda; «Separación» (OPT.cwG, %) es el espacio entre el centro y los colores:
-   0 = lo más junto que dejan las pestañas, 100 = tan amplio como en Concepts. Las columnas se ajustan al radio que les toca. */
+   0 = lo más junto que dejan las pestañas, 100 = lo más amplio. Las columnas se ajustan al radio que les toca. */
 const cwUS=()=>clamp(Math.round(+OPT.cwS)||100,60,150),cwUG=()=>clamp(Math.round(+OPT.cwG)||0,0,100);
 function cwGeo(){const W=innerWidth,H=innerHeight,s=Math.max(.3,Math.max(.45,Math.min(1.2,Math.min(W,H)/1080))*cwUS()/100),u=v=>v*s,
   fs=Math.max(10,11.5*s),k=fs/(11.5*s),/* k > 1 cuando la letra no puede ser más chica: el centro se agranda para que quepan las pestañas */

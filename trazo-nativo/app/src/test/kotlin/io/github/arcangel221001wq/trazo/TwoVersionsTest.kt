@@ -171,6 +171,19 @@ class TwoVersionsTest {
         assertEquals(200, page.statusCode); assertEquals("text/html", page.mimeType)
         val html = String(body(page), Charsets.UTF_8)
         assertTrue("es la de Trazo", html.contains("TrazoAndroid") && html.contains("trazoRecibir"))
+        // las letras de los textos vienen con ella: todas las que pide la hoja de estilos, y con su tipo
+        assertTrue("la página las pide", html.contains("fonts/fonts.css"))
+        val css = st.serve(Uri.parse(FullStudio.BASE + "web/fonts/fonts.css"))!!
+        assertEquals(200, css.statusCode); assertEquals("text/css", css.mimeType)
+        val faces = Regex("url\\(([^)]+)\\)").findAll(String(body(css))).map { it.groupValues[1] }.toSet()
+        assertEquals(26, faces.size)
+        for (f in faces) {
+            val r = st.serve(Uri.parse(FullStudio.BASE + "web/fonts/" + f))!!
+            assertEquals(f, 200, r.statusCode); assertEquals("font/woff2", r.mimeType)
+            assertEquals(f, "wOF2", String(body(r), 0, 4, Charsets.ISO_8859_1))
+        }
+        for (bad in listOf("web/fonts/no-hay.woff2", "web/fonts/../index.html", "web/fonts/licencias/anton.txt", "web/fonts/%2e%2e/index.css"))
+            assertEquals(bad, 404, st.serve(Uri.parse(FullStudio.BASE + bad))!!.statusCode)
         // otras direcciones: nada (sin conexión), ni otros archivos de la app
         assertNull(st.serve(Uri.parse("https://ejemplo.com/web/index.html")))
         assertNull(st.serve(Uri.parse("http://appassets.androidplatform.net/web/index.html")))
