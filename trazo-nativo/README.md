@@ -36,8 +36,9 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 >   versión tablet, con 512 MB de memoria);
 > - **Android 10 virtual,** con la app reducida como se entrega: dibujar con lápiz, licuar, girar, instalarla encima sin perder
 >   dibujos, que Android la cierre a mitad de algo y volver; foto (de un archivo y de la cámara), PNG, PSD, compartir, guardar y
->   abrir .trazo; la tableta en vertical, la letra grande y «Atrás»; y la versión completa (WebView 113): dibujar, texto con el
->   teclado, 3D, abrir una foto, importar pinceles, exportar, y pasar el dibujo de una versión a la otra;
+>   abrir .trazo; la tableta en vertical, una ventana de media pantalla, la letra grande y «Atrás»; y la versión completa
+>   (WebView 113): dibujar, texto con el teclado, 3D, abrir una foto, importar pinceles, exportar, y pasar el dibujo de una
+>   versión a la otra;
 > - **Android 14 virtual:** la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y volver). La
 >   versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
 
