@@ -6,7 +6,7 @@ Abren `../index.html` en Chromium (con Playwright) y la usan de verdad: trazos c
 Hacen falta Node y Playwright: `npm install --no-save playwright && npx playwright install chromium`.
 
 ```
-node todas.js                          # todo, unos 3 minutos
+node todas.js                          # todo, un minuto y medio
 node correcciones.js                   # una prueba por cada error corregido
 node correcciones.js nueva W74         # solo las que se llamen así
 node correcciones.js vieja             # las mismas en la 2.7: la mayoría tiene que fallar

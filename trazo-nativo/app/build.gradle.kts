@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.arcangel221001wq.trazo2"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.7"
+        versionCode = 12
+        versionName = "2.8"
     }
 
     buildTypes {

@@ -1,22 +1,33 @@
-/* Corre todas las pruebas de la página, una tras otra: node todas.js */
-const { spawnSync } = require('child_process');
+/* Corre todas las pruebas de la página: node todas.js. Van en dos filas a la vez */
+const { spawn } = require('child_process');
 const fs = require('fs');
 const { SALIDA } = require('./h');
-const pasos = [
-  ['correcciones.js', 'nueva'],
-  ...(fs.existsSync(SALIDA + '/dorado-vieja.json') ? [] : [['dorado.js', 'vieja']]),
-  ['dorado.js', 'nueva'],
-  ['comparar.js'],
-  ['azar.js', '110', '1', '40'],
-  ['azar.js', '40', '5000', '60', '--d3'],
+const filas = [
+  [['correcciones.js', 'nueva'], ...(fs.existsSync(SALIDA + '/dorado-vieja.json') ? [] : [['dorado.js', 'vieja']]), ['dorado.js', 'nueva'], ['comparar.js']],
+  [
+    ['azar.js', '110', '1', '40'],
+    ['azar.js', '40', '5000', '60', '--d3'],
+  ],
 ];
 let mal = 0;
-for (const p of pasos) {
-  const r = spawnSync('node', p, { cwd: __dirname, encoding: 'utf8' });
-  const sinExplicar = p[0] === 'comparar.js' && !/ 0 sin explicar/.test(r.stdout);
-  if (r.status || sinExplicar) mal++;
-  console.log(`\n$ node ${p.join(' ')}`);
-  console.log(r.status || sinExplicar ? r.stdout + r.stderr : r.stdout.trim().split('\n').pop());
-}
-console.log(mal ? `\n${mal} con problemas` : '\nTodo en orden');
-process.exitCode = mal ? 1 : 0;
+const correr = p =>
+  new Promise(listo => {
+    const h = spawn('node', p, { cwd: __dirname, stdio: ['ignore', 'pipe', 'pipe'] });
+    let t = '';
+    h.stdout.on('data', d => (t += d));
+    h.stderr.on('data', d => (t += d));
+    h.on('close', cod => {
+      const falla = cod !== 0 || (p[0] === 'comparar.js' && !/ 0 sin explicar/.test(t));
+      if (falla) mal++;
+      console.log(`\n$ node ${p.join(' ')}\n${falla ? t : t.trim().split('\n').pop()}`);
+      listo();
+    });
+  });
+Promise.all(
+  filas.map(async f => {
+    for (const p of f) await correr(p);
+  }),
+).then(() => {
+  console.log(mal ? `\n${mal} con problemas` : '\nTodo en orden');
+  process.exitCode = mal ? 1 : 0;
+});

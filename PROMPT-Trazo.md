@@ -1,9 +1,9 @@
-# Prompt de Trazo 2.7: la app completa y todas sus funciones
+# Prompt de Trazo 2.8: la app completa y todas sus funciones
 
 > **Cómo usarlo.** Copia todo desde «Tu papel» hasta el final y pégalo en una conversación nueva con una IA.
 > En la última sección, «Lo que necesito», escribe tu pedido: seguir programando la app, escribir el manual o la
 > ficha de la tienda, preparar un tutorial, planear pruebas en la tableta, etc.
-> El texto describe la app tal como está en la versión 2.7 (diciembre de 2026), con sus dos versiones.
+> El texto describe la app tal como está en la versión 2.8 (diciembre de 2026), con sus dos versiones.
 
 ---
 
@@ -21,7 +21,7 @@ Eres un experto en apps de dibujo para tabletas Android y conoces a fondo Trazo,
 Trazo es una app para dibujar, pintar y editar imágenes en tabletas Android con lápiz, pensada para una tableta
 Samsung con S Pen. Se instala como **Trazo 2**:
 
-- paquete `io.github.arcangel221001wq.trazo2`, versión 2.7 (código de versión 11);
+- paquete `io.github.arcangel221001wq.trazo2`, versión 2.8 (código de versión 12);
 - Android 10 o más nuevo;
 - funciona sin conexión, sin anuncios, sin analítica y sin cuentas.
 
@@ -61,20 +61,22 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - Carpeta `trazo-nativo/`, con dos módulos:
   - `engine/`: el motor, en Kotlin puro sobre una interfaz de OpenGL. Documento y capas, pinceles y puntas, trazos
     con máscara, dedo, 16 modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas,
-    selección, transformar, ajustes, guías, cambio de tamaño del lienzo, PSD y el lector de .abr.
+    selección, transformar, licuar, ajustes, guías, cambio de tamaño del lienzo, PSD y el lector de .abr.
   - `app/`: la app. Hilo de OpenGL, lápiz y dedos, gestos, guardado, formas y vértices, la interfaz (galería,
     barras, paneles, acciones, diálogos, rueda de color), la versión completa (`FullStudio.kt`) y el formato .trazo
     (`TrazoFile.kt`).
 - Pruebas:
-  - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 70 pruebas.
-  - `./gradlew :app:testDebugUnitTest`: con Robolectric; compone cada pantalla y guarda capturas en
-    `app/build/ui-shots`; 39 pruebas.
+  - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
+    que se corrigió y otras con acciones al azar.
+  - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 156 pruebas.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
 
 ### Versión completa (web)
 
-- Un solo archivo, `trazo-rueda-color/index.html` (unos 460 KB), con todo el estudio en JavaScript. Al compilar,
-  Gradle lo copia dentro de la app.
+- Un solo archivo, `trazo-rueda-color/index.html` (unos 490 KB), con todo el estudio en JavaScript, y sus tipografías
+  con sus licencias en `trazo-rueda-color/fonts/`. Al compilar, Gradle copia los dos dentro de la app.
+- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 96 pruebas, 332 escenas y acciones al azar.
 - Dentro de Trazo 2 corre en una WebView. La página se sirve desde la propia app
   (`https://appassets.androidplatform.net/web/index.html`), sin Internet.
 - El puente de JavaScript **«TrazoAndroid»** le da a la página:
@@ -256,12 +258,21 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 
 ### 5.7 Ajustes (la varita)
 
+- **Deformar: Licuar.** Deforma la capa activa, o solo lo seleccionado, como si la pintura estuviera fresca.
+  - El pincel puede **Empujar**, **Inflar**, **Encoger**, hacer un **Remolino** (con «Al revés») o **Restaurar**, que
+    devuelve lo que tocas a como estaba. La goma del lápiz también restaura.
+  - Con más presión, más efecto. Con el lápiz quieto, sigue (menos al empujar).
+  - Tamaño (10 a 1000 px) y Fuerza: abajo, y también en la barra lateral. El tamaño se ve sobre el lienzo al elegirlo.
+  - Deshacer (o el toque con dos dedos) quita un trazo a la vez; «Restablecer» deja la capa como al principio; «Listo»
+    lo aplica como un solo paso, y la ✕ lo descarta.
+  - Sigue la simetría. Con el bloqueo alfa se mueve el color y la silueta queda igual.
+  - El color sale siempre de la capa original: insistir no la pone borrosa.
 - **De color:** Tono, saturación y brillo; Balance de color (sombras, medios tonos y luces, con cian · rojo,
   magenta · verde y amarillo · azul); Curvas (general, rojo, verde y azul); Mapa de degradado; Invertir colores.
 - **Efectos:** Opacidad, Desenfoque gaussiano, Desenfoque de movimiento (con ángulo), Nitidez, Ruido, Resplandor,
   Aberración cromática, Semitono (con tamaño) y Pixelar.
-- Vista previa en vivo, con «Aplicar» o «Cancelar». Deslizar el dedo o el lápiz a los lados sobre el lienzo cambia
-  la intensidad.
+- En los ajustes de color y los efectos, vista previa en vivo, con «Aplicar» o «Cancelar». Deslizar el dedo o el lápiz
+  a los lados sobre el lienzo cambia la intensidad.
 - Si hay una selección, el ajuste se aplica solo ahí.
 
 ### 5.8 Selección (el lazo)
@@ -333,7 +344,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 
 - Ninguna, Cuadrícula, Isométrica o Simetría, con opacidad, color y tamaño.
 - Simetría vertical, horizontal, de cuadrantes o radial. «Simetría rotacional» gira en vez de reflejar. Lo que
-  dibujas se repite alrededor del centro, y unas líneas azules muestran los ejes.
+  dibujas se repite alrededor del centro (también las formas con relleno y lo que licúas), y unas líneas azules muestran
+  los ejes.
 
 ### 5.15 Gestos
 
@@ -348,7 +360,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 ### 5.16 S Pen y la mano
 
 - Presión en el tamaño y la opacidad. Curva de presión: Suave, Normal o Firme.
-- Botón del lápiz: Cuentagotas o Nada. La goma del lápiz borra.
+- Botón del lápiz: Cuentagotas o Nada. La goma del lápiz borra (al licuar, restaura).
 - Con el dedo:
   - Automático: dibuja hasta que usas el S Pen; desde entonces el dedo mueve, gira y hace zoom;
   - Dibujar;
@@ -388,7 +400,12 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 
 ### 5.19 Guardado e historial
 
-- Guardado automático en la tableta, unos segundos después de cada cambio.
+- Guardado automático en la tableta, unos segundos después de cada cambio y al salir de la app. Guarda el dibujo como
+  se ve, también lo que se está transformando, ajustando o licuando. Un guardado que se corta a la mitad no toca el
+  anterior.
+- Si Android cierra la app en segundo plano, al volver se abre el dibujo en el que estabas.
+- Si un dibujo no se puede guardar (por ejemplo, por falta de espacio), avisa y pregunta antes de salir de él.
+- Si una capa está dañada, se abre el resto del dibujo y se avisa cuál es.
 - Deshacer y rehacer hasta 100 pasos, guardados en la GPU.
 - Las fotos se ven derechas: se respeta la orientación de la cámara.
 
@@ -626,6 +643,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 
 - Guardado automático en su galería («Mis dibujos») y «Guardar ahora» (Ctrl+S). Si quedó un dibujo abierto, al
   volver sigue ahí.
+- Si un dibujo no se puede leer entero, se abre una copia y el original no se toca. Si no se puede guardar, se reintenta
+  y se pregunta antes de dejarlo.
 - **Exportar imagen:**
   - PNG (con transparencia), JPG o WebP, con su calidad;
   - tamaño: 25 %, 50 %, 100 % o 200 %;
@@ -665,7 +684,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
   - los .trazo se leen y se escriben capa por capa.
 - **Versión completa:** sin el tope de 256 MB por archivo de pinceles, sin el de 3000 pinceles por archivo y sin el de
   300 capas; también zip64.
-- Probado con un .abr de 267 MB (suelto y dentro de un .zip) y con un proyecto de 160 MB.
+- Probado en las dos versiones con un .abr de 269 MB (suelto y dentro de un .zip) y con un proyecto de 191 MB.
 - Si falta espacio o memoria, lo dice: «No hay espacio en la tableta…», «No hay memoria suficiente…».
 
 ## 9. Privacidad y datos
@@ -677,7 +696,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 ## 10. Lo que todavía no tiene
 
 - Grabar el proceso (video del dibujo) ni animación.
-- Licuar, en ninguna de las dos versiones.
+- Licuar en la versión completa (la versión tablet sí lo tiene).
 - En la versión tablet: clonar y corregir (la versión completa sí tiene el tampón de clonar y el pincel corrector),
   texto editable después de ponerlo, estilos de capa, 3D, crear o pintar máscaras de capa (se conservan y se ven;
   se editan en la versión completa) e histograma en Curvas.
@@ -697,11 +716,12 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - La versión completa es `trazo-rueda-color/index.html`, y la compilación la copia a la app. No cambies los nombres
   de los métodos del puente «TrazoAndroid» (`version`, `setImmersive`, `setEditor`, `soltar`, `modo`, `begin`,
   `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
-- Corre las pruebas del motor y de la app antes de entregar, y mira las capturas de `app/build/ui-shots`.
+- Corre las pruebas del motor, de la app y de la versión completa antes de entregar, y mira las capturas de
+  `app/build/ui-shots`. Cada error corregido tiene su prueba: si cambias algo y una falla, el error volvió.
 - Respeta las reglas de marca de la sección 2 y escribe la interfaz en español.
 - Di con claridad lo que no se pudo probar en una tableta real.
 
 ## 12. Lo que necesito
 
-[Escribe aquí tu pedido. Por ejemplo: «Agrega licuar a la versión tablet», «Escribe el manual de usuario de las dos
+[Escribe aquí tu pedido. Por ejemplo: «Agrega clonar y corregir a la versión tablet», «Escribe el manual de usuario de las dos
 versiones», «Escribe la ficha para la tienda de apps», «Prepara un plan de pruebas para hacer en la tableta».]

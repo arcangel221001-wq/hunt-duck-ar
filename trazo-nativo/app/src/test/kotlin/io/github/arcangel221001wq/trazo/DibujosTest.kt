@@ -14,6 +14,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
 
 /**
  * Los dibujos en el disco, con el motor de verdad: pintar, guardar, salir y volver a abrir. Lo que se ve al volver tiene que ser
@@ -72,6 +75,53 @@ class DibujosTest {
         val l = m.rt.get { e -> e.info().layers[1] }
         assertEquals(.5f, l.opacity, 0f); assertEquals(Blend.MULTIPLY, l.blend); assertTrue(l.locked)
         assertEquals(1, m.store.list().size)
+    }
+
+    /** Una carpeta tal como la dejaba la 2.7: se abre igual, y guardarla con esta versión no le quita nada. */
+    @Test fun unDibujoGuardadoPorLa27() {
+        val w = 40; val h = 30
+        val d = dir("lxyz12abc").also { it.mkdirs() }
+        /** RGBA premultiplicado, por filas, comprimido con zlib. */
+        fun bin(name: String, px: (Int, Int) -> List<Int>) = DeflaterOutputStream(File(d, name).outputStream(), Deflater(1)).use { o ->
+            for (y in 0 until h) for (x in 0 until w) px(x, y).forEach(o::write)
+        }
+        val back = { x: Int, y: Int -> listOf(x * 6, y * 8, 200, 255) }
+        val glaze = { x: Int, _: Int -> if (x < 20) listOf(20, 60, 100, 128) else listOf(0, 0, 0, 0) }
+        val mask = { _: Int, y: Int -> List(4) { if (y < 10) 255 else 90 } }
+        val text = { x: Int, y: Int -> if (x in 5..12 && y in 5..12) listOf(10, 20, 30, 255) else listOf(0, 0, 0, 0) }
+        bin("L1.bin", back); bin("L4.bin", glaze); bin("M4.bin", mask); bin("L7.bin", text)
+        val extra = """{"text":{"s":"Hola","f":"Caveat","z":40},"fx":{"ds":{"on":true,"d":8}},"em":false}"""
+        File(d, "doc.json").writeText("""{"app":"trazo","native":1,"v":2,"name":"De antes","w":40,"h":30,"dpi":300,"paper":"#f0e0d0","paperOn":false,"cur":1,
+            "created":1700000000000,"updated":1700000001000,"view":{"s":2,"r":0.5,"f":-1,"cx":12,"cy":9,"fit":false},"layers":[
+            {"id":1,"name":"Fondo","op":1,"vis":true,"blend":"source-over","lock":false,"clip":false,"file":"L1.bin"},
+            {"id":4,"name":"Sombras","op":0.5,"vis":true,"blend":"multiply","lock":true,"clip":true,"file":"L4.bin","locked":true,"mask":{"on":true,"file":"M4.bin"}},
+            {"id":7,"name":"Título","op":1,"vis":false,"blend":"screen","lock":false,"clip":false,"file":"L7.bin","extra":${JSONObject.quote(extra)}}]}""")
+
+        val meta = m.store.list().single()
+        assertEquals(listOf("De antes", 40, 30), listOf(meta.name, meta.w, meta.h))
+        fun check(where: String) {
+            open(d.name)
+            m.rt.get { e ->
+                fun same(what: String, px: ByteBuffer, want: (Int, Int) -> List<Int>) {
+                    for (y in 0 until h) for (x in 0 until w) assertEquals("$where: $what en $x,$y", want(x, y), List(4) { px.get((y * w + x) * 4 + it).toInt() and 255 })
+                }
+                val (a, b, c) = e.doc.layers
+                same("fondo", e.readLayer(a), back); same("sombras", e.readLayer(b), glaze); same("título", e.readLayer(c), text); same("máscara", b.mask!!.read(), mask)
+                assertEquals(listOf("Fondo", "Sombras", "Título"), e.doc.layers.map { it.name })
+                assertEquals(listOf(.5f, Blend.MULTIPLY, true, true, true, true, true), listOf(b.opacity, b.blend, b.lockAlpha, b.clip, b.locked, b.maskOn, b.visible))
+                assertEquals(listOf(Blend.SCREEN, false), listOf(c.blend, c.visible))
+                assertEquals(listOf(1, 300f, 0xF0E0D0, false, 1700000000000), listOf(e.doc.cur, e.doc.dpi, e.doc.paper, e.doc.paperOn, e.doc.created))
+                val v = e.view.saved()
+                assertEquals(listOf(2f, .5f, -1f, false), listOf(v.s, v.r, v.f, v.fitted)); assertEquals(12f, v.cx, .01f); assertEquals(9f, v.cy, .01f)
+            }
+        }
+        check("como estaba")
+        save(); home()
+        check("guardado con esta versión")
+        // el texto y los estilos de la versión completa siguen ahí
+        val now = JSONObject(File(d, "doc.json").readText()).getJSONArray("layers").getJSONObject(2)
+        assertEquals("Hola", JSONObject(now.getString("extra")).getJSONObject("text").getString("s"))
+        assertEquals(8, JSONObject(now.getString("extra")).getJSONObject("fx").getJSONObject("ds").getInt("d"))
     }
 
     /** Las capas de un dibujo abierto se numeran de nuevo: guardar otra vez no puede perder ninguna. */

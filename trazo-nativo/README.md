@@ -9,37 +9,86 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2». La app «Trazo» de antes (la web sola) ya no hace
   falta: su versión completa viene dentro (ver abajo cómo pasar los dibujos).
-- La 2.7 se instala **encima de la 2.6.1, la 2.6, la 2.5, la 2.4, la 2.3, la 2.2.1, la 2.2, la 2.1.1, la 2.1 o la 2.0** (misma firma) y conserva los dibujos y los pinceles propios.
+- La 2.8 se instala **encima de la 2.7 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
+  dibujos y los pinceles propios.
 
-> **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real. Las pruebas de la computadora son:
-> - el motor de dibujo en una GPU por software (Mesa llvmpipe), 70 pruebas;
+> **Importante:** esta versión se compiló y se probó en la computadora. No se probó en una tableta real ni con pinceles
+> reales de Photoshop. Las pruebas de la computadora son:
+> - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
+>   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
+>   control que detiene la prueba si se usa mal OpenGL;
+> - **la app, 156 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+>   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
+>   reinicie la GPU, que otra app mande un archivo mientras dibujas;
+> - **la versión completa, 96 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
+>   (`../trazo-rueda-color/pruebas/LEEME.md`);
+> - **contra la 2.7:** 882 imágenes del motor (853 idénticas; las demás son errores corregidos o redondeos de 1 a 3 niveles) y
+>   86 capturas de la interfaz;
 > - la lectura de pinceles de Photoshop (.abr), comparada campo por campo y píxel por píxel con otro lector de código
 >   abierto (ag-psd), con archivos .abr de prueba de cada versión del formato hechos para eso (`engine/src/test/abr-fixtures`),
->   y con archivos cortados o dañados al azar, con otras versiones y subversiones y con secciones corridas.
->   **No se probó con pinceles reales de Photoshop;**
-> - en la app, abrir cada archivo por su contenido desde «Importar» en la galería, desde Pinceles y desde otra app:
->   un .abr sin nombre, un .zip con los .abr en carpetas o en otro .zip, nombres hechos en Windows, y los avisos de
->   un .rar, un .psd, una imagen, pinceles de otra app y un archivo dañado;
-> - en la app, importar un .abr y un .zip con varios (abiertos desde otra app o compartidos), los grupos, el aviso,
->   cambiar el nombre y eliminar un grupo, y que todo siga al volver a abrir la app;
-> - capturas de todas las pantallas de la interfaz con Robolectric, y una prueba de guardar, compartir, importar y borrar
->   pinceles propios;
-> - en la interfaz: fijar, plegar y soltar los paneles, cómo se reparten el alto, y los botones junto al vértice;
-> - mover, agrandar y despegar paneles con arrastres simulados, y la geometría (pegarse a los bordes, girar la
->   tableta, que entren en la pantalla, guardar y leer el lugar);
-> - en el motor, que leer de la GPU sin esperarla (PBO y valla) da los mismos píxeles y las mismas miniaturas, y que
->   abrir otro dibujo descarta lo que venía en camino;
-> - en la app, las medidas del indicador (cuadros por segundo, muestras del lápiz), la elección del modo de pantalla
->   con más Hz, que la ventana lo pida al abrirse y que mover la vista no reemplace el estado del documento;
-> - las dos versiones (13 pruebas): pasar de una a otra y abrir en la última que se usó, el «atrás» de la versión
->   completa, la página servida desde la app (y nada fuera de ella), su puente (guardar en Imágenes o Descargas,
->   compartir, pantalla completa, pasar el dibujo por partes, cancelar), la página que se cierra y vuelve, los
->   archivos de otras apps, y el .trazo escrito y leído por partes (420 capas);
-> - el .trazo entre las dos versiones, en los dos sentidos: uno escrito por la versión tablet se abre en la versión
->   completa (en Chromium, con un puente de prueba) con sus capas, máscaras y píxeles, y uno guardado por la versión
->   completa se lee en la versión tablet (`app/src/test/resources/trazo/completa.trazo`);
-> - sin tope de tamaño: un .abr de 267 MB (solo y dentro de un .zip) y un proyecto de 160 MB, leídos por partes en
->   la versión completa.
+>   y con archivos cortados o dañados al azar;
+> - el .trazo entre las dos versiones, en los dos sentidos, y los dibujos tal como los guardaba la 2.7, abiertos y vueltos a
+>   guardar con la 2.8;
+> - archivos grandes, en las dos versiones: un .abr de 269 MB (solo y dentro de un .zip) y un proyecto de 191 MB (en la
+>   versión tablet, con 512 MB de memoria).
+
+## Novedades de la 2.8: licuar, y todo el código rehecho
+
+### Licuar (versión tablet)
+
+- **Dónde está:** la varita → **Licuar**. Deforma la capa activa, o solo lo seleccionado, como si la pintura estuviera fresca.
+- **Qué hace el pincel:** **Empujar**, **Inflar**, **Encoger**, **Remolino** (con «Al revés») y **Restaurar**, que devuelve lo
+  que tocas a como estaba. Con más presión, más efecto; con el lápiz quieto, sigue (menos al empujar).
+- **Tamaño** (10 a 1000 px) y **Fuerza:** abajo, y también en la barra lateral. El tamaño se ve sobre el lienzo al elegirlo.
+- **Deshacer** quita un trazo a la vez; «Restablecer» deja la capa como al principio, y «Listo» lo aplica como un solo paso.
+- La goma del lápiz restaura. Con la simetría, deforma todos los lados. Con el bloqueo alfa, se mueve el color y la silueta
+  queda igual.
+- El color sale siempre de la capa original: por más que insistas, no se va poniendo borrosa.
+
+### El código, de nuevo
+
+Se volvió a escribir la app entera, buscando errores: el motor, la versión tablet y la versión completa. Las funciones, los
+nombres, los ajustes guardados, los dibujos y los archivos son los mismos. Cada error corregido tiene una prueba para que no
+vuelva.
+
+**Errores que podían hacer perder parte de un dibujo:**
+
+- Versión tablet:
+  - borrar una capa, volver a abrir el dibujo y seguir dibujando podía dejar **otra** capa vacía;
+  - borrar una capa, esperar a que se guardara solo y deshacer: al volver a abrir, la capa estaba vacía;
+  - si faltaba espacio o la app se cerraba a mitad de un guardado, podían quedar capas viejas y nuevas mezcladas. Ahora el
+    guardado anterior queda entero hasta que el nuevo está completo;
+  - una sola capa dañada no dejaba abrir el dibujo. Ahora se abre lo demás, y avisa cuál es;
+  - combinar hacia abajo perdía píxeles con capas recortadas, y no respetaba ni las ocultas ni las bloqueadas;
+  - difuminar en diagonal borraba partes de la capa;
+  - voltear o cambiar el tamaño del lienzo no guardaba las máscaras.
+- Versión completa:
+  - si la imagen de una capa no se podía leer, el guardado siguiente la perdía para siempre. Ahora se abre una copia y el
+    original no se toca;
+  - lo que no se pudo guardar por falta de espacio se perdía al cambiar de dibujo. Ahora se reintenta, y avisa;
+  - cambiar el tamaño del lienzo mientras se guardaba mezclaba capas de dos tamaños.
+
+**Otros errores corregidos que se notan:**
+
+- Versión tablet: achicar mucho (transformar o cambiar el tamaño) dejaba dientes; las formas con relleno no se repetían con la
+  simetría; difuminar metía transparencia desde la orilla del lienzo y no respetaba el bloqueo alfa; al apoyar un segundo dedo,
+  una forma o una selección hecha con el dedo quedaba vacía; la palma podía volver «perfecta» una forma; si Android reiniciaba
+  la GPU, el lienzo quedaba negro; al volver desde «Recientes» a un archivo que había mandado otra app, se importaba otra vez.
+- Versión completa: las nueve tipografías no venían dentro de la app (sus archivos habían quedado fuera); un ajuste abierto
+  dejaba cambiar la capa por detrás; un toque que Android cancelaba (la palma) quedaba pintado; si se perdía el final de un
+  trazo, no se podía volver a dibujar; desenfocar, difuminar y los filtros volvían transparentes las orillas; el texto recién
+  escrito podía quedar fuera de lo que se exportaba o se pasaba a la versión tablet.
+
+### Lo que cambia al usarla
+
+- **Lo que está a medias también se guarda solo:** si Android cierra la app mientras transformas, ajustas o licúas, al volver
+  está como se veía. También sale en lo que exportas.
+- Si Android cerró la app en segundo plano, al volver se abre el dibujo en el que estabas.
+- Si un dibujo no se puede guardar, Trazo pregunta antes de salir de él.
+- «Cortar y pegar» es un solo paso de deshacer, y las formas con relleno se repiten con la simetría.
+- En la versión completa: pintar sobre un texto es un solo paso de deshacer; los toques de un dedo valen al levantarlo (así un
+  gesto de dos dedos no deja manchas); lo que se agrega dentro de un grupo de recorte queda recortado, y lo que se agrega sobre
+  su base va encima del grupo.
 
 ## Novedades de la 2.7: una app, dos versiones
 
@@ -298,18 +347,24 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 
 | Carpeta | Qué hay |
 |---|---|
-| `engine/` | El motor, en Kotlin puro sobre una interfaz de OpenGL: documento y capas, pinceles, trazos con máscara, dedo, modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas, selección, transformar, ajustes, guías, cambio de tamaño del lienzo y PSD. |
+| `engine/` | El motor, en Kotlin puro sobre una interfaz de OpenGL: documento y capas, pinceles, trazos con máscara, dedo, modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas, selección, transformar, licuar, ajustes, guías, cambio de tamaño del lienzo y PSD. |
 | `app/` | La app de Android: hilo de OpenGL, entrada del lápiz y de los dedos, gestos, guardado, formas y vértices, interfaz (galería, barras, paneles, acciones, diálogos, rueda de color de 4 dedos). |
 | `app/…/FullStudio.kt` | La versión completa: la WebView con la página de `../trazo-rueda-color/index.html` (se copia dentro de la app al compilar) y el puente «TrazoAndroid» (guardar, compartir, pantalla completa, pasar archivos). |
 | `app/…/TrazoFile.kt` | El formato .trazo (el mismo en las dos versiones), leído y escrito por partes. |
+| `app/…/Store.kt` | Los dibujos en la tableta. Una capa que cambió va siempre a un archivo nuevo, y `doc.json` se reemplaza al final: un guardado a medias nunca rompe el anterior. |
+| `../trazo-rueda-color/` | La versión completa (`index.html`), sus tipografías con sus licencias (`fonts/`) y sus pruebas (`pruebas/`). |
 
 ## Compilar y probar
 
 ```sh
 ./gradlew :engine:test              # motor en GPU real (EGL sin ventana + llvmpipe)
-./gradlew :app:testDebugUnitTest    # compone cada pantalla y guarda capturas en app/build/ui-shots
+./gradlew :app:testDebugUnitTest    # usa la app, compone cada pantalla y guarda capturas en app/build/ui-shots
 ./gradlew assembleRelease           # APK sin firmar en app/build/outputs/apk/release
+node ../trazo-rueda-color/pruebas/todas.js   # la versión completa, en Chromium
 ```
+
+Las dos primeras dibujan con Mesa: hacen falta `libegl1`, `libegl-mesa0` y `libgles2`. Si el proceso de las pruebas se cierra
+solo (código 132), prueba con `GALLIUM_OVERRIDE_CPU_CAPS=avx`: algunas computadoras anuncian instrucciones que no tienen.
 
 La compilación toma la versión completa de `../trazo-rueda-color/index.html` (la página de Trazo de este mismo
 repositorio).
@@ -331,7 +386,7 @@ repositorio).
 ## Qué falta
 
 - grabar el proceso (video del dibujo) y animación;
-- licuar, clonar y corregir;
+- clonar y corregir (la versión completa sí);
 - importar pinceles de otras apps de dibujo (.brush, .brushset); los de Photoshop (.abr) y los de Trazo (.trazopincel) sí;
 - texto que se pueda editar después (ahora se vuelve imagen al ponerlo);
 - histograma en Curvas;
