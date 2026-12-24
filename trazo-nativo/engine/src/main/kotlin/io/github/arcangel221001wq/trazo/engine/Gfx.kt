@@ -29,6 +29,8 @@ class Gfx(val gl: GL) {
     val adj by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.ADJ_FS) }
     val mixFx by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.MIX_FS) }
     val warp by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.WARP_FS) }
+    val liquify by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.LIQUIFY_FS) }
+    val liquified by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.LIQUIFIED_FS) }
     val grid by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.GRID_FS) }
     val any by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.ANY_FS) }
 

@@ -76,12 +76,15 @@ internal class ScreenPainter(private val e: Engine) {
         }
     }
 
-    /** El contorno del pincel bajo el lápiz que flota. */
+    /** El contorno del pincel: bajo el lápiz que flota y, al licuar, también mientras se arrastra. */
     private fun cursor() {
-        val x = e.hoverX; val y = e.hoverY
-        if (x.isNaN() || e.stroking || !Brushes.isBrush(e.tool)) return
-        val b = e.brushes[e.tool] ?: Brushes.def(e.tool).defaults
-        val r = max(b.size / 2f * e.view.s, 1.5f)
+        val liq = e.liq.takeIf { e.liquifying }
+        val drag = liq?.down == true
+        val x = if (drag) over.sx(liq.x, liq.y) else e.hoverX
+        val y = if (drag) over.sy(liq.x, liq.y) else e.hoverY
+        if (x.isNaN() || e.stroking || (liq == null && !Brushes.isBrush(e.tool))) return
+        val size = if (liq != null) e.liquify.size else (e.brushes[e.tool] ?: Brushes.def(e.tool).defaults).size
+        val r = max(size / 2f * e.view.s, 1.5f)
         over.ring(x, y, r, 3f, 0f, 0f, 0f, .5f)
         over.ring(x, y, r, 1.2f, 1f, 1f, 1f, .92f)
     }

@@ -294,6 +294,114 @@ void main(){
   o = c;
 }"""
 
+    /**
+     * Licuar, un paso del pincel sobre el mapa. El mapa dice, para cada punto, cuánto hay que correrse (px del documento) para
+     * encontrar su color en la capa original. Primero se ve de dónde viene ahora ese punto, y se le suma lo que ahí ya estaba
+     * corrido. Fuera del pincel no se toca nada. (gl_FragCoord y no v_t: así el resultado no depende del rectángulo que se dibuja.)
+     *
+     * Cada número va en dos partes que se suman: un múltiplo de 4 (xy) y lo que falta (zw, de −2 a 2). Así, con media precisión se
+     * guardan milésimas de píxel aunque el desplazamiento sea de miles.
+     * u_mode: 0 empujar (u_v: cuánto), 1 inflar, 2 encoger, 3 remolino, 4 restaurar (u_a: cuánto). u_map: solo la zona u_lo..u_hi.
+     */
+    const val LIQUIFY_FS = """#version 300 es
+precision highp float;
+uniform highp sampler2D u_map;
+uniform vec2 u_lo;
+uniform vec2 u_hi;
+uniform float u_scale;
+uniform int u_mode;
+uniform vec2 u_c;
+uniform float u_r;
+uniform vec2 u_v;
+uniform float u_a;
+out vec4 o;
+vec2 at(vec2 i){
+  vec4 d = texelFetch(u_map, ivec2(clamp(i, u_lo, u_hi) - u_lo), 0);
+  return d.xy + d.zw;
+}
+vec2 moved(vec2 q){
+  vec2 t = q / u_scale - 0.5;
+  vec2 i = floor(t);
+  vec2 f = t - i;
+  return mix(mix(at(i), at(i + vec2(1.0, 0.0)), f.x), mix(at(i + vec2(0.0, 1.0)), at(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main(){
+  vec2 q = gl_FragCoord.xy * u_scale;
+  vec2 p = q - u_c;
+  float t = length(p) / u_r;
+  if (t >= 1.0) discard;
+  float w = (1.0 - t * t) * (1.0 - t * t);
+  vec2 d = vec2(0.0);
+  if (u_mode == 0) d = -u_v * w;
+  else if (u_mode == 1) d = -p * u_a * w;
+  else if (u_mode == 2) d = p * u_a * w;
+  else if (u_mode == 3) { float s = sin(u_a * w); float c = cos(u_a * w); d = vec2(c * p.x + s * p.y, c * p.y - s * p.x) - p; }
+  d += moved(q + d);
+  if (u_mode == 4) {
+    d *= 1.0 - min(1.0, u_a * w);
+    if (max(abs(d.x), abs(d.y)) < 0.01) d = vec2(0.0);
+  }
+  d = clamp(d, -8000.0, 8000.0);
+  vec2 k = floor(d / 4.0 + 0.5) * 4.0;
+  o = vec4(k, d - k);
+}"""
+
+    /**
+     * Licuar: la capa original vista por el mapa. Donde el mapa es 0 sale el píxel tal cual. Más allá del borde del lienzo se repiten
+     * los últimos píxeles. Con u_lock, el color se mueve pero la transparencia no cambia.
+     * Donde el dibujo quedó apretado, cada píxel abarca varios de la original. Si es sobre todo a lo largo, se promedian varias
+     * muestras en esa dirección en lugar de tomar una más borrosa: así las líneas que cruzan siguen nítidas.
+     */
+    const val LIQUIFIED_FS = """#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform highp sampler2D u_map;
+uniform sampler2D u_sel;
+uniform int u_hasSel;
+uniform int u_lock;
+uniform vec2 u_size;
+uniform vec2 u_last;
+uniform float u_scale;
+out vec4 o;
+vec2 at(vec2 i){
+  vec4 d = texelFetch(u_map, ivec2(clamp(i, vec2(0.0), u_last)), 0);
+  return d.xy + d.zw;
+}
+void main(){
+  vec2 p = gl_FragCoord.xy;
+  vec2 d;
+  if (u_scale == 1.0) d = at(floor(p));
+  else {
+    vec2 t = p / u_scale - 0.5;
+    vec2 i = floor(t);
+    vec2 f = t - i;
+    d = mix(mix(at(i), at(i + vec2(1.0, 0.0)), f.x), mix(at(i + vec2(0.0, 1.0)), at(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec4 a = texelFetch(u_src, ivec2(p), 0);
+  vec2 s = p + d;
+  vec2 x = dFdx(s);
+  vec2 y = dFdy(s);
+  float k = dot(x, x) + dot(y, y);
+  float c = 2.0 * abs(x.x * y.y - x.y * y.x);
+  float u = sqrt(k + c);
+  float v = sqrt(max(k - c, 0.0));
+  float len = (u + v) * 0.5;
+  float wid = (u - v) * 0.5;
+  float n = clamp(ceil(len / max(wid, 1.0) - 0.5), 1.0, 8.0);
+  float lod = max(0.0, log2(max(wid, len / n)) - 0.5);
+  vec2 go = vec2(0.0);
+  if (n > 1.0) {
+    float g = 0.5 * atan(2.0 * (x.x * x.y + y.x * y.y), x.x * x.x + y.x * y.x - x.y * x.y - y.y * y.y);
+    go = vec2(cos(g), sin(g)) * len / n;
+  }
+  vec4 b = vec4(0.0);
+  for (float i = 0.0; i < n; i += 1.0) b += textureLod(u_src, (s + go * (i - (n - 1.0) * 0.5)) / u_size, lod);
+  b /= n;
+  if (d == vec2(0.0)) b = a;
+  if (u_lock == 1) b = vec4(b.rgb * a.a + a.rgb * (1.0 - b.a), a.a);
+  o = mix(a, b, u_hasSel == 1 ? texelFetch(u_sel, ivec2(p), 0).r : 1.0);
+}"""
+
     /** Guías en pantalla: cuadrícula o isométrica (líneas de 1 px) en coordenadas del documento. */
     const val GRID_FS = """#version 300 es
 precision highp float;

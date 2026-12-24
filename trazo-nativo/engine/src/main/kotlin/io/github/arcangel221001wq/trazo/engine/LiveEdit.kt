@@ -10,4 +10,13 @@ internal interface LiveEdit {
 
     /** Termina: con [apply] entra a la capa (un paso del historial); si no, queda como estaba. */
     fun end(apply: Boolean)
+
+    /** Pone al día [shown], antes de componer la pantalla. */
+    fun refresh() {}
+
+    // deshacer dentro de la edición (la que no tiene pasos propios no deshace nada mientras está abierta)
+    val canUndo: Boolean get() = false
+    val canRedo: Boolean get() = false
+    fun undo() {}
+    fun redo() {}
 }

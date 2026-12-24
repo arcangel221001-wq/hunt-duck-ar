@@ -25,7 +25,7 @@ interface EngineListener {
     fun onState(s: DocInfo) {}
     fun onThumb(t: Thumb) {}
     fun onToast(msg: String) {}
-    /** El motor cerró por su cuenta el ajuste o la transformación que estaba abierta: otra operación necesitaba que terminara. */
+    /** El motor cerró por su cuenta el ajuste, la transformación o el licuado que estaba abierto: otra operación necesitaba que terminara. */
     fun onLiveClosed() {}
 }
 
@@ -41,7 +41,7 @@ class LoadedLayer(
  * Android, el hilo de dibujo; en las pruebas, el de JUnit).
  *
  * Aquí está el estado y lo que comparten todas las operaciones; cada tema tiene su archivo, con funciones de extensión: Painting
- * (trazos, formas, rellenos), LayerOps, Selection, Clipboard, Adjust, Transform, CanvasOps…
+ * (trazos, formas, rellenos), LayerOps, Selection, Clipboard, Adjust, Transform, Liquify, CanvasOps…
  *
  * Cómo se hace una operación: [settle] termina lo que esté a medias, se prepara todo lo nuevo, y recién entonces se cambia el
  * documento y se guarda el paso con [record]. Si algo falla antes, no cambió nada.
@@ -64,6 +64,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     internal val blurs = Blurs(g)
     internal val adj = Adjuster(this)
     internal val xf = Transformer(this)
+    internal val liq = Liquifier(this)
     private val painter = ScreenPainter(this)
     private val thumbQueue = ThumbQueue(this)
     private val ctx get() = EditCtx(doc, g)
@@ -74,6 +75,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     var tool = "pluma"
     val brushes = HashMap<String, BrushSettings>().apply { Brushes.all.forEach { put(it.id, it.defaults.copy()) } }
     var color = 0x24242A
+    /** El pincel de licuar. */
+    var liquify = LiquifyBrush()
     /** Simetría de los trazos, y si se ven sus ejes. */
     var symmetry = Symmetry.OFF
     var showSymAxes = true
@@ -92,7 +95,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     // ---------- lo que está a medias ----------
 
-    /** Un ajuste o una transformación en curso. */
+    /** Un ajuste, una transformación o un licuado en curso. */
     internal var live: LiveEdit? = null
         private set
     /** Un color que se está soltando (su trazo pendiente está en [stroke]). */
@@ -201,8 +204,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     // ---------- operaciones e historial ----------
 
     /**
-     * Termina lo que esté a medias, antes de una operación que cambia el dibujo: el trazo o la forma pendiente, el ajuste o la
-     * transformación (se aplican), la selección que se está ajustando (salvo [keepDraft]) y los controles de una capa.
+     * Termina lo que esté a medias, antes de una operación que cambia el dibujo: el trazo o la forma pendiente, el ajuste, la
+     * transformación o el licuado (se aplican), la selección que se está ajustando (salvo [keepDraft]) y los controles de una capa.
      */
     internal fun settle(keepDraft: Boolean = false) {
         if (stroke.active) strokeEnd()
@@ -245,11 +248,13 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         publish()
     }
 
-    fun undo() = travel { hist.undo(it) }
-    fun redo() = travel { hist.redo(it) }
+    /** Deshace el último paso; mientras se licúa, el último trazo de licuar. */
+    fun undo() = travel({ it.undo() }) { hist.undo(it) }
+    fun redo() = travel({ it.redo() }) { hist.redo(it) }
 
-    private inline fun travel(step: (EditCtx) -> Edit?) {
-        if (stroke.active || live != null) return
+    private inline fun travel(inside: (LiveEdit) -> Unit, step: (EditCtx) -> Edit?) {
+        if (stroke.active) return
+        live?.let { inside(it); return }
         settle()
         changed(step(ctx) ?: return, 150L)
     }
@@ -290,12 +295,13 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun viewChanged() = publish()
 
     fun info(): DocInfo {
-        val idle = !stroke.active && live == null
+        // con algo en curso solo se puede deshacer lo suyo
+        val own = live; val idle = !stroke.active
         return DocInfo(
             doc.id, doc.name, doc.w, doc.h, doc.dpi, doc.paper, doc.paperOn,
             doc.layers.map { LayerInfo(it.id, it.name, it.opacity, it.visible, it.blend, it.lockAlpha, it.clip, it.mask != null, it.maskOn,
                 it.version, it.locked, it.id == refLayerId) },
-            doc.cur, hist.canUndo && idle, hist.canRedo && idle, hist.undoLabel, hist.redoLabel,
+            doc.cur, idle && (own?.canUndo ?: hist.canUndo), idle && (own?.canRedo ?: hist.canRedo), hist.undoLabel, hist.redoLabel,
             view.s, view.r, view.f < 0, hist.serial, sel.has, sel.version,
         )
     }
@@ -342,6 +348,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun flushComposite() {
         if (!ready) return
         stroke.render()?.let(::composite)
+        live?.refresh()
         val r = dirty?.clip(doc.w, doc.h) ?: return
         dirty = null
         if (r.empty) return

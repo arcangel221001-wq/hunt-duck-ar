@@ -57,7 +57,7 @@ class AzarTest {
         val brush = Brushes.all[r.nextInt(Brushes.all.size)].id
         fun mode() = SelMode.entries[r.nextInt(SelMode.entries.size)].let { if (it == SelMode.INVERT) SelMode.ADD else it }
         e.color = r.nextInt(0x1000000); e.symmetry = Symmetry(r.nextInt(5), r.nextBoolean())
-        when (r.nextInt(32)) {
+        when (r.nextInt(35)) {
             0, 1, 2 -> {
                 if (e.strokeBegin(x(), y(), .8f, 0L, brush)) {
                     val cx = x(); val cy = y()
@@ -104,6 +104,23 @@ class AzarTest {
             28 -> { e.flipCanvas(r.nextBoolean()); return "voltear" }
             29 -> { e.resizeCanvas(40 + r.nextInt(100), 40 + r.nextInt(80), r.nextInt(30) - 15, r.nextInt(30) - 15, r.nextBoolean()); return "tamaño" }
             30 -> { if (r.nextBoolean()) e.fillLayer() else e.clearLayer(); return "rellenar o borrar" }
+            31, 32, 33 -> {
+                if (!e.liquifyBegin()) return "licuar (no se puede)"
+                var t = 0L
+                repeat(1 + r.nextInt(4)) {
+                    e.liquifyDown(x(), y(), r.nextFloat(), t, LiquifyBrush(LiquifyMode.entries[r.nextInt(5)], 10f + r.nextFloat() * 90f, r.nextFloat(), r.nextBoolean()))
+                    repeat(6) {
+                        t += 8L + r.nextInt(40)
+                        if (r.nextBoolean()) e.liquifyMove(x(), y(), r.nextFloat(), t) else e.liquifyHold(t)
+                        if (r.nextInt(3) == 0) e.flushComposite()
+                    }
+                    // a veces el lápiz queda apoyado: empezar otro trazo o terminar lo cierra
+                    when (r.nextInt(8)) { 0 -> e.liquifyCancel(); 1 -> {} else -> e.liquifyUp() }
+                    when (r.nextInt(8)) { 0 -> e.undo(); 1 -> { e.undo(); e.flushComposite(); e.redo() }; 2 -> e.liquifyReset() }
+                }
+                when (r.nextInt(5)) { 0 -> e.liquifyEnd(false); 1 -> e.finishPending(); else -> e.liquifyEnd(true) }
+                return "licuar"
+            }
             else -> { e.setPaper(r.nextInt(0x1000000), r.nextBoolean()); e.selectLayer(r.nextInt(e.doc.layers.size)); return "papel" }
         }
     }
