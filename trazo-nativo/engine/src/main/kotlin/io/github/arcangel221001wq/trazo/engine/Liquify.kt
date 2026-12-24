@@ -128,8 +128,7 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
         x = q.x; y = q.y; atX = x; atY = y
         press = force(q.p); time = q.t
         // tocar y soltar ya hace algo
-        wait = TAP
-        if (brush.mode != LiquifyMode.PUSH) advance(false)
+        wait = if (brush.mode == LiquifyMode.PUSH) 0f else TAP
     }
 
     internal fun move(q: PenPoint) {
@@ -143,16 +142,18 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
         if (!down) return
         // un freno (de la app, o del sistema) no se cobra de golpe
         if (t > time) { wait += min(t - time, 100L) / 1000f; time = t }
-        advance(false)
+        // lo que falte se junta y se hace al dibujar el cuadro; si la mano va lejos, ya, para seguir su curva
+        if (hypot(x - atX, y - atY) > max(brush.size * .1f, least)) advance() else e.redraw()
     }
 
-    /** Hace los pasos que faltan hasta donde está el lápiz. Si falta poco, espera a que se junte ([all]: no espera). */
-    private fun advance(all: Boolean) {
+    /** Cada paso vuelve a muestrear el mapa: muchos muy cortos lo irían suavizando. */
+    private val least get() = 2f * scale
+
+    /** Hace los pasos que faltan hasta donde está el lápiz. Si falta muy poco, espera a que se junte ([all]: no espera). */
+    private fun advance(all: Boolean = false) {
         val r = brush.size / 2f
         val dx = x - atX; val dy = y - atY
         val d = hypot(dx, dy)
-        // cada paso vuelve a muestrear el mapa: muchos muy cortos lo irían suavizando
-        val least = 2f * scale
         val n: Int; val push: Float; val turn: Float
         if (brush.mode == LiquifyMode.PUSH) {
             if (d == 0f || (d < least && !all)) return
@@ -162,7 +163,7 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
             turn = 0f
         } else {
             val s = wait + d / r * SWEEP
-            if (s <= 0f || (wait < SHORT && d < max(r * .1f, least) && !all)) return
+            if (s <= 0f || (wait < SHORT && d < least && !all)) return
             val a = s * brush.strength * press * when (brush.mode) { LiquifyMode.TWIRL -> 2f; LiquifyMode.RESTORE -> 6f; else -> 1.2f }
             n = max(ceil(d / max(r * .25f, least)), ceil(a / .15f)).toInt().coerceIn(1, MAX_STAMPS)
             push = 0f
@@ -171,7 +172,6 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
         }
         for (i in 1..n) stamp(atX + dx * i / n, atY + dy * i / n, dx * push, dy * push, turn)
         atX = x; atY = y; wait = 0f
-        e.redraw()
     }
 
     /** Un paso en ([px], [py]) y en sus copias de la simetría. */
@@ -212,9 +212,10 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
     /** Se levantó el lápiz: el trazo queda hecho y se puede deshacer. */
     internal fun lift() {
         if (!down) return
-        advance(true)
+        advance(all = true)
         down = false
         keepStep(false)
+        e.redraw()
     }
 
     /** No era un trazo: como si no hubiera pasado. */
@@ -300,6 +301,7 @@ class Liquifier internal constructor(private val e: Engine) : LiveEdit {
 
     override fun refresh() {
         val l = layer ?: return
+        if (down) advance()
         if (lock != l.lockAlpha) { lock = l.lockAlpha; stale = moved().union(touched).union(stale) }
         if (stale.empty) return
         val r = onDoc(stale)
