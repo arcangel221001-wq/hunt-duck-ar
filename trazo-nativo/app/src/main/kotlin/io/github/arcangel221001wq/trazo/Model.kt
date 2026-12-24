@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.gl.EglGpu
+import io.github.arcangel221001wq.trazo.gl.Gpu
 import io.github.arcangel221001wq.trazo.gl.RenderThread
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,7 +47,7 @@ enum class Screen { GALLERY, CANVAS }
  * El estado de la app que ve la interfaz (Compose) y el puente con el motor, que vive en el hilo de dibujo.
  * Todo lo que cambia aquí se hace en el hilo principal; al motor se le manda con rt.post.
  */
-class AppModel(val ctx: Context) : EngineListener {
+class AppModel(val ctx: Context, gl: Gpu = EglGpu()) : RenderThread.Host {
     val main = Handler(Looper.getMainLooper())
     private val prefs = ctx.getSharedPreferences("trazo", Context.MODE_PRIVATE)
     /** Pinceles propios (se cargan antes que todo lo demás: el pincel elegido puede ser uno de ellos). */
@@ -55,7 +57,7 @@ class AppModel(val ctx: Context) : EngineListener {
     fun prefF(k: String, d: Float) = prefs.getFloat(k, d)
     fun prefB(k: String, d: Boolean) = prefs.getBoolean(k, d)
     fun prefI(k: String, d: Int) = prefs.getInt(k, d)
-    val rt = RenderThread(this, { e -> onEngine(e) }) { msg -> main.post { glError = msg } }
+    val rt = RenderThread(ctx, gl, this)
     val shapes = ShapeTool(this)
     var dp = ctx.resources.displayMetrics.density
     /** El motor (lo crea el hilo de dibujo). Desde aquí solo se leen valores publicados, como screenM. */
@@ -176,8 +178,6 @@ class AppModel(val ctx: Context) : EngineListener {
         val wt = prefs.getString("cwT", null)
         if (wt != null) runCatching { val a = JSONArray(wt); for (i in 0 until a.length()) wheelTools.add(a.getString(i)) }
         else wheelTools.addAll(listOf("pincel", "pluma", "lapiz", "rotulador", "aero", "borrador", "dedo", "cubeta", "gotero", "vertices"))
-        rt.ctx = ctx
-        rt.onBoost = { ok -> main.post { hintOn = ok } }
         if (showPerf) rt.onPerf = perfSink
         rt.start()
         rt.setBoost(hwAccel)
@@ -201,7 +201,11 @@ class AppModel(val ctx: Context) : EngineListener {
     /** Muestras por segundo del lápiz (las cuenta el lienzo mientras se ve el indicador). */
     fun penRateNow(rate: Int) { penRate = rate; penRateAt = SystemClock.uptimeMillis() }
 
-    private fun onEngine(e: Engine) {
+    override fun onBoost(on: Boolean) { main.post { hintOn = on } }
+    override fun onEngineFailed(why: String) { main.post { glError = why } }
+    override fun onEngineError(t: Throwable) {}
+    override fun onGpuLost() {}
+    override fun onEngine(e: Engine) {
         eng = e
         val gi = GpuInfo(e.g.renderer, e.g.version, e.g.maxTex, e.g.maskFmt == TexFmt.R16F)
         main.post { gpu = gi }

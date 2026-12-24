@@ -51,6 +51,8 @@ android {
                 // Robolectric descarga las bibliotecas de Android del espejo de Maven Central en Google
                 it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
                 it.systemProperty("robolectric.dependency.repo.id", "central-google")
+                // OpenGL ES real (Mesa, sin pantalla) para probar la app dibujando de verdad
+                it.environment("EGL_PLATFORM", "surfaceless")
             }
         }
     }
@@ -78,5 +80,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation(testFixtures(project(":engine")))
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

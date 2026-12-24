@@ -14,6 +14,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -118,16 +119,16 @@ internal object TrazoFile {
 
     /** La imagen como «data:image/png;base64,…», escrita directo en [o]. */
     fun writePngDataUrl(o: OutputStream, px: ByteBuffer, w: Int, h: Int) {
-        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        px.position(0); bm.copyPixelsFromBuffer(px); px.position(0)
+        val bm = Images.bitmap(px, w, h)
         o.write("data:image/png;base64,".toByteArray())
         // el base64 se cierra (escribe su final) sin cerrar el archivo
         val keep = object : FilterOutputStream(o) {
             override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
             override fun close() = flush()
         }
-        Base64OutputStream(keep, Base64.NO_WRAP).use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val ok = Base64OutputStream(keep, Base64.NO_WRAP).use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bm.recycle()
+        if (!ok) throw IOException("no se pudo escribir la imagen de una capa")
     }
 
     /**

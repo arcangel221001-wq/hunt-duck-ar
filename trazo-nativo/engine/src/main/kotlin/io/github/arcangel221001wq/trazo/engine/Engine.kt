@@ -138,7 +138,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         redraw()
     }
 
-    fun appendLayer(ll: LoadedLayer, saved: Boolean = true) {
+    fun appendLayer(ll: LoadedLayer) {
         val l = doc.newLayer(ll.name)
         try {
             ll.px?.let { l.tex.write(doc.full, it) }
@@ -147,7 +147,6 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         l.opacity = if (ll.opacity.isFinite()) ll.opacity.coerceIn(0f, 1f) else 1f
         l.visible = ll.visible; l.blend = ll.blend; l.lockAlpha = ll.lockAlpha; l.clip = ll.clip; l.maskOn = ll.maskOn; l.locked = ll.locked
         l.source = ll.source; l.extra = ll.extra
-        if (saved) { l.savedVersion = l.version; l.savedMaskVersion = l.maskVersion }
         doc.layers.add(l)
     }
 
@@ -163,8 +162,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         invalidate(); publish()
     }
 
-    /** Suelta el documento y todo lo que dependía de él. */
-    private fun closeDoc() {
+    /** Cierra el documento: suelta su memoria y todo lo que dependía de él (también si no se pudo terminar de abrir). */
+    fun closeDoc() {
         ready = false
         strokeCancel()
         if (live != null) { closeLive(false); listener?.onLiveClosed() }
@@ -212,6 +211,9 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         commitProps()
     }
 
+    /** Termina y aplica lo que esté a medias, sin hacer nada más (antes de salir, exportar…). */
+    fun finishPending() { if (ready) settle() }
+
     internal fun openLive(e: LiveEdit) { live = e; publish() }
     internal fun closeLive(apply: Boolean) { val e = live ?: return; live = null; e.end(apply) }
 
@@ -238,6 +240,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val a = e.area
         if (a == null) invalidate() else if (!a.empty) dirtyRect(a)
         val t = e.touched
+        if (e !is PixelEdit && t.isNotEmpty()) doc.epoch++
         if (t.isNotEmpty()) t.forEach { queueThumb(it.id, thumbDelay) } else if (a == null) queueThumb(-1, thumbDelay)
         publish()
     }

@@ -226,12 +226,12 @@ class CorreccionesTest {
     @Test fun cambiarLaMascaraSeVuelveAGuardar() {
         val e = load(layer("a", flat(0xFF0000), mask = flat(0xFFFFFF, r = IRect(0, 0, 100, 120))))
         val l = e.doc.curLayer
-        assertEquals(l.maskVersion, l.savedMaskVersion)
+        val v0 = l.maskVersion
         e.flipCanvas(true)
-        assertTrue(l.maskVersion > l.savedMaskVersion)
-        l.savedMaskVersion = l.maskVersion
+        val v1 = l.maskVersion
+        assertTrue(v1 > v0)
         e.resizeCanvas(150, 100, 0, 0, scale = false)
-        assertTrue(l.maskVersion > l.savedMaskVersion)
+        assertTrue(l.maskVersion > v1)
     }
 
     @Test fun ampliarElLienzoDejaALaVistaLoNuevoDeLaMascara() {

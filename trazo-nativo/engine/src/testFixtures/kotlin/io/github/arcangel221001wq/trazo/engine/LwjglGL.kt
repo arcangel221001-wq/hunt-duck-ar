@@ -102,34 +102,75 @@ class LwjglGL : GL {
     override fun getError() = GLES20.glGetError()
 }
 
-/** Contexto EGL sin pantalla (Mesa «surfaceless»), uno por proceso de pruebas. */
-object TestGL {
-    val gl: GL by lazy { init(); StrictGL(LwjglGL()) }
-    var info = ""
-        private set
+/**
+ * Un contexto de OpenGL ES 3.0 sin pantalla (Mesa «surfaceless»). Queda puesto en el hilo que lo crea; puede haber varios a la vez,
+ * cada uno en su hilo.
+ */
+class MesaContext : AutoCloseable {
+    private val config: Long
+    private val context: Long
+    private var surface: Long
 
-    private fun init() {
-        val display = EGL10.eglGetDisplay(0L)
-        check(display != EGL10.EGL_NO_DISPLAY) { "sin pantalla EGL" }
+    init {
         MemoryStack.stackPush().use { s ->
-            val maj = s.mallocInt(1); val min = s.mallocInt(1)
-            check(EGL10.eglInitialize(display, maj, min)) { "eglInitialize falló" }
-            EGL.createDisplayCapabilities(display, maj[0], min[0])
-            check(EGL12.eglBindAPI(EGL14.EGL_OPENGL_ES_API)) { "eglBindAPI falló" }
             val attrs = s.ints(
                 EGL10.EGL_SURFACE_TYPE, EGL10.EGL_PBUFFER_BIT, EGL12.EGL_RENDERABLE_TYPE, 0x40 /* ES3 */,
                 EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8, EGL10.EGL_NONE)
             val cfgs = s.mallocPointer(1); val n = s.mallocInt(1)
+            check(EGL12.eglBindAPI(EGL14.EGL_OPENGL_ES_API)) { "eglBindAPI falló" }
             check(EGL10.eglChooseConfig(display, attrs, cfgs, n) && n[0] > 0) { "sin configuración EGL" }
-            val cfg = cfgs[0]
-            val ctx = EGL10.eglCreateContext(display, cfg, EGL10.EGL_NO_CONTEXT, s.ints(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE))
-            check(ctx != EGL10.EGL_NO_CONTEXT) { "sin contexto ES3" }
-            val surf = EGL10.eglCreatePbufferSurface(display, cfg, s.ints(EGL10.EGL_WIDTH, 16, EGL10.EGL_HEIGHT, 16, EGL10.EGL_NONE))
-            check(EGL10.eglMakeCurrent(display, surf, surf, ctx)) { "eglMakeCurrent falló" }
+            config = cfgs[0]
+            context = EGL10.eglCreateContext(display, config, EGL10.EGL_NO_CONTEXT, s.ints(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL10.EGL_NONE))
+            check(context != EGL10.EGL_NO_CONTEXT) { "sin contexto ES3" }
         }
+        surface = buffer(16, 16)
         GLES.createCapabilities()
-        info = "${GLES20.glGetString(GLES20.GL_RENDERER)} · ${GLES20.glGetString(GLES20.GL_VERSION)}"
     }
+
+    /** Crea una superficie de [w] × [h] px y la deja puesta. */
+    private fun buffer(w: Int, h: Int): Long = MemoryStack.stackPush().use { s ->
+        val b = EGL10.eglCreatePbufferSurface(display, config, s.ints(EGL10.EGL_WIDTH, w, EGL10.EGL_HEIGHT, h, EGL10.EGL_NONE))
+        check(b != EGL10.EGL_NO_SURFACE && EGL10.eglMakeCurrent(display, b, b, context)) { "eglMakeCurrent falló" }
+        b
+    }
+
+    /** La «pantalla» (el framebuffer 0) pasa a medir [w] × [h] px. */
+    fun screen(w: Int, h: Int) {
+        val old = surface
+        surface = buffer(w, h)
+        EGL10.eglDestroySurface(display, old)
+    }
+
+    override fun close() {
+        EGL10.eglMakeCurrent(display, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
+        EGL10.eglDestroySurface(display, surface)
+        EGL10.eglDestroyContext(display, context)
+        GLES.setCapabilities(null)
+    }
+
+    private companion object {
+        val display: Long by lazy {
+            val d = EGL10.eglGetDisplay(0L)
+            check(d != EGL10.EGL_NO_DISPLAY) { "sin pantalla EGL" }
+            MemoryStack.stackPush().use { s ->
+                val maj = s.mallocInt(1); val min = s.mallocInt(1)
+                check(EGL10.eglInitialize(d, maj, min)) { "eglInitialize falló" }
+                EGL.createDisplayCapabilities(d, maj[0], min[0])
+            }
+            d
+        }
+    }
+}
+
+/** El contexto de las pruebas del motor: uno por proceso, en el hilo de JUnit. */
+object TestGL {
+    val gl: GL by lazy {
+        MesaContext()
+        info = "${GLES20.glGetString(GLES20.GL_RENDERER)} · ${GLES20.glGetString(GLES20.GL_VERSION)}"
+        StrictGL(LwjglGL())
+    }
+    var info = ""
+        private set
 
     val outDir: File by lazy { File(System.getProperty("trazo.out") ?: "build/test-out").also { it.mkdirs() } }
 

@@ -50,11 +50,9 @@ class Layer(val id: Int, var name: String, var tex: Tex) {
     /** Sube cada vez que cambian sus píxeles (para guardar y para la miniatura). */
     var version = 1L
         private set
-    var savedVersion = 0L
     /** Igual, para la máscara. */
     var maskVersion = 1L
         private set
-    var savedMaskVersion = 0L
 
     /** La máscara, si se está usando. */
     val shownMask get() = if (maskOn) mask else null
@@ -82,6 +80,12 @@ class Doc(private val g: Gfx, w: Int, h: Int) {
     val layers = ArrayList<Layer>()
     /** La capa activa (su lugar en [layers]). */
     var cur = 0
+    /**
+     * Sube cuando un paso cambia más de una capa, o una capa entera (combinar, voltear, cortar y pegar…). Quien lee las capas de a
+     * una, como al guardar, sabe así que lo que leyó antes no va con lo de después.
+     */
+    var epoch = 0L
+        internal set
     private var nextId = 1
 
     /** Ya tiene capas (recién creado, o a medio abrir, todavía no). */

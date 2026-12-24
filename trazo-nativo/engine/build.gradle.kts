@@ -2,6 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    // OpenGL ES real sin pantalla: lo usan las pruebas de aquí y las de la app
+    id("java-test-fixtures")
 }
 
 java {
@@ -18,11 +20,11 @@ val natives = "natives-linux"
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.lwjgl:lwjgl:$lwjgl")
-    testImplementation("org.lwjgl:lwjgl-egl:$lwjgl")
-    testImplementation("org.lwjgl:lwjgl-opengles:$lwjgl")
-    testRuntimeOnly("org.lwjgl:lwjgl:$lwjgl:$natives")
-    testRuntimeOnly("org.lwjgl:lwjgl-opengles:$lwjgl:$natives")
+    testFixturesApi("org.lwjgl:lwjgl:$lwjgl")
+    testFixturesApi("org.lwjgl:lwjgl-egl:$lwjgl")
+    testFixturesApi("org.lwjgl:lwjgl-opengles:$lwjgl")
+    testFixturesRuntimeOnly("org.lwjgl:lwjgl:$lwjgl:$natives")
+    testFixturesRuntimeOnly("org.lwjgl:lwjgl-opengles:$lwjgl:$natives")
 }
 
 tasks.test {
