@@ -69,14 +69,14 @@ fun Engine.strokeCancel() {
 
 /**
  * La capa de una forma que se está ajustando: la de la versión anterior (que se descarta) o, si es la primera, la activa.
- * null si no se puede pintar en ella.
+ * null (y un aviso) si no se puede pintar en ella.
  */
 private fun Engine.shapeLayer(): Layer? {
     if (!ready) return null
     if (drop != null) strokeEnd()
     val before = stroke.layer
     if (before != null) strokeCancel() else settle()
-    return (before ?: doc.curLayer).takeIf { it.visible && !it.locked && it in doc.layers }
+    return (before ?: doc.curLayer).takeIf { it in doc.layers && editable(it) }
 }
 
 /**
@@ -84,12 +84,12 @@ private fun Engine.shapeLayer(): Layer? {
  * [strokeCancel]). Si ya había una pendiente la reemplaza, en la misma capa.
  * [pts]: el contorno (px del documento), pintado con el pincel [toolId] (o con [settings]) a presión fija.
  * Extremos: con [pointed] terminan en punta (con el afilado del pincel, o uno según el tamaño si el pincel no lo tiene); si no,
- * redondos. Una figura cerrada no tiene extremos.
+ * redondos. Una figura cerrada no tiene extremos. false si no se puede pintar en esa capa.
  */
 fun Engine.shapeStroke(pts: List<P2>, pressure: Float, toolId: String, settings: BrushSettings? = null, label: String = "Forma",
                        seed: Long = 1L, pointed: Boolean = false): Boolean {
     val l = shapeLayer() ?: return false
-    if (pts.isEmpty()) return false
+    if (pts.isEmpty()) return true
     val def = Brushes.def(toolId)
     val kind = if (def.kind == BrushKind.SMUDGE) BrushKind.PAINT else def.kind
     var s = (settings ?: brushes[toolId] ?: def.defaults).copy(smoothing = 0f)
@@ -107,11 +107,11 @@ fun Engine.shapeStroke(pts: List<P2>, pressure: Float, toolId: String, settings:
     return true
 }
 
-/** Igual que [shapeStroke], pero rellena el polígono [poly] (regla par-impar) con el color. */
+/** Igual que [shapeStroke], pero rellena el polígono [poly] (regla par-impar) con el color. Uno fuera del lienzo no se ve, y ya. */
 fun Engine.shapeFill(poly: List<P2>, opacity: Float = 1f, label: String = "Forma"): Boolean {
     val l = shapeLayer() ?: return false
     val parts = withCopies(poly).mapNotNull { Shapes.coverage(it, doc.w, doc.h) }
-    if (parts.isEmpty()) return false
+    if (parts.isEmpty()) return true
     stroke.beginCoverage(l, coverStyle(label, color, opacity), parts)
     publish()
     return true

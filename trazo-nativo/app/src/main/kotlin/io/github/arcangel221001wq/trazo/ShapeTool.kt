@@ -95,9 +95,11 @@ class ShapeTool(private val m: AppModel) {
 
     private fun draw(e: Engine, j: Job) {
         drawn = j
+        if (!e.ready) return
         val pts = Shapes.outline(j.g)
         val ok = if (j.fill) e.shapeFill(pts) else e.shapeStroke(pts, j.p, j.brush, j.settings, seed = j.seed, pointed = j.pointed)
-        if (!ok && !e.doc.curLayer.visible) e.toast("Esta capa está oculta: actívala para trabajar en ella")
+        // en una capa oculta o bloqueada no se puede (el motor ya lo dijo): no se deja en edición una forma que no se ve
+        if (!ok) m.main.post { if (last === j) discard() }
     }
 
     /** Aplica la forma pendiente: entra a la capa y al historial. */
@@ -124,7 +126,6 @@ class ShapeTool(private val m: AppModel) {
 
     /** Cambió el color, el pincel o una opción de formas: se vuelve a pintar. */
     fun refresh() { val g = live ?: return; if (ownsStroke) render(g) }
-    fun recolor() = refresh()
 
     // ---------- formas rápidas ----------
 
@@ -211,7 +212,7 @@ class ShapeTool(private val m: AppModel) {
         val g = geo ?: return
         val i = sel
         val one = g.vertexKind && i in g.p.indices
-        if (!one && mode == "vtx" && m.vtxCurve != on) { m.vtxCurve = on; m.setPref("vtxCv", on) }
+        if (!one && mode == "vtx") m.vtxCurve = on
         val n = if (one) g.withCurve(i, on) else g.withAllCurves(on)
         if (n == g) { overlay(); return }
         push(g); set(n)
@@ -247,7 +248,7 @@ class ShapeTool(private val m: AppModel) {
     /** Extremos de una forma abierta: redondos o en punta (queda para las formas siguientes). */
     fun setPointed(on: Boolean) {
         if (m.shPointed == on) return
-        m.shPointed = on; m.setPref("shPt", on)
+        m.shPointed = on
         geo?.let { render(it) }
     }
     fun toggleClosed() {
@@ -451,8 +452,9 @@ class ShapeTool(private val m: AppModel) {
         }
 
         override fun up(x: Float, y: Float, t: Long) {
-            if (!started) { mode = ""; return }
-            geo = live; past.clear(); canUndo = true
+            val g = live
+            if (!started || g == null) { mode = ""; return }
+            geo = g; past.clear(); canUndo = true
             overlay()
         }
 

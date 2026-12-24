@@ -3,6 +3,7 @@ package io.github.arcangel221001wq.trazo
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -14,7 +15,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.Executor
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -64,9 +64,10 @@ data class MyBrush(val id: String, val name: String, val kind: BrushKind, val gr
  * (un alfa: negro con transparencia), y los granos propios (las texturas de los pinceles de Photoshop), en
  * files/granos/<clave>.png (lo claro en el alfa). Las imágenes se leen del disco cuando hacen falta: pueden ser cientos.
  * Se registran en el motor con [Brushes.setCustom].
- * La lista se usa desde el hilo principal; las imágenes ([tip], [grain], [writeTip]…) desde cualquiera.
+ * La lista se usa desde el hilo principal; las imágenes ([tip], [grain], [writeTip]…) desde cualquiera. Lo que escribe en el disco
+ * lanza una excepción si no se pudo.
  */
-class BrushLib(private val ctx: Context) {
+class BrushLib(private val ctx: Context, private val disk: Disk = Disk()) {
     val list = mutableStateListOf<MyBrush>()
     /** Ajustes guardados al arrancar (la app los pasa a su mapa de pinceles). */
     val loaded = HashMap<String, BrushSettings>()
@@ -86,24 +87,35 @@ class BrushLib(private val ctx: Context) {
     /** Cambia cuando cambian las puntas guardadas (para la interfaz). */
     var tipVersion by mutableIntStateOf(0)
         private set
+    /**
+     * Al arrancar se leyó toda la lista. Si no, queda una copia del archivo como estaba, y no se borra ninguna imagen que parezca
+     * sobrar: puede ser de un pincel que no se leyó.
+     */
+    var whole = true
+        private set
 
     init {
-        runCatching {
-            if (file.exists()) {
-                val a = JSONObject(file.readText()).optJSONArray("brushes") ?: JSONArray()
-                for (i in 0 until a.length()) {
-                    val o = a.getJSONObject(i)
-                    val id = o.getString("id")
-                    if (!id.startsWith("c_") || Brushes.all.any { it.id == id } || list.any { it.id == id }) continue
-                    val kind = BrushJson.kindOf(o.optString("kind"))
-                    list.add(MyBrush(id, o.optString("name", "Mi pincel").take(60), kind, o.optString("group", "").trim().take(40)))
-                    loaded[id] = BrushJson.fromJson(o.optJSONObject("s") ?: JSONObject(), BASE)
-                }
-            }
-        }
+        read()
         tipDir.list()?.forEach { if (it.endsWith(".png")) tipKeys += "img:" + it.removeSuffix(".png") }
         grainDir.list()?.forEach { if (it.endsWith(".png")) grainKeys += "img:" + it.removeSuffix(".png") }
         register()
+    }
+
+    private fun read() {
+        val files = listOf(file, File(file.path + Disk.TMP)).filter { it.exists() }
+        if (files.isEmpty()) return
+        val all = files.firstNotNullOfOrNull { f -> runCatching { JSONObject(f.readText()).optJSONArray("brushes") ?: JSONArray() }.getOrNull() }
+        if (all == null) whole = false
+        else for (i in 0 until all.length()) runCatching { readOne(all.getJSONObject(i)) }.onFailure { Log.e("Trazo", "pincel $i", it); whole = false }
+        if (!whole) runCatching { files[0].copyTo(File(file.path + ".roto"), overwrite = true) }
+    }
+
+    private fun readOne(o: JSONObject) {
+        val id = o.getString("id")
+        if (!id.startsWith("c_") || Brushes.all.any { it.id == id } || list.any { it.id == id }) return
+        val s = BrushJson.fromJson(o.optJSONObject("s") ?: JSONObject(), BASE)
+        list.add(MyBrush(id, o.optString("name", "Mi pincel").take(60), BrushJson.kindOf(o.optString("kind")), o.optString("group", "").trim().take(40)))
+        loaded[id] = s
     }
 
     fun isMine(id: String) = list.any { it.id == id }
@@ -181,9 +193,8 @@ class BrushLib(private val ctx: Context) {
         val a = JSONArray()
         for ((b, s) in snapshot) a.put(JSONObject().put("id", b.id).put("name", b.name).put("kind", BrushJson.kindName(b.kind))
             .apply { if (b.group.isNotEmpty()) put("group", b.group) }.put("s", BrushJson.toJson(s)))
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(JSONObject().put("v", 1).put("brushes", a).toString())
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        val text = JSONObject().put("v", 1).put("brushes", a).toString()
+        disk.replace(file) { it.write(text.toByteArray()) }
     }
 
     // ---------- puntas y granos ----------
@@ -234,35 +245,35 @@ class BrushLib(private val ctx: Context) {
         return bo.toByteArray()
     }
 
-    /** Guarda un alfa como PNG (primero a un archivo aparte, para no dejar uno a medias); false si no se pudo. */
-    private fun writeAlpha(f: File, w: Int, h: Int, a: ByteArray): Boolean = runCatching {
+    private fun writeAlpha(f: File, w: Int, h: Int, a: ByteArray) {
         f.parentFile?.mkdirs()
-        val tmp = File(f.path + ".tmp")
-        try {
-            tmp.writeBytes(alphaPng(w, h, a))
-            tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
-        } finally {
-            tmp.delete()
-        }
-    }.getOrDefault(false)
+        val png = alphaPng(w, h, a)
+        disk.replace(f) { it.write(png) }
+    }
 
-    /** Guarda una punta nueva y devuelve su clave. Hilo principal. */
+    /** Anota una punta nueva y devuelve su clave: ya se puede usar. Falta escribirla con [writeTip]. Hilo principal. */
     fun addTip(n: Int, a: ByteArray): String {
         var k = "img:t${System.currentTimeMillis()}"
         while (k in tipKeys) k += "x"
-        writeTip(k, n, a)
+        tipCache.put(k, n to a)
         addKeys(listOf(k), emptyList())
         return k
     }
 
-    /** Escribe la punta [key] (cualquier hilo; después [addKeys] la anota en el hilo principal). false si no se pudo. */
-    fun writeTip(key: String, n: Int, a: ByteArray): Boolean { tipCache.put(key, n to a); return writeAlpha(tipFile(key), n, n, a) }
+    /** Lo mismo con un grano (falta [writeGrain]). */
+    fun addGrain(g: Abr.Gray): String {
+        var k = "img:g${System.currentTimeMillis().toString(36)}"
+        while (k in grainKeys) k += "x"
+        grainCache.put(k, g)
+        addKeys(emptyList(), listOf(k))
+        return k
+    }
 
-    /** Escribe el grano [key] (cualquier hilo; después [addKeys] lo anota en el hilo principal). false si no se pudo. */
-    fun writeGrain(key: String, g: Abr.Gray): Boolean { grainCache.put(key, g); return writeAlpha(grainFile(key), g.w, g.h, g.px) }
+    /** Escribe la punta [key] (cualquier hilo; si es nueva, después [addKeys] la anota en el hilo principal). */
+    fun writeTip(key: String, n: Int, a: ByteArray) { tipCache.put(key, n to a); writeAlpha(tipFile(key), n, n, a) }
 
-    /** El grano [key] ya se puede usar, aunque el archivo se escriba después (en el hilo de archivos). */
-    fun cacheGrain(key: String, g: Abr.Gray) { grainCache.put(key, g) }
+    /** Escribe el grano [key] (cualquier hilo; si es nuevo, después [addKeys] lo anota en el hilo principal). */
+    fun writeGrain(key: String, g: Abr.Gray) { grainCache.put(key, g); writeAlpha(grainFile(key), g.w, g.h, g.px) }
 
     /** Anota puntas y granos ya escritos. Hilo principal. */
     fun addKeys(tips: Collection<String>, grains: Collection<String>) {
@@ -270,21 +281,23 @@ class BrushLib(private val ctx: Context) {
         if (tips.isNotEmpty()) tipVersion++
     }
 
+    /** Puntas y granos que ya no usa nadie: sus claves (para soltarlos del motor) y sus archivos, que borra [delete]. */
+    class Unused(val keys: List<String>, private val files: List<File>) {
+        fun delete() { for (f in files) f.delete() }
+    }
+
     /**
-     * Borra las puntas y granos que ya no usa ningún pincel ([inUse]: las imágenes de todos los ajustes). Los archivos se
-     * borran en [io]. Devuelve las claves borradas (para soltarlas también del motor). Hilo principal.
+     * Olvida las puntas y granos que ya no usa ningún pincel ([inUse]: las imágenes de todos los ajustes). Los archivos se borran
+     * después de guardar la lista de pinceles: si no se pudiera guardar, la de antes todavía los nombra. Hilo principal.
      */
-    fun dropUnused(inUse: Set<String>, io: Executor): List<String> {
+    fun forgetUnused(inUse: Set<String>): Unused {
         val goneT = tipKeys.filter { it !in inUse }
         val goneG = grainKeys.filter { it !in inUse }
-        if (goneT.isEmpty() && goneG.isEmpty()) return emptyList()
         tipKeys.removeAll(goneT.toSet()); grainKeys.removeAll(goneG.toSet())
         for (k in goneT) tipCache.remove(k)
         for (k in goneG) grainCache.remove(k)
-        val files = goneT.map { tipFile(it) } + goneG.map { grainFile(it) }
-        io.execute { for (f in files) f.delete() }
         if (goneT.isNotEmpty()) tipVersion++
-        return goneT + goneG
+        return Unused(goneT + goneG, goneT.map { tipFile(it) } + goneG.map { grainFile(it) })
     }
 
     /** Punta como imagen para la interfaz (blanco sobre transparente). */
@@ -338,8 +351,8 @@ class BrushLib(private val ctx: Context) {
                     val e = z.nextEntry ?: break
                     when (e.name.substringAfterLast('/')) {
                         "pincel.json" -> json = runCatching { JSONObject(z.readBytes().toString(Charsets.UTF_8)) }.getOrNull()
-                        "punta.png" -> { png?.delete(); png = ImportFiles.copyTo(z, dir) ?: return null }
-                        "grano.png" -> { grainPng?.delete(); grainPng = ImportFiles.copyTo(z, dir) ?: return null }
+                        "punta.png" -> { png?.delete(); png = ImportFiles.copyTo(z, dir) ?: throw Problem(NO_SPACE) }
+                        "grano.png" -> { grainPng?.delete(); grainPng = ImportFiles.copyTo(z, dir) ?: throw Problem(NO_SPACE) }
                     }
                 }
             }
@@ -391,6 +404,7 @@ class BrushLib(private val ctx: Context) {
     }
 
     companion object {
+        private const val NO_SPACE = "No hay espacio en la tableta para abrir ese pincel"
         /** El nombre del grupo de los pinceles propios (los que no vienen en un grupo importado). */
         const val MINE = "Mis pinceles"
         /** Un pincel redondo sencillo: el punto de partida de «Crear pincel». */

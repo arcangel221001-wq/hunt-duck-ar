@@ -8,17 +8,21 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.arcangel221001wq.trazo.engine.*
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Lo nuevo del estudio: selección, transformar, ajustes, relleno arrastrando el color, guías y preferencias.
- * Vive junto al AppModel (hilo principal) y le manda el trabajo al motor con rt.post.
+ * El estudio: paneles, selección, transformar, ajustes, relleno arrastrando el color, guías y preferencias. Vive junto al [AppModel]
+ * (hilo principal) y le manda el trabajo al motor.
  */
 class Studio(private val m: AppModel) {
     // ---------- paneles flotantes ----------
+
     private var popState by mutableStateOf<String?>(null)
     /** Panel abierto: brushes, layers, colors, actions, adjust, o null. Un panel fijo no se abre aparte: se despliega. */
     var pop: String?
@@ -31,6 +35,7 @@ class Studio(private val m: AppModel) {
     }
 
     // ---------- paneles fijos ----------
+
     /** Los paneles que se pueden dejar siempre a la vista. */
     val pinnable = listOf("brushes", "colors", "layers")
     /** Los paneles fijos: quedan a un costado mientras se dibuja (en este orden). */
@@ -44,6 +49,14 @@ class Studio(private val m: AppModel) {
         else { pinned.remove(p); folded.remove(p) }
         savePins()
     }
+
+    fun fold(p: String, on: Boolean) {
+        if (p !in pinned) return
+        if (on) { if (p !in folded) folded.add(p) } else folded.remove(p)
+        savePins()
+    }
+
+    private fun savePins() { m.setPref("pins", pinned.joinToString(",")); m.setPref("pinsF", folded.joinToString(",")) }
 
     /** Los paneles fijos que se movieron o se cambiaron de tamaño; los demás van en la columna del costado. */
     val places = mutableStateMapOf<String, PanelPlace>().apply { putAll(PanelPlace.decodeAll(m.pref("panPl", "")).filterKeys { it in pinnable }) }
@@ -70,70 +83,69 @@ class Studio(private val m: AppModel) {
 
     private fun savePlaces() = m.setPref("panPl", PanelPlace.encodeAll(places))
 
-    fun fold(p: String, on: Boolean) {
-        if (p !in pinned) return
-        if (on) { if (p !in folded) folded.add(p) } else folded.remove(p)
-        savePins()
-    }
+    // ---------- la pantalla y el dibujo ----------
 
-    private fun savePins() { m.setPref("pins", pinned.joinToString(",")); m.setPref("pinsF", folded.joinToString(",")) }
+    private val view get() = m.eng?.screenM ?: Affine.I
+    /** Un punto de la pantalla (px del lienzo) en el dibujo, con la vista del último cuadro. */
+    fun toDoc(x: Float, y: Float): P2 { val i = view.inverse(); return P2(i.mapX(x, y).toDouble(), i.mapY(x, y).toDouble()) }
+    /** Al revés. */
+    fun toScreen(p: P2): Pair<Float, Float> { val a = view; val x = p.x.toFloat(); val y = p.y.toFloat(); return a.mapX(x, y) to a.mapY(x, y) }
 
     // ---------- selección ----------
+
     /** auto, free, rect, ellipse */
-    var selKind by mutableStateOf(m.pref("selK", "free"))
+    var selKind by m.prefs.state("selK", "free")
+        private set
     /** Cómo se junta lo nuevo: REPLACE, ADD, SUBTRACT. */
     var selOp by mutableStateOf(SelMode.REPLACE)
     var selThreshold by mutableFloatStateOf(m.prefF("selT", 22f))
     var feather by mutableFloatStateOf(0f)
     var featherOpen by mutableStateOf(false)
-    /** Puntos de la selección a mano alzada o por vértices (px de pantalla, para dibujarla mientras se hace). */
-    val selPts = mutableStateListOf<Pair<Float, Float>>()
+    /** Los puntos del lazo, o de los vértices que se van tocando (px del dibujo: si se mueve la vista, se mueven con él). */
+    val selPts = mutableStateListOf<P2>()
+    /** El rectángulo o la elipse que se está arrastrando (px del lienzo: x0, y0, x1, y1). */
     var selRect by mutableStateOf<FloatArray?>(null)
     var hasSel by mutableStateOf(false)
 
-    @JvmName("applySelKind") fun setSelKind(k: String) { selKind = k; m.setPref("selK", k); selPts.clear(); selRect = null }
-
-    private fun docPts(): List<P2> {
-        val i = (m.eng?.screenM ?: return emptyList()).inverse()
-        return selPts.map { (x, y) -> P2(i.mapX(x, y).toDouble(), i.mapY(x, y).toDouble()) }
-    }
+    @JvmName("applySelKind") fun setSelKind(k: String) { selKind = k; selPts.clear(); selRect = null }
 
     /** Cierra la selección a mano alzada o por vértices. */
     fun closePolygon() {
-        if (selPts.size >= 3) {
-            val pts = docPts(); val op = selOp
-            m.rt.post { it.selectPolygon(pts, op, "Selección a mano alzada") }
-        }
+        val pts = selPts.toList(); val op = selOp
         selPts.clear()
+        if (pts.size >= 3) m.engine { it.selectPolygon(pts, op, "Selección a mano alzada") }
     }
 
+    /** Termina la selección que se estaba haciendo: lo que falte cerrar se cierra. */
+    fun finishSelection() { closePolygon(); selRect = null; m.engine { it.selectCommit() } }
+
+    /** Selecciona el rectángulo (o la elipse) entre dos puntos de la pantalla; con la vista girada, queda girado en el dibujo. */
     fun selectBox(x0: Float, y0: Float, x1: Float, y1: Float, ellipse: Boolean) {
-        val inv = (m.eng?.screenM ?: return).inverse()
         val op = selOp
-        if (ellipse) {
-            // la elipse de la pantalla en el documento (con la vista girada, se aproxima con su polígono)
-            val n = 120
-            val cx = (x0 + x1) / 2; val cy = (y0 + y1) / 2; val rx = kotlin.math.abs(x1 - x0) / 2; val ry = kotlin.math.abs(y1 - y0) / 2
-            val pts = (0 until n).map { val a = it * 2 * Math.PI / n; val x = cx + rx * cos(a).toFloat(); val y = cy + ry * sin(a).toFloat(); P2(inv.mapX(x, y).toDouble(), inv.mapY(x, y).toDouble()) }
-            m.rt.post { it.selectPolygon(pts, op, "Selección elíptica") }
-        } else {
-            val pts = listOf(x0 to y0, x1 to y0, x1 to y1, x0 to y1).map { (x, y) -> P2(inv.mapX(x, y).toDouble(), inv.mapY(x, y).toDouble()) }
-            m.rt.post { it.selectPolygon(pts, op, "Selección rectangular") }
+        val pts = if (!ellipse) listOf(toDoc(x0, y0), toDoc(x1, y0), toDoc(x1, y1), toDoc(x0, y1)) else {
+            val cx = (x0 + x1) / 2; val cy = (y0 + y1) / 2; val rx = abs(x1 - x0) / 2; val ry = abs(y1 - y0) / 2
+            List(120) { val a = it * 2 * PI / 120; toDoc(cx + rx * cos(a).toFloat(), cy + ry * sin(a).toFloat()) }
         }
+        m.engine { it.selectPolygon(pts, op, if (ellipse) "Selección elíptica" else "Selección rectangular") }
     }
 
-    private val autoQ = Latest<FloatArray>(m) { e, v -> e.selectAuto(e.view.toDocX(v[0], v[1]), e.view.toDocY(v[0], v[1]), v[2], SelMode.entries[v[3].toInt()], false) }
+    private class Auto(val x: Float, val y: Float, val threshold: Float, val op: SelMode)
+    private val autoQ = Latest<Auto>(m) { e, a -> e.selectAuto(e.view.toDocX(a.x, a.y), e.view.toDocY(a.x, a.y), a.threshold, a.op, false) }
+
+    /** Selección automática desde un punto de la pantalla. Con [final] = false se sigue ajustando el umbral. */
     fun selectAutoAt(sx: Float, sy: Float, threshold: Float, final: Boolean) {
         val op = selOp
-        if (!final) { autoQ.set(floatArrayOf(sx, sy, threshold, op.ordinal.toFloat())); return }
+        if (!final) { autoQ.set(Auto(sx, sy, threshold, op)); return }
         m.setPref("selT", threshold)
-        m.rt.post { e -> e.selectAuto(e.view.toDocX(sx, sy), e.view.toDocY(sx, sy), threshold, op, true) }
+        m.engine { e -> e.selectAuto(e.view.toDocX(sx, sy), e.view.toDocY(sx, sy), threshold, op, true) }
     }
 
-    fun deselect() { selPts.clear(); m.rt.post { it.selectNone() } }
-    fun invertSel() = m.rt.post { it.selectInvert() }
-    fun selAll() = m.rt.post { it.selectAll() }
-    fun featherTo(v: Float, final: Boolean) { feather = v; m.rt.post { it.selectFeather(v, final) } }
+    private val featherQ = Latest<Float>(m) { e, r -> e.selectFeather(r, false) }
+    fun featherTo(v: Float, final: Boolean) { feather = v; if (final) m.act { it.selectFeather(v, true) } else featherQ.set(v) }
+
+    fun deselect() { selPts.clear(); m.act { it.selectNone() } }
+    fun invertSel() = m.act { it.selectInvert() }
+    fun selAll() = m.act { it.selectAll() }
     fun fillSel() { val c = m.color; m.act { it.fillLayer(c) }; m.addRecent(c) }
     fun copyPaste() = m.act { it.duplicateSelection() }
     fun copy(merged: Boolean = false) = m.act { it.copySelection(merged) }
@@ -141,47 +153,86 @@ class Studio(private val m: AppModel) {
     fun paste() = m.act { it.paste() }
     fun cutPaste() = m.act { it.cutAndPaste() }
 
-    // ---------- transformar ----------
-    /** free, uniform, distort */
-    var xfMode by mutableStateOf(m.pref("xfM", "uniform"))
-    var xfQuad by mutableStateOf<FloatArray?>(null)
-    private var xfStart: FloatArray? = null
-    var xfSmooth by mutableStateOf(m.prefB("xfS", true))
+    // ---------- transformar y ajustes: lo que está en curso ----------
 
-    fun transformStart() {
-        m.rt.post { e ->
-            val q = e.transformBegin()
-            m.main.post {
-                if (q == null) { if (m.tool == "transform") m.selectTool(m.lastPaintTool()) } else { xfQuad = q; xfStart = q.copyOf() }
-            }
+    /**
+     * Cada transformación y cada ajuste tiene su número: lo que el motor conteste de uno anterior (porque mientras tanto se eligió
+     * otra cosa) no cuenta.
+     */
+    private var seq = 0
+    /** El número de lo que el motor tiene en curso (lo escribe el hilo de dibujo). */
+    @Volatile private var liveNow = 0
+
+    /** El motor cerró por su cuenta lo que estaba en curso (se hizo otra operación, o falló). Llega en el hilo de dibujo. */
+    fun liveClosed() { val n = liveNow; m.main.post { ended(n) } }
+
+    /** Terminó lo que tiene el número [n]: si era lo de ahora, se vuelve a pintar. */
+    private fun ended(n: Int) {
+        if (n != seq) return
+        seq++
+        transforming = false; xfQuad = null; xfStart = null; adjKind = null
+        if (m.tool == "transform" || m.tool == "adjust") m.selectTool("paint")
+    }
+
+    /** Empieza algo en el motor: [begin] dice si se pudo. */
+    private fun startLive(begin: (Engine, Int) -> Boolean) {
+        val n = ++seq
+        // sin OpenGL no pasa nada (la pantalla ya lo dice)
+        m.rt.post(lost = { if (m.rt.failed == null) m.main.post { ended(n) } }) { e ->
+            liveNow = n
+            if (!e.ready || !begin(e, n)) m.main.post { ended(n) }
         }
     }
 
-    fun setQuad(q: FloatArray) { xfQuad = q; val c = q.copyOf(); m.rt.post { it.transformSet(c) } }
+    /** Se cerró el dibujo: no queda nada en curso. */
+    internal fun forget() {
+        seq++
+        transforming = false; xfQuad = null; xfStart = null; adjKind = null
+        dropping = false; dropAdjusting = false; dragColorAt = null
+        selPts.clear(); selRect = null; hasSel = false; featherOpen = false; loupe = null
+        if (m.tool == "transform" || m.tool == "adjust") m.tool = "paint"
+    }
+
+    // ---------- transformar ----------
+
+    /** free, uniform, distort */
+    var xfMode by m.prefs.state("xfM", "uniform")
+        private set
+    /** Las 4 esquinas de lo que se está transformando (px del dibujo), o null. */
+    var xfQuad by mutableStateOf<FloatArray?>(null)
+    private var xfStart: FloatArray? = null
+    private var transforming = false
+    var xfSmooth by m.prefs.state("xfS", true)
+        private set
+
+    fun transformStart() {
+        transforming = true; xfQuad = null; xfStart = null
+        val smooth = xfSmooth
+        startLive { e, n ->
+            e.transformSmooth(smooth)
+            val q = e.transformBegin()
+            if (q != null) m.main.post { if (n == seq) { xfQuad = q; xfStart = q.copyOf() } }
+            q != null
+        }
+    }
+
+    private val quadQ = Latest<FloatArray>(m) { e, q -> e.transformSet(q) }
+    /** Mueve las esquinas. Unas cruzadas (se puede llegar al distorsionar) no se pueden dibujar: queda como estaba. */
+    fun setQuad(q: FloatArray) { if (!Homography.convex(q)) return; xfQuad = q; quadQ.set(q.copyOf()) }
 
     fun transformFinish(apply: Boolean) {
-        if (xfQuad == null) return
-        xfQuad = null; xfStart = null
+        if (!transforming && xfQuad == null) return
+        seq++
+        transforming = false; xfQuad = null; xfStart = null
         m.rt.post { it.transformEnd(apply) }
     }
 
-    @JvmName("applyXfMode") fun setXfMode(k: String) { xfMode = k; m.setPref("xfM", k) }
-    @JvmName("applyXfSmooth") fun setXfSmooth(on: Boolean) { xfSmooth = on; m.setPref("xfS", on); m.rt.post { it.transformSmooth(on) } }
-
-    private fun center(q: FloatArray) = floatArrayOf((q[0] + q[2] + q[4] + q[6]) / 4, (q[1] + q[3] + q[5] + q[7]) / 4)
+    @JvmName("applyXfMode") fun setXfMode(k: String) { xfMode = k }
+    @JvmName("applyXfSmooth") fun setXfSmooth(on: Boolean) { xfSmooth = on; m.rt.post { it.transformSmooth(on) } }
 
     fun flipX() { val q = xfQuad ?: return; setQuad(floatArrayOf(q[2], q[3], q[0], q[1], q[6], q[7], q[4], q[5])) }
     fun flipY() { val q = xfQuad ?: return; setQuad(floatArrayOf(q[6], q[7], q[4], q[5], q[2], q[3], q[0], q[1])) }
-    fun rotate(deg: Float) {
-        val q = xfQuad ?: return
-        val c = center(q); val a = Math.toRadians(deg.toDouble()); val cs = cos(a).toFloat(); val sn = sin(a).toFloat()
-        val out = FloatArray(8)
-        for (k in 0 until 4) {
-            val px = q[k * 2] - c[0]; val py = q[k * 2 + 1] - c[1]
-            out[k * 2] = c[0] + px * cs - py * sn; out[k * 2 + 1] = c[1] + px * sn + py * cs
-        }
-        setQuad(out)
-    }
+    fun rotate(deg: Float) { val q = xfQuad ?: return; setQuad(TransformGeom.rotated(q, Math.toRadians(deg.toDouble()).toFloat())) }
     fun resetXf() { xfStart?.let { setQuad(it.copyOf()) } }
 
     /** Ajustar al lienzo: lo más grande posible sin deformar, centrado. */
@@ -197,6 +248,7 @@ class Studio(private val m: AppModel) {
     }
 
     // ---------- ajustes ----------
+
     var adjKind by mutableStateOf<AdjKind?>(null)
     var adjAmount by mutableFloatStateOf(0f)
     /** Valores de los ajustes con controles (tono/saturación/brillo, balance, curvas, degradado, ruido…). */
@@ -209,6 +261,7 @@ class Studio(private val m: AppModel) {
     /** Puntos de las curvas por canal (0 R, 1 G, 2 B, 3 general): pares (x, y) 0..1. */
     val curves = Array(4) { mutableListOf(0f to 0f, 1f to 1f) }
     var gradient by mutableIntStateOf(0)
+    /** Cambia con cada valor (los de arriba que son listas no avisan solos a la interfaz). */
     var adjTick by mutableIntStateOf(0)
 
     val sliderKinds = setOf(AdjKind.OPACITY, AdjKind.GAUSSIAN, AdjKind.MOTION, AdjKind.SHARPEN, AdjKind.NOISE, AdjKind.BLOOM,
@@ -217,14 +270,15 @@ class Studio(private val m: AppModel) {
     fun adjustStart(k: AdjKind) {
         pop = null
         if (adjKind != null) adjustFinish(true)
-        if (m.tool != "adjust") m.selectTool("adjust", keepAdjust = true)
+        m.selectTool("adjust")
         adjKind = k
         adjAmount = when (k) { AdjKind.OPACITY -> 1f; AdjKind.GRADIENT -> 1f; else -> 0f }
         hsb.fill(0f); balance.forEach { it.fill(0f) }
         for (c in curves) { c.clear(); c.add(0f to 0f); c.add(1f to 1f) }
         noiseScale = 2f; motionAngle = 0f
         adjTick++
-        m.rt.post { e -> if (!e.adjustBegin(k)) m.main.post { adjKind = null; m.selectTool(m.lastPaintTool()) } else e.adjustSet(params()) }
+        val p = params()
+        startLive { e, _ -> e.adjustBegin(k).also { if (it) e.adjustSet(p) } }
     }
 
     private val adjQ = Latest<AdjParams>(m) { e, p -> e.adjustSet(p) }
@@ -232,79 +286,96 @@ class Studio(private val m: AppModel) {
 
     fun adjustFinish(apply: Boolean) {
         if (adjKind == null) return
+        seq++
         adjKind = null
         m.rt.post { it.adjustEnd(apply) }
     }
 
-    fun params(): AdjParams {
-        val k = adjKind ?: return AdjParams()
-        return when (k) {
-            AdjKind.HSB -> AdjParams(a = floatArrayOf(hsb[0] / 360f, hsb[1], hsb[2], 0f))
-            AdjKind.BALANCE -> AdjParams(a = v4(balance[0]), b = v4(balance[1]), c = v4(balance[2]))
-            AdjKind.CURVES -> AdjParams(lut = curveLut())
-            AdjKind.GRADIENT -> AdjParams(adjAmount, lut = Gradients.lut(gradient))
-            AdjKind.MOTION -> AdjParams(adjAmount, a = floatArrayOf(motionAngle, 0f, 0f, 0f))
-            AdjKind.NOISE -> AdjParams(adjAmount, a = floatArrayOf(noiseScale, 17f, 0f, 0f))
-            AdjKind.INVERT -> AdjParams(1f)
-            else -> AdjParams(adjAmount)
-        }
+    fun params(): AdjParams = when (adjKind) {
+        null -> AdjParams()
+        AdjKind.HSB -> AdjParams(a = floatArrayOf(hsb[0] / 360f, hsb[1], hsb[2], 0f))
+        AdjKind.BALANCE -> AdjParams(a = balance[0].copyOf(4), b = balance[1].copyOf(4), c = balance[2].copyOf(4))
+        AdjKind.CURVES -> AdjParams(lut = curveLut())
+        AdjKind.GRADIENT -> AdjParams(adjAmount, lut = Gradients.lut(gradient))
+        AdjKind.MOTION -> AdjParams(adjAmount, a = floatArrayOf(motionAngle, 0f, 0f, 0f))
+        AdjKind.NOISE -> AdjParams(adjAmount, a = floatArrayOf(noiseScale, 17f, 0f, 0f))
+        AdjKind.INVERT -> AdjParams(1f)
+        else -> AdjParams(adjAmount)
     }
-
-    private fun v4(f: FloatArray) = floatArrayOf(f[0], f[1], f[2], 0f)
 
     /** Curvas: interpolación monótona entre los puntos de cada canal → tabla de 256. */
     fun curveLut(): ByteArray {
         val out = Adjuster.identityLut()
         for (ch in 0..3) {
             val pts = curves[ch].sortedBy { it.first }
-            for (i in 0 until 256) {
-                val x = i / 255f
-                out[i * 4 + ch] = (Curves.eval(pts, x).coerceIn(0f, 1f) * 255f + .5f).toInt().toByte()
-            }
+            for (i in 0 until 256) out[i * 4 + ch] = (Curves.eval(pts, i / 255f).coerceIn(0f, 1f) * 255f + .5f).toInt().toByte()
         }
         return out
     }
 
     // ---------- relleno arrastrando el color ----------
+
     /** El círculo de color que se arrastra (px de la ventana), o null. */
     var dragColorAt by mutableStateOf<Pair<Float, Float>?>(null)
     var dropThreshold by mutableFloatStateOf(m.prefF("dropT", 30f))
+    /** El color está puesto pero no soltado: moverlo a los lados cambia cuánto rellena. */
     var dropAdjusting by mutableStateOf(false)
     private var dropX = 0f
     private var dropY = 0f
     private var dropping = false
 
-    private val dropQ = Latest<FloatArray>(m) { e, v -> e.colorDrop(e.view.toDocX(v[0], v[1]), e.view.toDocY(v[0], v[1]), v[2].toInt(), v[3], false) }
+    private class Drop(val x: Float, val y: Float, val rgb: Int, val threshold: Float)
+    private fun dropOn(e: Engine, d: Drop, final: Boolean) = e.colorDrop(e.view.toDocX(d.x, d.y), e.view.toDocY(d.x, d.y), d.rgb, d.threshold, final)
+    private val dropQ = Latest<Drop>(m) { e, d -> dropOn(e, d, false) }
     fun adjustingDrop() = dropAdjusting
 
-    /** Suelta (o sostiene) el color en el punto (px del lienzo). */
+    /** Suelta (o sostiene) el color en el punto (px del lienzo); mientras se sostiene, cuenta el primero. */
     fun dropAt(sx: Float, sy: Float, final: Boolean) {
-        val c = m.color; val t = dropThreshold
-        if (!dropping) { dropping = true; dropX = sx; dropY = sy }
-        val x = dropX; val y = dropY
-        if (!final) { dropQ.set(floatArrayOf(x, y, c.toFloat(), t)); return }
-        m.rt.post { e -> e.colorDrop(e.view.toDocX(x, y), e.view.toDocY(x, y), c, t, true) }
-        dropping = false; dropAdjusting = false; m.addRecent(c); m.setPref("dropT", dropThreshold)
+        if (!dropping) { m.shapes.commit(); dropping = true; dropX = sx; dropY = sy }
+        val d = Drop(dropX, dropY, m.color, dropThreshold)
+        if (!final) { dropQ.set(d); return }
+        m.engine { dropOn(it, d, true) }
+        dropping = false; dropAdjusting = false
+        m.addRecent(d.rgb); m.setPref("dropT", d.threshold)
     }
 
     fun dropThresholdTo(t: Float) { dropThreshold = t.coerceIn(0f, 100f); if (dropping) dropAt(dropX, dropY, false) }
 
-    // ---------- guías y simetría ----------
-    var sym by mutableStateOf(Symmetry(m.prefI("symM", 0), m.prefB("symR", false)))
-    var guide by mutableStateOf(Guide(m.prefI("gK", 0), m.prefF("gS", 100f), 0x3B85FF, m.prefF("gO", .45f)))
+    /** Se canceló el arrastre: el color no se pone. */
+    fun dropCancel() {
+        if (dropping) m.engine { it.strokeCancel() }
+        dropping = false; dropAdjusting = false; dragColorAt = null
+    }
 
+    // ---------- guías y simetría ----------
+
+    var sym by mutableStateOf(Symmetry(m.prefI("symM", 0), m.prefB("symR", false)))
+        private set
+    var guide by mutableStateOf(Guide(m.prefI("gK", 0), m.prefF("gS", 100f), m.prefI("gC", 0x3B85FF), m.prefF("gO", .45f)))
+        private set
     /** La última guía encendida (para el interruptor de Acciones › Lienzo). */
     var lastGuide: Pair<Guide, Symmetry>? = null
-    fun setSymmetry(s: Symmetry) { sym = s; m.setPref("symM", s.mode); m.setPref("symR", s.rotational); m.rt.post { it.symmetry = s; it.redraw() } }
-    @JvmName("applyGuide") fun setGuide(g: Guide) { guide = g; m.setPref("gK", g.kind); m.setPref("gS", g.step); m.setPref("gO", g.opacity); m.rt.post { it.guide = g; it.redraw() } }
+
+    fun setSymmetry(s: Symmetry) {
+        sym = s
+        m.setPref("symM", s.mode); m.setPref("symR", s.rotational)
+        m.rt.post { it.symmetry = s; it.redraw() }
+    }
+    @JvmName("applyGuide") fun setGuide(g: Guide) {
+        guide = g
+        m.setPref("gK", g.kind); m.setPref("gS", g.step); m.setPref("gC", g.rgb); m.setPref("gO", g.opacity)
+        m.rt.post { it.guide = g; it.redraw() }
+    }
 
     // ---------- preferencias ----------
-    var rightHand by mutableStateOf(m.prefB("rightH", false))
-    var lightUi by mutableStateOf(m.prefB("light", false))
-    var fourFinger by mutableStateOf(m.pref("four", "wheel"))
-    var holdPick by mutableStateOf(m.prefB("holdPick", true))
+
+    var rightHand by m.prefs.state("rightH", false)
+    var lightUi by m.prefs.state("light", false)
+    /** Tocar con cuatro dedos: "wheel" (la rueda) o "full" (esconder los paneles). */
+    var fourFinger by m.prefs.state("four", "wheel")
+    var holdPick by m.prefs.state("holdPick", true)
     var hideUi by mutableStateOf(false)
-    var sideSize by mutableIntStateOf(m.prefI("sideS", 150))
+    var sideSize by m.prefs.state("sideS", 150)
 
     /** Lupa del cuentagotas: punto (px del lienzo) y el color de antes. */
     var loupe by mutableStateOf<Pair<Float, Float>?>(null)
@@ -315,12 +386,15 @@ class Studio(private val m: AppModel) {
 }
 
 /**
- * Manda al motor solo el último valor: si el motor todavía no tomó el anterior, se reemplaza (así arrastrar un control
- * no amontona trabajo en la GPU).
+ * Manda al motor solo el último valor: si el motor todavía no tomó el anterior, se reemplaza (así arrastrar un control no amontona
+ * trabajo en la GPU). Sin un dibujo abierto no hace nada.
  */
-class Latest<T : Any>(private val m: AppModel, private val run: (io.github.arcangel221001wq.trazo.engine.Engine, T) -> Unit) {
-    private val v = java.util.concurrent.atomic.AtomicReference<T?>(null)
-    fun set(x: T) { if (v.getAndSet(x) == null) m.rt.post { e -> v.getAndSet(null)?.let { run(e, it) } } }
+internal class Latest<T : Any>(private val m: AppModel, private val run: (Engine, T) -> Unit) {
+    private val v = AtomicReference<T?>(null)
+    fun set(x: T) {
+        if (v.getAndSet(x) != null) return
+        m.rt.post(lost = { v.set(null) }) { e -> val last = v.getAndSet(null); if (last != null && e.ready) run(e, last) }
+    }
 }
 
 /** Interpolación monótona (Fritsch–Carlson) para las curvas. */

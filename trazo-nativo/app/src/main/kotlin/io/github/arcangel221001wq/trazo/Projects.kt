@@ -16,6 +16,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -98,7 +99,7 @@ fun Store.placeImage(input: InputStream) {
     val bm = readImage(input, max(w, h))
     val px = Images.pixels(bm, w, h, fit = true)
     bm.recycle()
-    rt.get { e -> placed(e, w, h); e.addImageLayer("Imagen", px) }
+    addLayer(w, h, "Imagen", px)
 }
 
 /** Pone una imagen del tamaño del lienzo como capa nueva (el texto). */
@@ -106,15 +107,20 @@ fun Store.placeBitmap(bm: Bitmap, name: String) {
     val (w, h) = canvasSize()
     val px = Images.pixels(bm, w, h)
     bm.recycle()
-    rt.get { e -> placed(e, w, h); e.addImageLayer(name, px) }
+    addLayer(w, h, name, px)
 }
 
 private fun Store.readImage(input: InputStream, side: Int): Bitmap =
     try { Images.read(input, importDir, side) } catch (x: IOException) { throw Problem("No se pudo abrir esa imagen", x) }
 
 private fun Store.canvasSize() = rt.get { e -> check(e.ready) { "no hay un dibujo abierto" }; e.doc.w to e.doc.h }
-/** El lienzo sigue siendo el mismo que cuando se empezó a leer la imagen. */
-private fun placed(e: Engine, w: Int, h: Int) { if (!e.ready || e.doc.w != w || e.doc.h != h) throw Problem("El lienzo cambió mientras se leía la imagen: vuelve a ponerla") }
+/** Los píxeles ([w] × [h], lo que medía el lienzo al empezar a leer) pasan a una capa nueva. */
+private fun Store.addLayer(w: Int, h: Int, name: String, px: ByteBuffer) = rt.get { e ->
+    if (!e.ready || e.doc.w != w || e.doc.h != h) throw Problem("El lienzo cambió mientras se leía la imagen: vuelve a ponerla")
+    // después se mueve con «Transformar», que toma solo lo seleccionado
+    e.selectNone()
+    e.addImageLayer(name, px)
+}
 
 // ---------- salir ----------
 

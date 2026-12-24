@@ -44,7 +44,8 @@ class RenderThread(private val ctx: Context, private val gpu: Gpu, private val h
 
     /** getLooper() espera a que el hilo arranque: se puede mandar trabajo desde el primer momento, sin carreras. */
     private val handler by lazy { Handler(looper) }
-    private val queue = ConcurrentLinkedQueue<(Engine) -> Unit>()
+    private class Order(val run: (Engine) -> Unit, val lost: (() -> Unit)?)
+    private val queue = ConcurrentLinkedQueue<Order>()
     private val requested = AtomicBoolean(false)
     private var scheduled = false
 
@@ -84,9 +85,9 @@ class RenderThread(private val ctx: Context, private val gpu: Gpu, private val h
         } catch (t: Throwable) {
             Log.e("Trazo", "No se pudo iniciar OpenGL", t)
             engine = null
-            queue.clear()
             val why = t.message ?: t.toString()
             failed = why
+            forget()
             host.onEngineFailed(why)
         }
     }
@@ -96,7 +97,7 @@ class RenderThread(private val ctx: Context, private val gpu: Gpu, private val h
         Log.w("Trazo", "Se perdió el contexto de OpenGL")
         engine = null
         attached = false
-        queue.clear()
+        forget()
         runCatching { gpu.stop() }
         boot()
         if (failed != null) return
@@ -117,12 +118,19 @@ class RenderThread(private val ctx: Context, private val gpu: Gpu, private val h
 
     // ---------- órdenes ----------
 
-    /** Ejecuta [fn] en el hilo de dibujo, en el cuadro siguiente. */
-    fun post(fn: (Engine) -> Unit) {
-        if (failed != null) return
-        queue.add(fn)
-        requestFrame()
+    /**
+     * Ejecuta [fn] en el hilo de dibujo, en el cuadro siguiente. Si no llega a terminar (no hay OpenGL, la GPU se reinició antes o
+     * falló), se llama a [lost] en el hilo que sea: así quien espera una respuesta sabe que no va a llegar.
+     */
+    fun post(lost: (() -> Unit)? = null, fn: (Engine) -> Unit) {
+        if (failed != null) { lost?.invoke(); return }
+        queue.add(Order(fn, lost))
+        // pudo fallar justo en el medio
+        if (failed != null) forget() else requestFrame()
     }
+
+    /** Las órdenes que esperaban ya no se van a ejecutar. */
+    private fun forget() { while (true) (queue.poll() ?: return).lost?.invoke() }
 
     /**
      * Ejecuta [fn] en el hilo de dibujo ya (sin esperar al cuadro, y después de lo que se mandó antes) y espera su resultado. Es
@@ -144,8 +152,8 @@ class RenderThread(private val ctx: Context, private val gpu: Gpu, private val h
 
     private fun drain(e: Engine) {
         while (true) {
-            val f = queue.poll() ?: return
-            try { f(e) } catch (t: Throwable) { fail(e, t) }
+            val o = queue.poll() ?: return
+            try { o.run(e) } catch (t: Throwable) { o.lost?.invoke(); fail(e, t) }
         }
     }
 

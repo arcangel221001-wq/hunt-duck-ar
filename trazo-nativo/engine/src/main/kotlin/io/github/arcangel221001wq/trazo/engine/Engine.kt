@@ -325,7 +325,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         flushComposite()
         updateMips()
         painter.draw(sw, sh, fbo)
-        if (stateDirty) { stateDirty = false; listener?.onState(info()) }
+        if (stateDirty && ready) { stateDirty = false; listener?.onState(info()) }
         thumbs()
     }
 

@@ -12,7 +12,9 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** Un dibujo de la galería. */
 data class DrawingMeta(val id: String, val name: String, val w: Int, val h: Int, val updated: Long, val thumb: File?)
@@ -30,14 +32,20 @@ data class DrawingMeta(val id: String, val name: String, val w: Int, val h: Int,
 class Store(internal val ctx: Context, internal val rt: RenderThread, internal val disk: Disk = Disk()) {
     val root = File(ctx.filesDir, "drawings").also { it.mkdirs() }
 
-    /** Un solo hilo de disco: los guardados no se pisan. */
-    val io: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "trazo-io").also { it.priority = Thread.NORM_PRIORITY - 1 } }
+    /** Un solo hilo de disco: los guardados no se pisan. (Si pasa un rato sin nada que hacer, el hilo se va.) */
+    val io: ExecutorService = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
+        Thread(r, "trazo-io").also { it.priority = Thread.NORM_PRIORITY - 1 }
+    }.also { it.allowCoreThreadTimeOut(true) }
 
     // ---------- la galería ----------
 
     fun newId(): String = System.currentTimeMillis().toString(36) + UUID.randomUUID().toString().take(6)
 
-    private fun dir(id: String) = File(root, id)
+    /** La carpeta de un dibujo (nunca la de todos: borrar «nada» no puede borrar la galería). */
+    private fun dir(id: String): File {
+        require(id.isNotEmpty() && id != "." && id != ".." && '/' !in id) { "id «$id»" }
+        return File(root, id)
+    }
 
     /** El doc.json de una carpeta; si no se puede leer, el que quedó a medio reemplazar. null si no hay ninguno que sirva. */
     private fun readDoc(dir: File): JSONObject? =
@@ -116,6 +124,8 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
             Web.join(l.source, l.extra)?.let { j.put("extra", it.toString()) }
             L(l.id, l.version, if (l.mask != null) l.maskVersion else null, j)
         }
+        /** Dos momentos con el mismo texto tienen el mismo dibujo (la vista no cuenta). */
+        val content = listOf(doc.name, doc.dpi, doc.paper, doc.paperOn, doc.cur).toString() + layers.map { listOf(it.version, it.maskVersion, it.json) }
         fun check(e: Engine) { if (e.doc !== doc || doc.epoch != epoch) throw Changed() }
     }
 
@@ -123,11 +133,27 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
      * Guarda el documento abierto, si hay uno. Las capas se leen de la GPU de a una y solo las que cambiaron; con [gentle], sin
      * frenar el dibujo mientras la GPU las copia (aceleración por hardware).
      */
-    fun save(gentle: Boolean = false) {
+    fun save(gentle: Boolean = false) { saved(gentle) }
+
+    /** Guarda y devuelve lo que se guardó (null si no hay un documento abierto). */
+    private fun saved(gentle: Boolean): Snapshot? {
         repeat(5) {
-            val s = rt.get { e -> if (e.ready && e.doc.id.isNotEmpty()) Snapshot(e) else null } ?: return
+            val s = rt.get { e -> if (e.ready && e.doc.id.isNotEmpty()) Snapshot(e) else null } ?: return null
             // lo que se alcanzó a escribir sirve para el intento siguiente
-            try { write(s, gentle); return } catch (_: Changed) { Log.i("Trazo", "el dibujo cambió mientras se guardaba: se empieza otra vez") }
+            try { write(s, gentle); return s } catch (_: Changed) { Log.i("Trazo", "el dibujo cambió mientras se guardaba: se empieza otra vez") }
+        }
+        throw IOException("el dibujo no deja de cambiar")
+    }
+
+    /**
+     * Guarda el documento abierto y lo cierra, con lo que estuviera a medias ya aplicado. Si se siguió dibujando mientras se
+     * guardaba, se guarda otra vez: nada de lo que se vio en el lienzo se pierde al salir.
+     */
+    fun saveAndClose(gentle: Boolean = false) {
+        repeat(20) {
+            rt.get { it.finishPending() }
+            val s = saved(gentle)
+            if (rt.get { e -> (s == null || e.doc !== s.doc || !e.ready || Snapshot(e).content == s.content).also { if (it) e.closeDoc() } }) { opened = null; return }
         }
         throw IOException("el dibujo no deja de cambiar")
     }

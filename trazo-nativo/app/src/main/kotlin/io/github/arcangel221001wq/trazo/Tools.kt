@@ -22,8 +22,8 @@ object Tools {
     val shapes = setOf("frect", "fell", "flinea", "fpoli")
     /** Herramientas que trabajan con un pincel de la biblioteca. */
     val brushes = setOf("paint", "smudge", "erase")
-    /** Las de paso: al volver a abrir la app no se sigue con ellas, sino pintando. */
-    private val passing = setOf("select", "transform", "adjust", "pick", "gotero")
+    /** Las de paso: no se recuerdan, se vuelve a la de antes. */
+    private val passing = setOf("transform", "adjust", "pick", "gotero")
 
     /** La herramienta que usa los pinceles de esa clase, y al revés. */
     fun of(k: BrushKind) = when (k) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; BrushKind.PAINT -> "paint" }
@@ -32,7 +32,8 @@ object Tools {
     /** Con cuál se empieza si la última vez quedó [t] (en las versiones viejas, cada pincel era una herramienta). */
     fun atStart(t: String): String = when {
         Brushes.isBrush(t) -> of(Brushes.def(t).kind)
-        t in passing -> "paint"
+        // al volver a abrir la app no se sigue seleccionando, sino pintando
+        t in passing || t == "select" -> "paint"
         t in brushes || t in byId -> t
         else -> "paint"
     }
