@@ -1,0 +1,514 @@
+package io.github.arcangel221001wq.trazo
+
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import io.github.arcangel221001wq.trazo.engine.*
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * El lienzo con el motor de verdad: lo que llega a la pantalla (lápiz, dedos, palma) entra como eventos de Android y se mira qué
+ * quedó pintado, elegido o movido.
+ */
+@RunWith(MesaRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35])
+class LienzoTest {
+    private val m by lazy { AppModel(RuntimeEnvironment.getApplication(), MesaGpu()) }
+    private lateinit var v: CanvasView
+
+    @Before fun open() {
+        m.dp = 1f
+        m.newDrawing(W, H, 72f, 0xFFFFFF, "Prueba")
+        m.waitFor("la pantalla del lienzo") { m.screen == Screen.CANVAS }
+        m.rt.setSurface(fakeSurface(), 400, 300)
+        m.waitFor("el lienzo") { m.doc?.name == "Prueba" }
+        v = CanvasView(RuntimeEnvironment.getApplication(), m)
+        // de entrada: el lápiz ya se usó (el dedo mueve la vista)
+        m.penSeenNow = true
+        m.setBrush("pluma") { it.size = 6f; it.pressureSize = false; it.pressureOpacity = false }
+        m.selectTool("pluma")
+        m.setColor(0xFF0000)
+        m.settle()
+    }
+
+    @After fun close() { m.settle(); m.close(); m.rt.join(5000) }
+
+    // ---------- los dedos y el lápiz ----------
+
+    private class P(val id: Int, val tool: Int, var x: Float, var y: Float) { var size = 8f; var p = 1f }
+    private val down = ArrayList<P>()
+    private var t0 = 0L
+
+    private fun send(action: Int, flags: Int = 0, buttons: Int = 0) {
+        val now = SystemClock.uptimeMillis()
+        if (action == MotionEvent.ACTION_DOWN) t0 = now
+        val props = Array(down.size) { i -> MotionEvent.PointerProperties().also { it.id = down[i].id; it.toolType = down[i].tool } }
+        val coords = Array(down.size) { i ->
+            MotionEvent.PointerCoords().also { val q = down[i]; it.x = q.x; it.y = q.y; it.pressure = q.p; it.touchMajor = q.size; it.touchMinor = q.size }
+        }
+        val pen = down.any { it.tool == MotionEvent.TOOL_TYPE_STYLUS }
+        val e = MotionEvent.obtain(t0, now, action, down.size, props, coords, 0, buttons, 1f, 1f, 0, 0,
+            if (pen) InputDevice.SOURCE_STYLUS else InputDevice.SOURCE_TOUCHSCREEN, flags)
+        v.onTouchEvent(e)
+        e.recycle()
+        m.settle()
+    }
+
+    private fun press(id: Int, at: Pair<Float, Float>, tool: Int = MotionEvent.TOOL_TYPE_FINGER, buttons: Int = 0, size: Float = 8f) {
+        down.add(P(id, tool, at.first, at.second).also { it.size = size })
+        val i = down.size - 1
+        send(if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_POINTER_DOWN or (i shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), buttons = buttons)
+    }
+    /** Cada paso lleva 10 ms, como un lápiz de 100 muestras por segundo. */
+    private fun move(vararg to: Pair<Int, Pair<Float, Float>>, ms: Long = 10) {
+        m.later(ms)
+        for ((id, at) in to) down.first { it.id == id }.let { it.x = at.first; it.y = at.second }
+        send(MotionEvent.ACTION_MOVE)
+    }
+    private fun lift(id: Int, canceled: Boolean = false) {
+        val i = down.indexOfFirst { it.id == id }
+        send(if (down.size == 1) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP or (i shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+            if (canceled) MotionEvent.FLAG_CANCELED else 0)
+        down.removeAt(i)
+    }
+    private fun line(a: Pair<Float, Float>, b: Pair<Float, Float>, n: Int = 12, f: (Pair<Float, Float>) -> Unit) {
+        for (i in 1..n) f(a.first + (b.first - a.first) * i / n to a.second + (b.second - a.second) * i / n)
+    }
+    private val pen = MotionEvent.TOOL_TYPE_STYLUS
+    /** Un trazo de lápiz de [a] a [b] (px del dibujo). */
+    private fun stroke(a: Pair<Float, Float>, b: Pair<Float, Float>, tool: Int = pen) {
+        press(0, at(a), tool); line(at(a), at(b)) { move(0 to it) }; lift(0)
+    }
+
+    // ---------- mirar ----------
+
+    /** Un punto del dibujo, en la pantalla. */
+    private fun at(p: Pair<Float, Float>) = m.studio.toScreen(P2(p.first.toDouble(), p.second.toDouble()))
+    private fun at(x: Int, y: Int) = at(x.toFloat() to y.toFloat())
+    /** El color (0xRRGGBB) del píxel de la capa activa, o −1 si es transparente. */
+    private fun px(x: Int, y: Int): Int = m.rt.get { e ->
+        val b = e.readLayer(e.doc.layers[e.doc.cur]); val i = (y * e.doc.w + x) * 4
+        fun c(k: Int) = b.get(i + k).toInt() and 255
+        if (c(3) == 0) -1 else (c(0) shl 16) or (c(1) shl 8) or c(2)
+    }
+    /** El color que se ve (con lo que está a medias), o −1 si ahí no hay nada. */
+    private fun seen(x: Int, y: Int): Int = m.rt.get { e ->
+        val b = e.readComposite(false); val i = (y * e.doc.w + x) * 4
+        fun c(k: Int) = b.get(i + k).toInt() and 255
+        if (c(3) == 0) -1 else (c(0) shl 16) or (c(1) shl 8) or c(2)
+    }
+    private fun blank() = m.rt.get { e -> val b = e.readLayer(e.doc.layers[e.doc.cur]); (0 until b.limit() / 4).all { b.get(it * 4 + 3).toInt() == 0 } }
+    private fun undos() = m.rt.get { it.info().undoLabel }
+
+    // ---------- pintar ----------
+
+    @Test fun elLapizPinta() {
+        stroke(20f to 60f, 140f to 60f)
+        assertEquals(0xFF0000, px(80, 60)); assertEquals(-1, px(80, 20))
+        assertEquals("el color queda en los recientes", 0xFF0000, m.recent.first())
+        m.undo(); m.settle(); assertTrue(blank())
+        m.redo(); m.settle(); assertEquals(0xFF0000, px(80, 60))
+        assertFalse(m.penDown)
+    }
+
+    @Test fun laGomaDelLapizBorra() {
+        stroke(20f to 60f, 140f to 60f)
+        m.setBrush("borrador") { it.size = 20f; it.pressureSize = false; it.pressureOpacity = false; it.hardness = 1f; it.opacity = 1f; it.flow = 1f }
+        stroke(80f to 40f, 80f to 80f, MotionEvent.TOOL_TYPE_ERASER)
+        assertEquals(-1, px(80, 60)); assertEquals(0xFF0000, px(40, 60))
+        assertEquals("sigue la herramienta de antes", "paint", m.tool)
+    }
+
+    /** El sistema avisa que ese contacto no contaba: como si no hubiera pasado. */
+    @Test fun unTrazoCanceladoNoQueda() {
+        press(0, at(20, 60), pen); line(at(20, 60), at(140, 60)) { move(0 to it) }
+        lift(0, canceled = true)
+        assertTrue(blank()); assertNull(undos())
+        press(0, at(20, 60), pen); line(at(20, 60), at(140, 60)) { move(0 to it) }
+        send(MotionEvent.ACTION_CANCEL); down.clear()
+        assertTrue(blank()); assertNull(undos())
+        // y se sigue pudiendo pintar
+        stroke(20f to 60f, 140f to 60f)
+        assertEquals(0xFF0000, px(80, 60))
+    }
+
+    @Test fun conElDedoSePintaHastaQueSeUsaElLapiz() {
+        m.penSeenNow = false
+        stroke(20f to 60f, 140f to 60f, MotionEvent.TOOL_TYPE_FINGER)
+        assertEquals(0xFF0000, px(80, 60))
+        stroke(20f to 20f, 140f to 20f)
+        assertTrue(m.penSeenNow)
+        val before = m.viewZoom
+        press(0, 100f to 100f); move(0 to (160f to 130f)); lift(0)
+        assertEquals("el dedo ya no pinta: mueve la vista", before, m.viewZoom, 0f)
+        assertEquals(-1, px(80, 100))
+    }
+
+    /** Dos dedos casi a la vez: el trazo que alcanzó a empezar el primero no queda. */
+    @Test fun unSegundoDedoNoDejaUnaMancha() {
+        m.finger = "draw"
+        press(0, 150f to 150f); move(0 to (152f to 150f)); press(1, 250f to 150f)
+        move(0 to (140f to 150f), 1 to (262f to 150f)); move(0 to (120f to 150f), 1 to (282f to 150f))
+        lift(1); lift(0)
+        assertTrue(blank()); assertNull(undos())
+        assertTrue("y se hizo zoom", m.viewZoom > 1f)
+    }
+
+    // ---------- la palma ----------
+
+    @Test fun laPalmaNoPintaNiMueve() {
+        m.finger = "draw"
+        press(0, at(80, 60), size = 60f); move(0 to at(100, 70)); lift(0)
+        assertTrue(blank())
+        // una palma que se va apoyando: empieza chica y crece
+        press(0, at(80, 60)); move(0 to at(90, 60)); move(0 to at(100, 60))
+        down[0].size = 120f
+        move(0 to at(104, 60)); lift(0)
+        assertTrue(blank()); assertNull(undos())
+        // un dedo que aprieta fuerte crece menos: sigue pintando
+        press(0, at(30, 60)); down[0].size = 60f; line(at(30, 60), at(120, 60)) { move(0 to it) }; lift(0)
+        assertEquals(0xFF0000, px(80, 60))
+        m.palmReject = false
+        press(0, at(30, 100), size = 60f); line(at(30, 100), at(120, 100)) { move(0 to it) }; lift(0)
+        assertEquals("si no se quiere, no se ignora", 0xFF0000, px(80, 100))
+    }
+
+    @Test fun conElLapizApoyadoLosDedosNoCuentan() {
+        val z = m.viewZoom
+        press(5, 200f to 200f, size = 60f)
+        press(0, at(20, 60), pen)
+        line(at(20, 60), at(80, 60)) { move(0 to it) }
+        press(6, 300f to 200f)
+        line(at(80, 60), at(140, 60)) { move(0 to it, 6 to (300f to 230f)) }
+        lift(0); lift(6); lift(5)
+        assertEquals(0xFF0000, px(30, 60)); assertEquals(0xFF0000, px(130, 60))
+        assertEquals(z, m.viewZoom, 0f)
+        assertEquals("un solo paso para deshacer", listOf("Pluma G", null), listOf(undos(), run { m.undo(); m.settle(); undos() }))
+    }
+
+    // ---------- gestos ----------
+
+    private fun tap(n: Int) {
+        for (i in 0 until n) press(i, 100f + 60 * i to 150f)
+        m.later(60)
+        for (i in n - 1 downTo 0) lift(i)
+    }
+
+    @Test fun losToquesDeshacenRehacenYAbrenLaRueda() {
+        stroke(20f to 60f, 140f to 60f)
+        tap(2); assertTrue("dos dedos: deshacer", blank())
+        tap(3); assertFalse("tres dedos: rehacer", blank())
+        tap(4); assertNotNull("cuatro dedos: la rueda", m.wheelAt)
+        m.wheelAt = null
+        m.studio.fourFinger = "full"
+        tap(4); assertTrue(m.studio.hideUi)
+        tap(4); assertFalse(m.studio.hideUi)
+    }
+
+    @Test fun mantenerDosDedosDeshaceSeguido() {
+        for (y in listOf(20, 40, 60, 80)) stroke(20f to y.toFloat(), 140f to y.toFloat())
+        press(0, 100f to 150f); press(1, 200f to 150f)
+        m.later(590); assertEquals("Pluma G", undos()); assertFalse(blank())
+        m.later(20 + 3 * 140)
+        assertTrue(blank())
+        lift(1); lift(0)
+        assertNull("al soltar no se deshace otra vez", undos())
+    }
+
+    @Test fun pellizcarHaceZoomYGira() {
+        val z = m.viewZoom
+        press(0, 150f to 150f); press(1, 250f to 150f)
+        for (i in 1..10) move(0 to (150f - 5 * i to 150f), 1 to (250f + 5 * i to 150f))
+        assertEquals(z * 2, m.viewZoom, z * .01f)
+        for (i in 1..10) move(0 to (100f to 150f - 10 * i), 1 to (300f to 150f + 10 * i))
+        assertTrue("gira: ${m.viewRot}", abs(m.viewRot) > .3f)
+        lift(1); lift(0)
+        // el dedo que queda sigue moviendo la vista, sin saltos
+        press(0, 150f to 150f); press(1, 250f to 150f); move(0 to (150f to 160f), 1 to (250f to 160f)); lift(1)
+        val a = at(0, 0); move(0 to (150f to 180f)); val b = at(0, 0)
+        assertEquals(0f, b.first - a.first, .5f); assertEquals(20f, b.second - a.second, .5f)
+        lift(0)
+    }
+
+    @Test fun pellizcoRapidoMuestraTodo() {
+        val z = m.viewZoom
+        press(0, 100f to 150f); press(1, 300f to 150f)
+        for (i in 1..5) move(0 to (100f - 15 * i to 150f), 1 to (300f + 15 * i to 150f), ms = 60)
+        lift(1); lift(0)
+        assertTrue(m.viewZoom > z * 1.5f)
+        press(0, 100f to 150f); press(1, 300f to 150f)
+        for (i in 1..5) move(0 to (100f + 18 * i to 150f), 1 to (300f - 18 * i to 150f), ms = 20)
+        lift(1); lift(0)
+        assertEquals(z, m.viewZoom, z * .01f)
+    }
+
+    @Test fun mantenerElDedoTomaUnColor() {
+        m.act { it.fillLayer(0x3366CC) }; m.settle()
+        press(0, at(80, 60)); m.later(500)
+        assertNotNull("sale la lupa", m.studio.loupe); assertEquals(0x3366CC, m.color)
+        move(0 to at(90, 60)); lift(0)
+        assertNull(m.studio.loupe)
+        assertEquals(0x3366CC, m.color); assertEquals("paint", m.tool)
+        assertEquals("queda en los recientes", 0x3366CC, m.recent.first())
+        // apagado en Preferencias, no hace nada
+        m.studio.holdPick = false; m.setColor(0xFF0000)
+        press(0, at(80, 60)); m.later(600); assertNull(m.studio.loupe); lift(0)
+        assertEquals(0xFF0000, m.color)
+    }
+
+    /** Si el dedo que toma el color resulta ser la palma, el color no cambia. */
+    @Test fun unCuentagotasCanceladoDevuelveElColor() {
+        m.act { it.fillLayer(0x3366CC) }; m.settle()
+        press(0, at(80, 60)); m.later(500); assertEquals(0x3366CC, m.color)
+        lift(0, canceled = true)
+        assertNull(m.studio.loupe); assertEquals(0xFF0000, m.color)
+    }
+
+    @Test fun elBotonDelLapizTomaUnColor() {
+        m.act { it.fillLayer(0x3366CC) }; m.settle()
+        press(0, at(80, 60), pen, buttons = MotionEvent.BUTTON_STYLUS_PRIMARY)
+        assertNotNull(m.studio.loupe)
+        lift(0)
+        assertEquals(0x3366CC, m.color); assertEquals("paint", m.tool); assertNull(m.studio.loupe)
+        m.penButton = "none"; m.setColor(0xFF0000)
+        press(0, at(20, 60), pen, buttons = MotionEvent.BUTTON_STYLUS_PRIMARY); line(at(20, 60), at(140, 60)) { move(0 to it) }; lift(0)
+        assertEquals("sin el botón, pinta", 0xFF0000, px(80, 60))
+    }
+
+    @Test fun tresDedosFrotandoBorranYBajandoAbrenCopiar() {
+        stroke(20f to 60f, 140f to 60f)
+        for (i in 0..2) press(i, 100f + 40 * i to 150f)
+        for (dx in listOf(40f, -10f, 40f, -10f)) move(*Array(3) { it to (100f + 40 * it + dx to 150f) }, ms = 50)
+        for (i in 2 downTo 0) lift(i)
+        assertTrue(blank())
+        tap(2); assertFalse(blank())
+        for (i in 0..2) press(i, 100f + 40 * i to 150f)
+        for (dy in listOf(30f, 60f, 90f)) move(*Array(3) { it to (100f + 40 * it to 150f + dy) })
+        for (i in 2 downTo 0) lift(i)
+        assertEquals("clip", m.studio.pop); assertFalse(blank())
+    }
+
+    // ---------- formas ----------
+
+    @Test fun dejarElLapizQuietoHaceUnaForma() {
+        press(0, at(20, 60), pen)
+        // una línea un poco torcida
+        line(at(20, 60), at(140, 62), 20) { move(0 to (it.first to it.second + if (it.first.toInt() % 2 == 0) 1f else -1f)) }
+        m.later(600)
+        assertTrue(m.shapes.ownsStroke)
+        lift(0)
+        assertEquals("line", m.shapes.geo?.kind); assertEquals("qs", m.shapes.mode)
+        assertNull("todavía no está en la capa", undos())
+        m.shapes.commit(); m.settle()
+        assertEquals(0xFF0000, px(80, 61)); assertEquals("Forma", undos()); assertNull(m.shapes.geo)
+        // apagadas, no
+        m.quickShapes = false
+        press(0, at(20, 100), pen); line(at(20, 100), at(140, 100)) { move(0 to it) }; m.later(600); lift(0)
+        assertNull(m.shapes.geo); assertEquals(0xFF0000, px(80, 100))
+    }
+
+    @Test fun lasHerramientasDeFormas() {
+        m.shWidth = 4f
+        m.selectTool("frect")
+        stroke(20f to 20f, 100f to 80f)
+        assertNotNull(m.shapes.geo)
+        // cambiar de herramienta la aplica
+        m.selectTool("paint"); m.settle()
+        assertEquals(0xFF0000, px(60, 20)); assertEquals(0xFF0000, px(20, 50)); assertEquals(-1, px(60, 50))
+        m.shFill = true
+        m.selectTool("fell"); stroke(110f to 20f, 150f to 60f); m.selectTool("paint"); m.settle()
+        assertEquals("rellena", 0xFF0000, px(130, 40))
+    }
+
+    /** En una capa donde no se puede pintar no queda una forma «en edición» que no se ve. */
+    @Test fun unaFormaEnUnaCapaBloqueadaNoQueda() {
+        m.act { e -> e.setProps(e.doc.layers[0].id) { it.locked = true } }; m.settle()
+        m.selectTool("frect")
+        stroke(20f to 20f, 100f to 80f)
+        assertNull(m.shapes.geo); assertFalse(m.shapes.ownsStroke)
+        assertNotNull("y se dice por qué", m.toast)
+        assertTrue(blank())
+    }
+
+    @Test fun vertices() {
+        m.selectTool("vertices")
+        for (p in listOf(20 to 20, 100 to 20, 100 to 80)) { press(0, at(p.first, p.second), pen); lift(0); m.later(500) }
+        assertEquals(3, m.shapes.geo?.p?.size)
+        // tocar el primero cierra
+        press(0, at(20, 20), pen); lift(0)
+        assertEquals("poly", m.shapes.geo?.t)
+        m.undo(); assertEquals("pl", m.shapes.geo?.t)
+        m.selectTool("paint"); m.settle()
+        assertEquals(0xFF0000, px(60, 20)); assertEquals(0xFF0000, px(100, 50))
+        assertEquals("un paso", null, run { m.undo(); m.settle(); undos() })
+    }
+
+    // ---------- relleno ----------
+
+    @Test fun elBoteRellena() {
+        m.shWidth = 4f; m.selectTool("frect"); stroke(20f to 20f, 100f to 80f)
+        m.setColor(0x00AA00)
+        m.selectTool("cubeta")
+        press(0, at(60, 50), pen); lift(0)
+        assertEquals(0x00AA00, px(60, 50)); assertEquals(-1, px(130, 100))
+    }
+
+    // ---------- seleccionar ----------
+
+    private fun hasSel(): Boolean { m.settle(); return m.studio.hasSel }
+
+    @Test fun seleccionarYPintarSoloAdentro() {
+        m.selectTool("select"); m.studio.setSelKind("rect")
+        stroke(40f to 40f, 100f to 80f)
+        assertTrue(hasSel())
+        m.selectTool("paint")
+        stroke(10f to 60f, 150f to 60f)
+        assertEquals(0xFF0000, px(70, 60)); assertEquals(-1, px(20, 60)); assertEquals(-1, px(130, 60))
+        m.studio.deselect(); assertFalse(hasSel())
+    }
+
+    @Test fun elLazoPorVerticesSigueALaVista() {
+        m.selectTool("select"); m.studio.setSelKind("free")
+        press(0, at(40, 40), pen); lift(0); press(0, at(100, 40), pen); lift(0)
+        assertEquals(2, m.studio.selPts.size); assertFalse(hasSel())
+        // se mueve la vista a la mitad: los puntos ya puestos se quedan en su lugar del dibujo
+        press(0, 100f to 100f); move(0 to (130f to 90f)); move(0 to (150f to 80f)); lift(0)
+        press(0, at(100, 80), pen); lift(0)
+        press(0, at(40, 80), pen); lift(0)
+        assertEquals(4, m.studio.selPts.size)
+        press(0, at(40, 40), pen); lift(0)
+        assertTrue("tocar el primero cierra", hasSel()); assertEquals(0, m.studio.selPts.size)
+        m.selectTool("paint"); m.studio.fillSel(); m.settle()
+        assertEquals(0xFF0000, px(45, 45)); assertEquals(0xFF0000, px(95, 75)); assertEquals(-1, px(30, 60)); assertEquals(-1, px(110, 60))
+    }
+
+    @Test fun laSeleccionAutomatica() {
+        m.shWidth = 4f; m.shFill = true; m.selectTool("frect"); stroke(20f to 20f, 100f to 80f)
+        m.selectTool("select"); m.studio.setSelKind("auto")
+        press(0, at(60, 50), pen); lift(0)
+        assertTrue(hasSel())
+        m.selectTool("paint"); m.setColor(0x0000FF); m.studio.fillSel(); m.settle()
+        assertEquals(0x0000FF, px(60, 50)); assertEquals(-1, px(130, 100))
+    }
+
+    // ---------- transformar ----------
+
+    @Test fun transformarMueveEscalaYGira() {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(20f to 20f, 60f to 50f)
+        m.selectTool("transform"); m.settle()
+        val q0 = m.studio.xfQuad!!.copyOf()
+        press(0, at(40, 35), pen); line(at(40, 35), at(90, 75)) { move(0 to it) }; lift(0)
+        val q1 = m.studio.xfQuad!!
+        for (i in 0 until 4) { assertEquals(q0[i * 2] + 50, q1[i * 2], .7f); assertEquals(q0[i * 2 + 1] + 40, q1[i * 2 + 1], .7f) }
+        m.selectTool("paint"); m.settle()
+        assertEquals(-1, px(30, 30)); assertEquals(0xFF0000, px(90, 75))
+        assertNull(m.studio.xfQuad)
+        m.undo(); m.settle(); assertEquals(0xFF0000, px(30, 30))
+        // escalar desde la esquina de abajo a la derecha (uniforme)
+        m.selectTool("transform"); m.settle()
+        val a = m.studio.xfQuad!!.copyOf()
+        press(0, at(a[4] to a[5]), pen); line(at(a[4] to a[5]), at(a[4] + 40 to a[5] + 30)) { move(0 to it) }; lift(0)
+        val b = m.studio.xfQuad!!
+        assertEquals("la opuesta no se mueve", a[0], b[0], .01f)
+        val k = (b[2] - b[0]) / (a[2] - a[0])
+        assertEquals("sin deformar", k, (b[7] - b[1]) / (a[7] - a[1]), .001f); assertTrue(k > 1.6f)
+        // «Cancelar» la deja como estaba
+        m.studio.transformFinish(false); m.selectTool("paint"); m.settle()
+        assertEquals(0xFF0000, px(30, 30)); assertEquals(-1, px(90, 75))
+    }
+
+    /** Distorsionar hasta cruzar las esquinas no se puede dibujar: se queda en la última forma buena. */
+    @Test fun distorsionarNoSeCruza() {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(40f to 40f, 100f to 90f)
+        m.studio.setXfMode("distort")
+        m.selectTool("transform"); m.settle()
+        val q = m.studio.xfQuad!!.copyOf()
+        press(0, at(q[0] to q[1]), pen); line(at(q[0] to q[1]), at(150f to 115f), 30) { move(0 to it) }; lift(0)
+        assertTrue(Homography.convex(m.studio.xfQuad!!))
+        m.selectTool("paint"); m.settle()
+        assertNull("sin errores", m.toast)
+    }
+
+    @Test fun transformarUnaCapaVaciaVuelveAPintar() {
+        m.selectTool("transform"); m.settle()
+        assertEquals("paint", m.tool); assertNull(m.studio.xfQuad); assertNotNull(m.toast)
+    }
+
+    /** Otra operación en medio de una transformación la aplica y la herramienta vuelve a pintar (no queda un cuadro que no hace nada). */
+    @Test fun otraOperacionCierraLaTransformacion() {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(20f to 20f, 60f to 50f)
+        m.selectTool("transform"); m.settle(); assertNotNull(m.studio.xfQuad)
+        m.act { it.flipCanvas(true) }; m.settle()
+        assertEquals("paint", m.tool); assertNull(m.studio.xfQuad)
+        assertEquals(0xFF0000, px(W - 40, 35)); assertEquals(-1, px(40, 35))
+    }
+
+    // ---------- ajustes ----------
+
+    @Test fun unAjusteSeMueveConElLapizYSeAplica() {
+        m.act { it.fillLayer(0x808080) }; m.settle()
+        m.studio.adjustStart(AdjKind.OPACITY); m.settle()
+        assertEquals("adjust", m.tool); assertEquals(1f, m.studio.adjAmount, 0f)
+        press(0, 300f to 150f, pen); line(300f to 150f, 180f to 150f) { move(0 to it) }; lift(0)
+        assertEquals(.5f, m.studio.adjAmount, .02f)
+        m.selectTool("paint"); m.settle()
+        assertEquals(.5f, m.rt.get { e -> (e.readLayer(e.doc.layers[0]).get(3).toInt() and 255) / 255f }, .03f)
+        m.undo(); m.settle(); assertEquals(0x808080, px(10, 10))
+    }
+
+    /** El cuentagotas en medio de un ajuste lo aplica, y al terminar se vuelve a pintar (antes quedaba una barra que no hacía nada). */
+    @Test fun elCuentagotasEnMedioDeUnAjuste() {
+        m.act { it.fillLayer(0x808080) }; m.settle()
+        m.studio.adjustStart(AdjKind.INVERT); m.settle()
+        m.selectTool("gotero"); m.settle()
+        press(0, at(80, 60), pen); lift(0); m.settle()
+        assertEquals("paint", m.tool); assertNull(m.studio.adjKind)
+        assertEquals(0x7F7F7F, m.color)
+    }
+
+    // ---------- arrastrar el color ----------
+
+    @Test fun soltarElColorRellena() {
+        m.shWidth = 4f; m.selectTool("frect"); stroke(20f to 20f, 100f to 80f)
+        m.selectTool("paint"); m.setColor(0x00AA00)
+        val (x, y) = at(60, 50)
+        m.studio.dropAt(x, y, false); m.studio.dropThresholdTo(12f); m.settle()
+        assertEquals("se ve", 0x00AA00, seen(60, 50)); assertEquals("pero no está en la capa", -1, px(60, 50))
+        m.studio.dropCancel(); m.settle()
+        assertEquals("se arrepintió", -1, seen(60, 50))
+        m.studio.dropAt(x, y, true); m.settle()
+        assertEquals(0x00AA00, px(60, 50)); assertEquals(-1, px(130, 100))
+        assertEquals("la próxima vez se rellena igual", 12f, m.prefF("dropT", 0f), 0f)
+    }
+
+    // ---------- la vista ----------
+
+    @Test fun laRuedaDelRatonHaceZoomDondeEsta() {
+        val before = m.studio.toDoc(120f, 90f)
+        val pp = arrayOf(MotionEvent.PointerProperties().also { it.id = 0; it.toolType = MotionEvent.TOOL_TYPE_MOUSE })
+        val pc = arrayOf(MotionEvent.PointerCoords().also { it.x = 120f; it.y = 90f; it.setAxisValue(MotionEvent.AXIS_VSCROLL, 1f) })
+        val now = SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, pp, pc, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+        val z = m.viewZoom
+        v.onGenericMotionEvent(e); e.recycle(); m.settle()
+        assertEquals(z * 1.15f, m.viewZoom, .001f)
+        val after = m.studio.toDoc(120f, 90f)
+        assertEquals(0.0, hypot(after.x - before.x, after.y - before.y), .05)
+    }
+
+    private companion object { const val W = 160; const val H = 120 }
+}

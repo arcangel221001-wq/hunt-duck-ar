@@ -63,10 +63,11 @@ fun AppModel.waitFor(what: String, ok: () -> Boolean) {
     }
 }
 
-/** Deja que termine lo que ya se mandó al disco, al motor y al hilo principal. */
+/** Deja que termine lo que ya se mandó al disco, al motor (hasta que no le quede nada que dibujar) y al hilo principal. */
 fun AppModel.settle() {
     store.io.submit {}.get()
-    if (rt.failed == null) runCatching { rt.get { } }
+    // sin ventana no se dibuja: no se espera para siempre
+    if (rt.failed == null) for (i in 0 until 40) if (!(runCatching { rt.get { it.needsFrame } }.getOrNull() ?: break)) break
     shadowOf(Looper.getMainLooper()).idle()
 }
 
