@@ -171,7 +171,7 @@ internal class StrokeRenderer(private val g: Gfx) {
         cancel()
         val smudging = style.kind == BrushKind.SMUDGE
         val gen = StrokeGen(style.settings, style.gamma, style.seed, style.total, style.ends, tail = !smudging)
-        if (smudging) smudge.begin(l.tex, live!!, style, p0.x, p0.y, gen.radius(p0.p))
+        if (smudging) smudge.begin(l.tex, live!!, style, l.lockAlpha, p0.x, p0.y, gen.radius(p0.p))
         val s = Run(l, style, gen)
         run = s
         gen.start(p0.x, p0.y, p0.p, p0.t, s.sink)

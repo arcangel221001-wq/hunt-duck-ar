@@ -246,6 +246,7 @@ uniform float u_alpha;
 uniform float u_r;
 uniform sampler2D u_sel;
 uniform int u_hasSel;
+uniform int u_lock;
 in vec2 v_t;
 in vec2 v_c;
 in vec2 v_q;
@@ -254,7 +255,8 @@ out vec4 o;
 void main(){
   float m = clamp(u_alpha * tip(length(v_q), u_r), 0.0, 1.0);
   if (u_hasSel == 1) m *= texture(u_sel, v_s).r;
-  o = mix(texture(u_base, v_t), texture(u_carry, v_c), m);
+  vec4 b = texture(u_base, v_t), c = texture(u_carry, v_c);
+  o = u_lock == 1 ? vec4(c.rgb * m * b.a + b.rgb * (1.0 - c.a * m), b.a) : mix(b, c, m);
 }"""
 
     /** Círculos y aros suavizados en pantalla (cursor del lápiz, puntos de edición). Por instancia: x, y, radio, grosor (0 = relleno) y color. */

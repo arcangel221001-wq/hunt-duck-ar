@@ -12,20 +12,24 @@ internal class Smudge(private val g: Gfx) {
     private var layer: Tex? = null
     private var live: Tex? = null
     private var style: StrokeStyle? = null
+    /** Con la transparencia bloqueada, el dedo mueve el color y deja el alfa como está. */
+    private var lock = false
 
     /** Lo que había bajo la punta y lo que arrastra el dedo (se usa la esquina de [size] × [size]). */
     private var under: Tex? = null
     private var carry: Tex? = null
     private var size = 0
+    /** El dedo ya recogió algo (empezando fuera del lienzo, todavía no). */
+    private var loaded = false
 
     /** Mosaicos de [live] que ya tienen la capa. */
     private var cols = 0
     private var ready = BooleanArray(0)
 
-    fun begin(from: Tex, to: Tex, s: StrokeStyle, x: Float, y: Float, r: Float) {
+    fun begin(from: Tex, to: Tex, s: StrokeStyle, lockAlpha: Boolean, x: Float, y: Float, r: Float) {
         if (under == null) under = g.tex(MAX, MAX)
         if (carry == null) carry = g.tex(MAX, MAX)
-        layer = from; live = to; style = s
+        layer = from; live = to; style = s; lock = lockAlpha
         cols = (from.w + TILE - 1) / TILE
         ready = BooleanArray(cols * ((from.h + TILE - 1) / TILE))
         val b = box(x, y, r)
@@ -56,13 +60,22 @@ internal class Smudge(private val g: Gfx) {
     private fun pickUp(b: IRect) {
         val from = live!!; val c = carry!!
         val r = b.clip(from.w, from.h)
-        if (r != b) c.clear(IRect(0, 0, size, size))
+        loaded = !r.empty
         if (r.empty) return
-        cover(r)
-        val k = size.toFloat() / b.w
-        fun at(v: Int) = Math.round(v * k)
-        g.blitTo(from, c, r.x0, r.y0, r.x1, r.y1, at(r.x0 - b.x0), at(r.y0 - b.y0), at(r.x1 - b.x0), at(r.y1 - b.y0),
-            if (b.w == size) GL.NEAREST else GL.LINEAR)
+        if (r == b) {
+            cover(r)
+            g.blitTo(from, c, r.x0, r.y0, r.x1, r.y1, 0, 0, size, size, if (b.w == size) GL.NEAREST else GL.LINEAR)
+            return
+        }
+        // se sale del lienzo: por fuera se repiten sus últimos píxeles (así muestrea la textura). Si no, desde el borde entraría
+        // transparencia
+        cover(r.grow(1).clip(from.w, from.h))
+        c.target(); g.noBlend()
+        val p = g.copy.use()
+        g.sampler(p, "u_tex", 0, from); p.f("u_op", 1f)
+        p.m("u_m", Affine.pxToClip(c.w, c.h) * Affine.scale(size.toFloat()))
+        p.m("u_t", Affine.scale(1f / from.w, 1f / from.h) * Affine.unitTo(b))
+        g.quad.draw()
     }
 
     /** Una estampa de un [DabBuffer], desde el número [o]. */
@@ -74,6 +87,7 @@ internal class Smudge(private val g: Gfx) {
         val b = box(x, y, r)
         val c = b.clip(to.w, to.h)
         if (a <= 0f || c.empty) return
+        if (!loaded) pickUp(b)
         cover(c)
         // no se puede leer y escribir la misma textura a la vez: primero se copia lo que hay debajo
         g.blit(to, c, u, c.x0 - b.x0, c.y0 - b.y0)
@@ -82,7 +96,7 @@ internal class Smudge(private val g: Gfx) {
         g.sampler(p, "u_base", 0, u)
         g.sampler(p, "u_carry", 1, carry)
         g.selection(p, 2, s.sel)
-        p.f("u_alpha", a); p.f("u_r", r); p.f("u_hard", s.settings.hardness)
+        p.f("u_alpha", a); p.f("u_r", r); p.f("u_hard", s.settings.hardness); p.i("u_lock", if (lock) 1 else 0)
         val unit = Affine.unitTo(c)
         val inBox = Affine.translate(-b.x0.toFloat(), -b.y0.toFloat()) * unit
         p.m("u_m", Affine.pxToClip(to.w, to.h) * unit)

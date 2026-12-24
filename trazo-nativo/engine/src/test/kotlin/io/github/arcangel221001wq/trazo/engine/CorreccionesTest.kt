@@ -130,6 +130,42 @@ class CorreccionesTest {
         }
     }
 
+    /** Pasa el dedo por [pts] (px de la pantalla, que aquí es la del dibujo). */
+    private fun rub(e: Engine, vararg pts: Pair<Float, Float>) {
+        e.brushes["dedo"] = Brushes.def("dedo").defaults.copy(size = 40f, opacity = 1f)
+        assertTrue(e.strokeBegin(pts[0].first, pts[0].second, 1f, 0L, "dedo"))
+        var t = 0L
+        for (i in 1 until pts.size) for (k in 1..12) {
+            val (x0, y0) = pts[i - 1]; val (x1, y1) = pts[i]
+            e.strokeMove(x0 + (x1 - x0) * k / 12, y0 + (y1 - y0) * k / 12, 1f, 8L * ++t)
+        }
+        e.strokeEnd()
+    }
+
+    @Test fun elDedoNoTraeTransparenciaDesdeElBordeDelLienzo() {
+        for (path in listOf(arrayOf(2f to 60f, 60f to 60f), arrayOf(-60f to 30f, 100f to 40f), arrayOf(198f to 118f, 150f to 90f),
+            arrayOf(100f to 60f, 100f to 180f, 40f to 180f, 40f to 60f))) {
+            val e = load(layer("a", flat(0xC8281E)))
+            rub(e, *path)
+            val px = bytes(e.readLayer(e.doc.curLayer))
+            assertClose("un color liso queda igual", bytes(flat(0xC8281E)), px, 2)
+        }
+    }
+
+    @Test fun elDedoRespetaLaTransparenciaBloqueada() {
+        val r = IRect(60, 30, 140, 90)
+        val px = flat(0xC8281E, r = r).also { b -> for (y in 30 until 90) for (x in 100 until 140) { val i = (y * W + x) * 4; b.put(i, 0); b.put(i + 1, 90); b.put(i + 2, -56) } }
+        val e = load(layer("a", px))
+        val l = e.doc.curLayer
+        l.lockAlpha = true
+        val before = bytes(e.readLayer(l))
+        rub(e, 40f to 60f, 160f to 60f, 100f to 20f)
+        val after = bytes(e.readLayer(l))
+        assertTrue("el color sí se mueve", (0 until W * H).any { abs((after[it * 4].toInt() and 255) - (before[it * 4].toInt() and 255)) > 30 })
+        for (i in 0 until W * H) assertEquals("el alfa no cambia", before[i * 4 + 3], after[i * 4 + 3])
+        assertTrue("premultiplicado", (0 until W * H).all { i -> (0..2).all { (after[i * 4 + it].toInt() and 255) <= (after[i * 4 + 3].toInt() and 255) + 1 } })
+    }
+
     // ---------- cortar, copiar y pegar ----------
 
     @Test fun cortarDeUnaCapaBloqueadaNoCopiaNiBorra() {
