@@ -845,10 +845,10 @@ function apply(e,dir){const d=S.doc,Ls=d.layers;
  else{const i=Ls.indexOf(e.L);if(i>=0)Ls.splice(i,1);d.cur=clamp(i-1,0,Ls.length-1)}
  meta()}
 const busyU=()=>!!(D||S.te||S.pw||S.modal);
-function undo(){if(S.d3)return d3Undo();if(S.vs&&!D){vsCancel();flash('Forma descartada');return true}if(S.tf&&!D){tfCancel();return true}if(S.vx&&!D){vxBack();return true}if(S.poly&&!D){polyBack();return true}if(busyU())return false;const e=U.s.pop();if(!e)return false;apply(e,-1);U.r.push(e);after();return true}
-function redo(){if(S.d3)return d3Redo();if(S.tf||S.poly||S.vs||S.vx||busyU())return false;const e=U.r.pop();if(!e)return false;apply(e,1);U.s.push(e);after();return true}
+function undo(){opDone();if(S.d3)return d3Undo();if(S.vs&&!D){vsCancel();flash('Forma descartada');return true}if(S.tf&&!D){tfCancel();return true}if(S.vx&&!D){vxBack();return true}if(S.poly&&!D){polyBack();return true}if(busyU())return false;const e=U.s.pop();if(!e)return false;apply(e,-1);U.r.push(e);after();return true}
+function redo(){opDone();if(S.d3)return d3Redo();if(S.tf||S.poly||S.vs||S.vx||busyU())return false;const e=U.r.pop();if(!e)return false;apply(e,1);U.s.push(e);after();return true}
 /* ir a un punto de la historia descarta lo que está a medias, como «Deshacer»; el texto que se escribe se queda */
-function histTo(n){if(busyM())return;if(D)interrupt();if(S.d3)d3Close(true);if(S.vs)vsCancel();if(S.vx)vxCancel();if(S.tf)tfCancel();if(S.poly)polyCancel();if(S.te)textCommit();let k=0;while(U.s.length>n&&k++<200){const e=U.s.pop();apply(e,-1);U.r.push(e)}while(U.s.length<n&&U.r.length&&k++<400){const e=U.r.pop();apply(e,1);U.s.push(e)}after()}
+function histTo(n){if(busyM())return;opDone();if(D)interrupt();if(S.d3)d3Close(true);if(S.vs)vsCancel();if(S.vx)vxCancel();if(S.tf)tfCancel();if(S.poly)polyCancel();if(S.te)textCommit();let k=0;while(U.s.length>n&&k++<200){const e=U.s.pop();apply(e,-1);U.r.push(e)}while(U.s.length<n&&U.r.length&&k++<400){const e=U.r.pop();apply(e,1);U.s.push(e)}after()}
 function after(){retext();updUndo();renderLayers();renderHist();S.dirty=true;sched()}
 function updUndo(){const E=S.d3;$('#bUndo').disabled=E?!E.u.length:!U.s.length&&!S.vs&&!S.vx;$('#bRedo').disabled=E?!E.r.length:!U.r.length}
 
@@ -925,7 +925,8 @@ function layerImg(L,o,out){const d=S.doc;let src=L.c,dx=0,dy=0,mk=L.mask&&L.mask
  return out}
 const FX0={sh:{on:false,c:'#000000',o:.6,a:120,d:14,b:18},gl:{on:false,c:'#ffd84d',o:.8,b:24},st:{on:false,c:'#000000',w:6},co:{on:false,c:'#ff5a36',o:1}};
 const fxAny=f=>!!f&&(f.sh.on||f.gl.on||f.st.on||f.co.on);
-function fxCanvas(L,img,o){const d=S.doc,f=L.fx,key=L.ver+'|'+(L.mask?L.mask.ver+(L.mask.on?'a':'b'):'')+'|'+JSON.stringify(f)+'|'+d.w+'x'+d.h;
+/* B: la base a la que se recorta la capa (si está recortada), porque también le cambia la silueta */
+function fxCanvas(L,img,o,B){const d=S.doc,f=L.fx,vk=L=>L.ver+(L.mask?','+L.mask.ver+(L.mask.on?'a':'b'):''),key=vk(L)+'|'+(B?B.id+':'+vk(B):'')+'|'+JSON.stringify(f)+'|'+d.w+'x'+d.h;
  const live=o.live&&!!(liveSrc(L)||liveMask(L)||(S.mv&&S.mv.L===L));let c=L._fxc;
  if(c&&c.width===d.w&&c.height===d.h&&(L._fxk===key||live))return c;
  if(!c||c.width!==d.w||c.height!==d.h)c=L._fxc=mkCanvas(d.w,d.h);
@@ -936,8 +937,8 @@ function fxCanvas(L,img,o){const d=S.doc,f=L.fx,key=L.ver+'|'+(L.mask?L.mask.ver
  if(f.st.on&&f.st.w>0){const s=tmpC('sil'),sx=clr(s);sx.drawImage(img,0,0);sx.globalCompositeOperation='source-in';sx.fillStyle=f.st.c;sx.fillRect(0,0,d.w,d.h);sx.globalCompositeOperation='source-over';
   const w=f.st.w,n=clamp(Math.round(w*3),8,48);for(const R of w>3?[w,w*.5]:[w])for(let i=0;i<n;i++){const t=i/n*Math.PI*2;x.drawImage(s,Math.cos(t)*R,Math.sin(t)*R)}}
  return c}
-function drawLayer(ctx,L,img,o){const f=L.fx&&!o.noFx?L.fx:null;
- if(f&&(f.sh.on||f.gl.on||f.st.on)){const e=fxCanvas(L,img,o);ctx.globalAlpha=L.op;ctx.globalCompositeOperation='source-over';ctx.drawImage(e,0,0)}
+function drawLayer(ctx,L,img,o,B){const f=L.fx&&!o.noFx?L.fx:null;
+ if(f&&(f.sh.on||f.gl.on||f.st.on)){const e=fxCanvas(L,img,o,B);ctx.globalAlpha=L.op;ctx.globalCompositeOperation='source-over';ctx.drawImage(e,0,0)}
  if(f&&f.co.on){const c=tmpC('co'),x=clr(c);x.drawImage(img,0,0);x.globalCompositeOperation='source-atop';x.globalAlpha=f.co.o;x.fillStyle=f.co.c;x.fillRect(0,0,c.width,c.height);rs(x);img=c}
  ctx.globalAlpha=L.op;ctx.globalCompositeOperation=L.blend;ctx.drawImage(img,0,0)}
 /* o.paper: con el fondo (si está visible; con 'si', siempre). o.live: con lo que está a medias. S.lv.nw: la forma a medio hacer irá en
@@ -954,7 +955,7 @@ function drawDoc(ctx,o={}){const d=S.doc,Ls=o.layers||d.layers,nw=o.live&&S.lv&&
   let img=layerImg(L,o,!isClip&&nx&&nx.clip?BC:CC);
   if(!isClip)bimg=img;
   else{if(!bimg)continue;KX.clearRect(0,0,d.w,d.h);KX.drawImage(img,0,0);KX.globalCompositeOperation='destination-in';KX.drawImage(bimg,0,0);KX.globalCompositeOperation='source-over';img=KC}
-  drawLayer(ctx,L,img,o)}
+  drawLayer(ctx,L,img,o,isClip?base:null)}
  if(nw&&Ls[Ls.length-1]===nw.nw)ghost();
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
 function compositeCanvas(paper){const d=S.doc,c=mkCanvas(d.w,d.h);drawDoc(cx(c),{paper});return c}
@@ -1101,14 +1102,16 @@ function startStroke(X,Y,p,t){const b=BR[t],kind=KIND[t],tg=target(),L=tg.L;
  else if(kind==='clone'){const c=tmpC('cls'),x=clr(c);if(b.all)drawDoc(x,{paper:true});else x.drawImage(L.c,0,0);st.src=c;
   if(!b.alin||!S.co)S.co=[S.cs[0]-X,S.cs[1]-Y];st.off=S.co;S.lv={s:L,k:'n',c:SC,op:b.op,mode:L.lock?'source-atop':'source-over'}}
  else{const bk=tmpC('bk');clr(bk).drawImage(tg.s.c,0,0);st.bk=bk;S.lv=null;
-  if(t==='dedo'){const R=Math.ceil(rad(b,p)*(P?1.42:1))+1,w=2*R+1;st.bw=w;st.buf=mkCanvas(w,w);st.bx=cx(st.buf);st.bx.drawImage(tg.s.c,Math.floor(X)-R,Math.floor(Y)-R,w,w,0,0,w,w)}}
+  /* solo estas dos cambian la transparencia: con ella bloqueada, mezclan el color y la dejan como está */
+  st.lock=!gray&&L.lock&&(t==='desenf'||t==='dedo');
+  if(t==='dedo'){st.bw=2*Math.ceil(rad(b,p)*(P?1.42:1))+3;st.buf=[]}}
  ST=st;const r=rad(b,p);dab(X,Y,p,r);st.next=Math.max(.4,r*2*b.sp);S.dirty=true;return true}
 function dab(x,y,p,r){const st=ST,b=st.b;let t=b.flow*(b.pO?pc(p):1);if(b.jit)t*=1-Math.random()*b.jit;
  if(st.P){pdab(st,b,st.P,x,y,r,t);return}
  if(r<.75){t*=r/.75;r=.75}
  const xs=S.sym&&st.kind!=='clone'&&st.kind!=='heal'?[x,S.doc.w-x]:[x];
- for(const xx of xs){
-  if(st.kind==='direct')ddab(xx,y,r,t);
+ for(let m=0;m<xs.length;m++){const xx=xs[m];
+  if(st.kind==='direct')ddab(xx,y,r,t,m);
   else if(st.kind==='clone')cdab(xx,y,r,t);
   else{SX.globalAlpha=t>=.999?1:1-Math.pow(1-t,b.sp);if(b.hard>=.98){SX.beginPath();SX.arc(xx,y,r,0,7);SX.fill()}else SX.drawImage(st.tip,xx-r,y-r,r*2,r*2)}
   grow(st.bb,xx,y,r+2);grow(st.fd||(st.fd=[1e9,1e9,-1e9,-1e9]),xx,y,r+2)}
@@ -1120,7 +1123,21 @@ function cdab(x,y,r,t,a,fx,fy){const st=ST,P=st.P,sz=Math.min(1030,Math.ceil(r*(
  else DBX.drawImage(tipW(st.b.hard),h-r,h-r,2*r,2*r);
  DBX.globalCompositeOperation='source-over';
  SX.globalAlpha=t>=.999?1:1-Math.pow(1-t,st.b.sp);SX.drawImage(DB,0,0,sz,sz,x-h,y-h,sz,sz);SX.globalAlpha=1}
-function ddab(x,y,r,t,an,fx,fy){const st=ST,b=st.b,s=st.s,P=st.P,R=Math.ceil(P?r*1.42:r)+1,x0=Math.floor(x)-R,y0=Math.floor(y)-R,w=Math.min(1030,2*R+1),al=Math.min(1,st.t==='dedo'?t*b.op:t*b.op*.5);
+/* x tiene la zona de W × H que empieza en sx,sy de una imagen de w × h (el lienzo): donde se sale de ella se repiten los últimos
+   píxeles, porque lo que mira a los vecinos (desenfocar, enfocar, difuminar…) mezclaría las orillas con la nada */
+function bleed(x,W,H,sx,sy,w=S.doc.w,h=S.doc.h){const c=x.canvas,l=Math.max(0,-sx),t=Math.max(0,-sy),r=Math.max(0,sx+W-w),b=Math.max(0,sy+H-h);if(!(l||t||r||b))return;
+ x.imageSmoothingEnabled=false;
+ if(l&&l<W)x.drawImage(c,l,0,1,H,0,0,l,H);if(r&&r<W)x.drawImage(c,W-r-1,0,1,H,W-r,0,r,H);
+ if(t&&t<H)x.drawImage(c,0,t,W,1,0,0,W,t);if(b&&b<H)x.drawImage(c,0,H-b-1,W,1,0,H-b,W,b);
+ x.imageSmoothingEnabled=true}
+/* de dónde leer la zona de n × n que empieza en x0,y0 */
+const NB=mkCanvas(8,8),NBX=cx(NB);
+function near(c,x0,y0,n){const d=S.doc;if(x0>=0&&y0>=0&&x0+n<=d.w&&y0+n<=d.h)return[c,x0,y0];
+ if(NB.width<n)NB.width=NB.height=n+64;else NBX.clearRect(0,0,n,n);
+ NBX.drawImage(c,x0,y0,n,n,0,0,n,n);bleed(NBX,n,n,x0,y0);return[NB,0,0]}
+/* lo que arrastra el dedo; con simetría hay uno por lado (m), para que un lado no manche al otro */
+function carry(st,m,x0,y0,w){const c=st.buf[m]||(st.buf[m]=mkCanvas(st.bw,st.bw)),x=cx(c),[n,nx,ny]=near(st.s.c,x0,y0,w);x.clearRect(0,0,st.bw,st.bw);x.drawImage(n,nx,ny,w,w,0,0,st.bw,st.bw)}
+function ddab(x,y,r,t,m,an,fx,fy){const st=ST,b=st.b,s=st.s,P=st.P,R=Math.ceil(P?r*1.42:r)+1,x0=Math.floor(x)-R,y0=Math.floor(y)-R,w=Math.min(1030,2*R+1),al=Math.min(1,st.t==='dedo'?t*b.op:t*b.op*.5);
  if(al<=0)return;
  CVX.clearRect(0,0,w,w);CVX.globalAlpha=al;
  if(P)tipDraw(CVX,P.tp,tipImg(P.tp,'#ffffff',2*r),x-x0,y-y0,r,an,fx,fy,P.rnd);else CVX.drawImage(tipW(b.hard),x-r-x0,y-r-y0,2*r,2*r);
@@ -1128,14 +1145,17 @@ function ddab(x,y,r,t,an,fx,fy){const st=ST,b=st.b,s=st.s,P=st.P,R=Math.ceil(P?r
  if(hasSel()&&st.tg.k!=='sel'){CVX.globalCompositeOperation='destination-in';CVX.drawImage(S.sel.c,x0,y0,w,w,0,0,w,w);CVX.globalCompositeOperation='source-over'}
  PRX.clearRect(0,0,w,w);
  switch(st.t){
-  case'desenf':{const sg=Math.max(.8,r*.12),m=Math.ceil(sg*3)+1;PRX.filter=`blur(${sg}px)`;PRX.drawImage(s.c,x0-m,y0-m,w+2*m,w+2*m,-m,-m,w+2*m,w+2*m);PRX.filter='none';break}
-  case'enfocar':PRX.filter='url(#fShp)';PRX.drawImage(s.c,x0-2,y0-2,w+4,w+4,-2,-2,w+4,w+4);PRX.filter='none';break;
-  case'dedo':PRX.drawImage(st.buf,0,0,st.bw,st.bw,0,0,w,w);break;
+  case'desenf':{const sg=Math.max(.8,r*.12),e=Math.ceil(sg*3)+1,n=w+2*e,[c,cx0,cy0]=near(s.c,x0-e,y0-e,n);PRX.filter=`blur(${sg}px)`;PRX.drawImage(c,cx0,cy0,n,n,-e,-e,n,n);PRX.filter='none';break}
+  case'enfocar':{const n=w+4,[c,cx0,cy0]=near(s.c,x0-2,y0-2,n);PRX.filter='url(#fShp)';PRX.drawImage(c,cx0,cy0,n,n,-2,-2,n,n);PRX.filter='none';break}
+  case'dedo':if(!st.buf[m])carry(st,m,x0,y0,w);PRX.drawImage(st.buf[m],0,0,st.bw,st.bw,0,0,w,w);break;
   case'sobreexp':case'subexp':PRX.drawImage(s.c,x0,y0,w,w,0,0,w,w);PRX.globalCompositeOperation='soft-light';PRX.fillStyle=st.t==='sobreexp'?'#fff':'#000';PRX.fillRect(0,0,w,w);PRX.globalCompositeOperation='destination-in';PRX.drawImage(s.c,x0,y0,w,w,0,0,w,w);PRX.globalCompositeOperation='source-over';break;
   case'esponja':PRX.filter=`saturate(${b.sat?1.7:.3})`;PRX.drawImage(s.c,x0,y0,w,w,0,0,w,w);PRX.filter='none';break}
  PRX.globalCompositeOperation='destination-in';PRX.drawImage(CV,0,0,w,w,0,0,w,w);PRX.globalCompositeOperation='source-over';
- const X=s.x;X.globalCompositeOperation='destination-out';X.drawImage(CV,0,0,w,w,x0,y0,w,w);X.globalCompositeOperation='lighter';X.drawImage(PR,0,0,w,w,x0,y0,w,w);X.globalCompositeOperation='source-over';
- if(st.t==='dedo'){st.bx.clearRect(0,0,st.bw,st.bw);st.bx.drawImage(s.c,x0,y0,w,w,0,0,st.bw,st.bw)}}
+ const X=s.x;
+ if(st.lock){X.globalCompositeOperation='source-atop';X.drawImage(PR,0,0,w,w,x0,y0,w,w)}
+ else{X.globalCompositeOperation='destination-out';X.drawImage(CV,0,0,w,w,x0,y0,w,w);X.globalCompositeOperation='lighter';X.drawImage(PR,0,0,w,w,x0,y0,w,w)}
+ X.globalCompositeOperation='source-over';
+ if(st.t==='dedo')carry(st,m,x0,y0,w)}
 function seg(a,c){const dx=c.x-a.x,dy=c.y-a.y,dd=Math.hypot(dx,dy),b=ST.b;let t=ST.next;if(dd>.01)ST.dir=Math.atan2(dy,dx);
  while(t<=dd){const u=t/dd,p=a.p+(c.p-a.p)*u,r=rad(b,p);dab(a.x+dx*u,a.y+dy*u,p,r);t+=Math.max(.4,r*2*b.sp)}
  ST.next=t-dd;ST.len+=dd;ST.last={x:c.x,y:c.y,p:c.p}}
@@ -1195,7 +1215,8 @@ function healRegion(tg,Wt,rr,label){const s=tg.s,d=S.doc;let mx0=1e9,my0=1e9,mx1
   /* más allá del borde del lienzo no hay nada que conocer: se copia lo de adentro */
   for(let q=0;q<orilla.length;q+=2)for(let c=0;c<4;c++)F[orilla[q]*4+c]=F[orilla[q+1]*4+c];
   for(const i of inner){const a=i*4;for(let c=0;c<4;c++){const j=a+c,v=(F[j-4]+F[j+4]+F[j-W4]+F[j+W4])*.25;F[j]+=om*(v-F[j])}}}
- for(const i of inner){const a=i*4,w=WA[i],b=(i+off)*4;for(let c=0;c<4;c++){const v=(best!==null?px[b+c]:0)+F[a+c];px[a+c]=px[a+c]*(1-w)+v*w}}
+ const nc=tg.k==='px'&&tg.L.lock?3:4;/* con la transparencia bloqueada, solo el color */
+ for(const i of inner){const a=i*4,w=WA[i],b=(i+off)*4;for(let c=0;c<nc;c++){const v=(best!==null?px[b+c]:0)+F[a+c];px[a+c]=px[a+c]*(1-w)+v*w}}
  const c=pxCanvas(P);pushPx(tg,I,snap(s,I),label);s.x.clearRect(I.x,I.y,I.w,I.h);s.x.drawImage(c,A.x,A.y);pxDone(s);return true}
 
 /* ---------- relleno, varita y cuentagotas ---------- */
@@ -1359,7 +1380,7 @@ function tfApply(label){const t=S.tf;if(!t)return;S.tf=null;S.dirty=true;const L
  if(!d.layers.includes(L)||t.cx===t.bb.x+t.bb.w/2&&t.cy===t.bb.y+t.bb.h/2&&tfQ(t)===0&&t.fx===1&&t.fy===1){renderOpts();return}
  const l=[{t:'px',L,r,d:snap(L,r)},...toPixels(L)];
  L.x.clearRect(0,0,d.w,d.h);L.x.drawImage(t.base,0,0);tfDraw(L.x,t,t.src);touch(L);
- if(t.sel&&S.sel===t.sel){const n=mkSel(),sc=mkCanvas(t.bb.w,t.bb.h);cx(sc).drawImage(t.sel.c,t.bb.x,t.bb.y,t.bb.w,t.bb.h,0,0,t.bb.w,t.bb.h);tfDraw(n.x,t,sc);S.sel=n;selChanged();l.push({t:'sel',s:t.sel})}
+ if(t.sel&&S.sel===t.sel){const n=mkSel(),sc=mkCanvas(t.bb.w,t.bb.h);cx(sc).drawImage(t.sel.c,t.bb.x,t.bb.y,t.bb.w,t.bb.h,0,0,t.bb.w,t.bb.h);tfDraw(n.x,t,sc);S.sel=n;selChanged();if(!S.selBB){S.sel=null;selChanged()}l.push({t:'sel',s:t.sel})}
  pushU({t:'grp',l},label||(t.mv?'Mover':'Transformación libre'));renderLayers();sched();renderOpts()}
 function tfCancel(){if(!S.tf)return;S.tf=null;S.dirty=true;renderOpts()}
 function tfQuick(k,label){if(busyM())return;if(!S.tf){settle();if(!tfStart())return}const t=S.tf;if(k==='h')t.fx*=-1;else if(k==='v')t.fy*=-1;else t.r+=k*Math.PI/180;tfApply(label)}
@@ -1416,7 +1437,7 @@ const HB={co:1,down(X,Y,e,p){const q=pr(e);if(!startStroke(X,Y,q,S.tool))return 
 /* borrador mientras se aprieta el botón del S Pen */
 const HBE={co:1,down(X,Y,e){const q=pr(e);if(!startStroke(X,Y,q,'borrador'))return false;ST.pts=[[X,Y,q]];return true},
  move(X,Y,e){const q=pr(e);addPoint(X,Y,q);ST.pts.push([X,Y,q])},up(){endStroke()},cancel(){cancelStroke()}};
-const HPICK={tmp:false,down(X,Y){pickStart();pick1(X,Y);return true},move(X,Y){pick1(X,Y)},up(){PK=null;addRecent(S.fg);if(!this.tmp&&S.tool==='gotero'&&isBrush(S.prev))setTool(S.prev)},cancel(){PK=null}};
+const HPICK={tmp:false,c0:null,down(X,Y){this.c0=S.fg;pickStart();pick1(X,Y);return true},move(X,Y){pick1(X,Y)},up(){PK=null;addRecent(S.fg);if(!this.tmp&&S.tool==='gotero'&&isBrush(S.prev))setTool(S.prev)},cancel(){PK=null;if(this.c0&&this.c0!==S.fg)setColor(this.c0)}};
 const HMQ={down(X,Y){S.mq={t:S.tool==='mell'?'ell':'rect',a:[X,Y],b:[X,Y]};return true},move(X,Y){S.mq.b=[X,Y];S.dirty=true},
  up(){const q=S.mq;S.mq=null;S.dirty=true;if(!q)return;const[a,b]=marqAB(q);
   if((b[0]-a[0])*S.v.s<4&&(b[1]-a[1])*S.v.s<4){noSelTap();return}
@@ -1647,8 +1668,9 @@ function oRange(label,get,set,min,max,step,fmt,map){const w=mk('label','oc'),i=m
  if(map){i.min=0;i.max=1000;i.step=1}else{i.min=min;i.max=max;i.step=step}
  w.append(label,i,out);
  const to=map?map.to:v=>v,from=map?map.from:v=>v;
- const ref=()=>{const v=get();if(document.activeElement!==i)i.value=to(v);out.textContent=fmt(v)};
- i.addEventListener('input',()=>{set(from(+i.value));out.textContent=fmt(get())});
+ /* mio: el valor que puso este control. Mientras siga siendo ese, no se le corrige el lugar a quien lo está moviendo */
+ let mio;const ref=()=>{const v=get();if(document.activeElement!==i||v!==mio)i.value=to(v);out.textContent=fmt(v)};
+ i.addEventListener('input',()=>{set(from(+i.value));mio=get();out.textContent=fmt(mio)});
  OB.push(ref);return w}
 function oSeg(opts,get,set,title){const w=mk('div','seg');if(title)w.title=title;
  const ref=()=>{const g=String(get());for(const b of w.children)b.setAttribute('aria-pressed',b.dataset.v===g)};
@@ -1859,7 +1881,7 @@ $('#layers').addEventListener('click',e=>{if(dragged){dragged=false;return}const
  const em=mt?true:lt?false:null,now=performance.now();
  if(em===null&&lastTap.n===i&&now-lastTap.t<400){lastTap.n=-1;renameLayer(L);return}lastTap={n:i,t:now};
  selectLayer(i,em)});
-$('#layers').addEventListener('input',e=>{if(e.target.id!=='paperColor')return;const d=S.doc;d.paper=e.target.value;d.paperOn=true;e.target.parentNode.style.background=d.paper;S.dirty=true});
+$('#layers').addEventListener('input',e=>{if(e.target.id!=='paperColor')return;const d=S.doc;d.paper=e.target.value;d.paperOn=true;e.target.parentNode.style.background=d.paper;S.dirty=true;meta();sched()});
 $('#layers').addEventListener('change',e=>{if(e.target.id!=='paperColor')return;meta();renderLayers();sched()});
 function dropTarget(y){const rows=[...$('#layers').querySelectorAll('[data-n]')];for(const r of rows){const b=r.getBoundingClientRect();if(y<b.bottom)return{r,above:y<b.top+b.height/2}}const l=rows[rows.length-1];return l?{r:l,above:false}:null}
 {let dr=null;const box=$('#layers'),clean=()=>{for(const r of box.querySelectorAll('.drag,.dropA,.dropB'))r.classList.remove('drag','dropA','dropB')};
@@ -1876,7 +1898,9 @@ function dropTarget(y){const rows=[...$('#layers').querySelectorAll('[data-n]')]
  box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end)}
 let opOld=null;
 $('#lop').addEventListener('input',e=>{if(busyM()){propsUI();return}const L=curL();if(!opOld||opOld.L!==L)opOld={L,op:L.op};L.op=e.target.value/100;$('#oLop').textContent=e.target.value+'%';S.dirty=true});
-$('#lop').addEventListener('change',()=>{const o=opOld;opOld=null;if(o&&o.L.op!==o.op){pushU({t:'lay',L:o.L,p:{op:o.op}},'Opacidad de capa');meta();sched()}});
+/* al soltar el control queda un solo paso; si el aviso de que se soltó no llega, queda al hacer otra cosa */
+function opDone(){const o=opOld;opOld=null;if(!o||o.L.op===o.op||!S.doc.layers.includes(o.L))return;pushU({t:'lay',L:o.L,p:{op:o.op}},'Opacidad de capa');meta();sched()}
+$('#lop').addEventListener('change',opDone);
 $('#lblend').addEventListener('change',e=>{if(busyM()){propsUI();return}const L=curL(),v=BLENDS[e.target.value]?e.target.value:'source-over';if(v===L.blend)return;pushU({t:'lay',L,p:{blend:L.blend}},'Modo de fusión');L.blend=v;meta();S.dirty=true;sched()});
 $('#llock').onclick=()=>toggleLock();$('#lclip').onclick=()=>toggleClip();
 $('#lUp').onclick=()=>layerUp();$('#lDown').onclick=()=>layerDown();
@@ -2012,19 +2036,15 @@ function aboutDlg(){const f=mk('div'),where=Store.mode==='cloud'?'en tu cuenta d
 /* ---------- base para ajustes y filtros ---------- */
 /* S.modal: un ajuste abierto, o un trabajo que no deja tocar el dibujo (m: qué avisar) */
 function busyM(){if(S.modal){toast(S.modal.m||'Primero acepta o cancela el ajuste abierto');return true}return false}
-function settle(){if(S.d3)d3Close(true);if(D)interrupt();if(S.vx)vxDone(false);if(S.vs)vsCommit();if(S.tf)tfApply();if(S.te)textCommit();if(S.poly)polyCancel()}
+function settle(){opDone();if(S.d3)d3Close(true);if(D)interrupt();if(S.vx)vxDone(false);if(S.vs)vsCommit();if(S.tf)tfApply();if(S.te)textCommit();if(S.poly)polyCancel()}
 /* antes de cambiar el dibujo: con un ajuste abierto avisa y no deja; si no, termina lo que esté a medias */
 function ready(){if(busyM())return false;settle();return true}
 function procTarget(){const tg=target();return canEdit(tg)?tg:null}
 function selR(){const b=S.selBB;return b?clipR([b.x,b.y,b.x+b.w,b.y+b.h]):null}
 function regionOf(tg){return hasSel()&&tg.k!=='sel'?selR()||fullR():fullR()}
-function workSrc(tg,r,p){const d=S.doc,W=r.w+2*p,H=r.h+2*p,c=mkCanvas(W,H),x=cx(c),sx=r.x-p,sy=r.y-p;
+function workSrc(tg,r,p){const W=r.w+2*p,H=r.h+2*p,c=mkCanvas(W,H),x=cx(c),sx=r.x-p,sy=r.y-p;
  if(tg.k!=='px'){x.fillStyle='#000';x.fillRect(0,0,W,H)}
- x.drawImage(tg.s.c,sx,sy,W,H,0,0,W,H);
- if(p>0){const l=Math.max(0,-sx),t=Math.max(0,-sy),rr=Math.max(0,sx+W-d.w),b=Math.max(0,sy+H-d.h);
-  if(l&&l<W)x.drawImage(c,l,0,1,H,0,0,l,H);if(rr&&rr<W)x.drawImage(c,W-rr-1,0,1,H,W-rr,0,rr,H);
-  if(t&&t<H)x.drawImage(c,0,t,W,1,0,0,W,t);if(b&&b<H)x.drawImage(c,0,H-b-1,W,1,0,H-b,W,b)}
- return c}
+ x.drawImage(tg.s.c,sx,sy,W,H,0,0,W,H);bleed(x,W,H,sx,sy);return c}
 function fromWork(out,tg,p,r,orig){const c=mkCanvas(r.w,r.h),x=cx(c);x.drawImage(out,p,p,r.w,r.h,0,0,r.w,r.h);
  if(tg.k!=='px'||tg.L.lock){const img=x.getImageData(0,0,r.w,r.h),a=img.data;
   if(tg.k!=='px'){for(let i=0;i<a.length;i+=4){const v=a[i]*.299+a[i+1]*.587+a[i+2]*.114;a[i]=a[i+1]=a[i+2]=255;a[i+3]=v}}
@@ -2141,7 +2161,11 @@ const OPS={
    for(let c=0;c<3;c++){const gx=o[a2+c]+2*o[b2+c]+o[c2+c]-o[a0+c]-2*o[b0+c]-o[c0+c],gy=o[c0+c]+2*o[c1+c]+o[c2+c]-o[a0+c]-2*o[a1+c]-o[a2+c];a[i+c]=255-Math.min(255,Math.sqrt(gx*gx+gy*gy)/4)}}}})}},
  noise:{fn(s,P){const rnd=lcg(P.seed),amt=P.a*2.55,g=P.dist==='g',R=()=>g?(rnd()+rnd()+rnd()-1.5)*1.15:rnd()*2-1;
   return cpu(s,a=>{for(let i=0;i<a.length;i+=4){if(!a[i+3])continue;if(P.mono){const n=R()*amt;a[i]+=n;a[i+1]+=n;a[i+2]+=n}else{a[i]+=R()*amt;a[i+1]+=R()*amt;a[i+2]+=R()*amt}}})}},
- mosaic:{fn(s,P){const n=Math.max(2,P.n|0),W=s.width,H=s.height,w=Math.ceil(W/n),h=Math.ceil(H/n),sm=mkCanvas(w,h),x=cx(sm);x.imageSmoothingQuality='high';x.drawImage(s,0,0,w*n,h*n,0,0,w,h);
+ mosaic:{fn(s,P){const n=Math.max(2,P.n|0),W=s.width,H=s.height,w=Math.ceil(W/n),h=Math.ceil(H/n),sm=mkCanvas(w,h),x=cx(sm);
+  /* los cuadros de la última fila y la última columna se completan con las orillas. En múltiplos de 64 la reducción es pareja:
+     cada cuadro sale del promedio de sus propios píxeles */
+  const m=v=>Math.ceil(v*n/64)*64,e=mkCanvas(m(w),m(h)),ex=cx(e);ex.drawImage(s,0,0);bleed(ex,e.width,e.height,0,0,W,H);s=e;
+  x.imageSmoothingQuality='high';x.drawImage(s,0,0,w*n,h*n,0,0,w,h);
   const c=mkCanvas(W,H),y=cx(c);y.imageSmoothingEnabled=false;y.drawImage(sm,0,0,w,h,0,0,w*n,h*n);return c}},
  twirl:{fn(s,P){const W=s.width,H=s.height,o=cx(s).getImageData(0,0,W,H).data,X0=W/2,Y0=H/2,R=Math.min(W,H)/2,ang=P.a*Math.PI/180;
   return cpu(s,a=>{for(let y=0;y<H;y++)for(let x=0;x<W;x++){const dx=x+.5-X0,dy=y+.5-Y0,d=Math.hypot(dx,dy);if(d>=R)continue;
@@ -2267,7 +2291,8 @@ function rotCanvas(deg){const d=S.doc,sw=deg%180!==0,w=sw?d.h:d.w,h=sw?d.w:d.h;
  docOp(deg===180?'Girar lienzo 180°':deg>0?'Girar lienzo 90°':'Girar lienzo −90°',w,h,(src,x)=>{x.translate(w/2,h/2);x.rotate(deg*Math.PI/180);x.drawImage(src,-src.width/2,-src.height/2)},null)}
 function flipCanvas(ax){const d=S.doc;docOp(ax==='h'?'Voltear lienzo horizontal':'Voltear lienzo vertical',d.w,d.h,(src,x)=>{if(ax==='h'){x.translate(d.w,0);x.scale(-1,1)}else{x.translate(0,d.h);x.scale(1,-1)}x.drawImage(src,0,0)},null)}
 function cropToSel(){if(!hasSel()||!ready()||!hasSel())return;const b=S.selBB;cropTo({x:b.x,y:b.y,w:b.w,h:b.h},'Recortar a la selección')}
-function trimEmpty(){if(!ready())return;const d=S.doc;let B=null;for(const L of d.layers){if(!L.vis)continue;const b=contentBB(L.c);if(!b)continue;
+function trimEmpty(){if(!ready())return;const d=S.doc;let B=null;/* lo dibujado en cada capa y lo que se ve: las sombras y los contornos pasan de los píxeles de su capa */
+ for(const c of[...d.layers.filter(L=>L.vis).map(L=>L.c),compositeCanvas(false)]){const b=contentBB(c);if(!b)continue;
   B=B?[Math.min(B[0],b.x),Math.min(B[1],b.y),Math.max(B[2],b.x+b.w),Math.max(B[3],b.y+b.h)]:[b.x,b.y,b.x+b.w,b.y+b.h]}
  if(!B){toast('No hay nada dibujado');return}if(!B[0]&&!B[1]&&B[2]===d.w&&B[3]===d.h){toast('No hay bordes transparentes que quitar');return}
  cropTo({x:B[0],y:B[1],w:B[2]-B[0],h:B[3]-B[1]},'Quitar bordes transparentes')}
@@ -2538,7 +2563,7 @@ function pdab(st,b,P,x,y,r,t){const D=P.dyn,tp=P.tp,W=S.doc.w,sym=S.sym&&st.kind
   if(rr<.75){tt*=rr/.75;rr=.75}
   const al=tt>=.999?1:1-Math.pow(1-tt,Math.min(1,b.sp)),e=rr*1.42+2;
   for(let m=0;m<(sym?2:1);m++){const XX=m?W-X:X,aa=m?-a:a,ff=m?-fx:fx;
-   if(st.kind==='direct')ddab(XX,Y,rr,tt,aa,ff,fy);
+   if(st.kind==='direct')ddab(XX,Y,rr,tt,m,aa,ff,fy);
    else if(st.kind==='clone')cdab(XX,Y,rr,tt,aa,ff,fy);
    else{SX.globalAlpha=al;tipDraw(SX,tp,tipImg(tp,st.col,2*rr),XX,Y,rr,aa,ff,fy,P.rnd)}
    grow(st.bb,XX,Y,e);grow(st.fd||(st.fd=[1e9,1e9,-1e9,-1e9]),XX,Y,e)}}
@@ -3904,7 +3929,7 @@ function d3Pick(p,rpx,all){const E=S.d3,C=d3Projs(),b=C.b,fr=C.fr,set=all?new Se
    if(dd>r)continue;if(set){set.add(s);break}
    if(dd<bd){bd=dd;const j=4*i,P0=[s.p[j],s.p[j+1],s.p[j+2]],P1=B?[s.p[j+4],s.p[j+5],s.p[j+6]]:P0;best={s,P:V3.mad(P0,V3.sub(P1,P0),t)}}}}
  return all?set:best}
-function d3EraseAt(p){const E=S.d3,hs=d3Pick(p,14,true);if(!hs.size)return;if(!P3.D.pushed){d3Push();P3.D.pushed=true}E.st=E.st.filter(s=>!hs.has(s));E.hi=null;d3Dirty()}
+function d3EraseAt(p){const E=S.d3,hs=d3Pick(p,14,true);if(!hs.size)return;if(!P3.D.pushed){Object.assign(P3.D,{s0:E.st,r0:E.r,pushed:true});d3Push()}E.st=E.st.filter(s=>!hs.has(s));E.hi=null;d3Dirty()}
 
 /* ---------- modo 3D: S Pen, dedos y ratón ---------- */
 function d3Orbit(c0,dx,dy){const c=S.d3.cam;c.y=c0.y-dx*.008;c.p=clamp(c0.p+dy*.008,-89.5*DEG,89.5*DEG);d3Dirty()}
@@ -3912,12 +3937,14 @@ function d3Pan(c0,dx,dy){const c=S.d3.cam,b=c3Basis(c0),k=2*c0.d*b.th/f3Rect().h
 function d3Begin(e,p,t){const E=S.d3;E.tw=null;E.hi=null;
  P3.D={id:e.pointerId,ty:e.pointerType,t,x0:p[0],y0:p[1],cam:{...E.cam,t:E.cam.t.slice()},mv:false,t0:performance.now(),pushed:false};
  if(t==='dib')d3StrokeStart(p,e);else if(t==='borr')d3EraseAt(p)}
-/* un segundo dedo cancela el trazo recién empezado */
-function d3Abort(force){const E=S.d3,d=P3.D;if(!d)return;P3.D=null;d3Dirty();
+/* devuelve lo que borró un contacto que no era para borrar */
+function d3Unerase(d){const E=S.d3;if(d.t!=='borr'||!d.pushed||!E||E.u[E.u.length-1]!==d.s0)return;E.st=E.u.pop();E.r=d.r0;E.hi=null;updUndo();d3Dirty()}
+/* un segundo dedo cancela el trazo (o el borrado) recién empezado */
+function d3Abort(force){const E=S.d3,d=P3.D;if(!d)return;P3.D=null;d3Dirty();if(force||performance.now()-d.t0<300)d3Unerase(d);
  if(d.t==='dib'&&E&&E.live){if(!force&&performance.now()-d.t0>=300&&(E.live.p.length>>2)>=6)d3StrokeEnd();else{qs3Stop();E.live=null;d3Dirty()}}}
 /* un contacto que creció hasta parecer la palma: se ignora y se deshace lo que movió */
 function palmDrop3(id){const E=S.d3,d=P3.D;P3.ign.add(id);if(HOLD&&HOLD.id===id)holdStop();if(P3.tap)P3.tap.bad=true;
- if(d&&d.id===id){P3.D=null;if(d.t==='dib'){qs3Stop();if(E)E.live=null}else if(E&&(d.t==='gir'||d.t==='mov'))E.cam={...d.cam,t:d.cam.t.slice()};d3Dirty()}
+ if(d&&d.id===id){P3.D=null;if(d.t==='dib'){qs3Stop();if(E)E.live=null}else if(E&&(d.t==='gir'||d.t==='mov'))E.cam={...d.cam,t:d.cam.t.slice()};d3Unerase(d);d3Dirty()}
  if(P3.T.delete(id)&&P3.G){if(E)E.cam={...P3.G.cam,t:P3.G.cam.t.slice()};P3.G=null;d3Dirty()}}
 /* mantener un dedo quieto en 3D (el cuentagotas no aplica) */
 function hold3(h,a){const d=P3.D,E=S.d3;if(a==='pick'||!E||P3.G||P3.T.size!==1||!P3.T.has(h.id)||!d||d.id!==h.id||d.mv)return false;
@@ -4180,7 +4207,7 @@ addEventListener('resize',()=>{if(!$('#rad').hidden)radDraw(false);if(!$('#cw').
    un anillo de grises y las muestras en columnas, como un abanico. Se gira con el dedo (con inercia).
    Pestañas: MUESTRAS, HSL, RGB y cuentagotas. Entre el centro y los colores, un anillo fijo con herramientas.
    Se dibuja toda en un lienzo para que vaya fluida. */
-const CW={tp:null,th:null,pz:null,on:false,closing:false,x:0,y:0,g:null,rot:0,vr:0,lt:0,mode:'sw',pal:'base',old:'#000000',hsl:[0,0,0],L:null,p:null,pk:null,fill:null,ip:0,raf:0,lpT:0};
+const CW={tp:null,th:null,pz:null,on:false,closing:false,x:0,y:0,g:null,rot:0,vr:0,lt:0,mode:'sw',pal:'base',old:'#000000',hsl:[0,0,0],L:null,p:null,pk:null,fill:null,ip:0,raf:0,lpT:0,P:new Map()};
 const CW_TAU=Math.PI*2,cwCl=v=>v<0?0:v>1?1:v,cwEO=t=>1-(1-t)**3,cwEI=t=>t*t*t,cwNorm=a=>(a%CW_TAU+CW_TAU)%CW_TAU;
 const cwRM=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const CW_TABS=[['sw','MUESTRAS',166],['hsl','HSL',132],['rgb','RGB',100],['pick','',66]];
@@ -4356,7 +4383,7 @@ function cwOpen(x,y,o){if(!S.doc||homeOn())return false;hideMenus();if(D)interru
  $('#cw').hidden=false;cwSize();CW.on=true;cwKick();return true}
 function cwClose(now){if($('#cw').hidden)return;if(now||cwRM()){cwFin();return}if(CW.closing)return;CW.closing=true;CW.p=null;CW.vr=0;clearTimeout(CW.lpT);
  const t=performance.now();for(const k in CW.L){const l=CW.L[k];if(l.d>0){l.d=-1;l.t0=t}}cwKick()}
-function cwFin(){CW.on=false;CW.closing=false;CW.p=null;clearTimeout(CW.lpT);cancelAnimationFrame(CW.raf);CW.raf=0;$('#cw').hidden=true}
+function cwFin(){CW.on=false;CW.closing=false;CW.p=CW.pz=null;CW.P.clear();clearTimeout(CW.lpT);cancelAnimationFrame(CW.raf);CW.raf=0;$('#cw').hidden=true}
 function cwMode(m){if(m===CW.mode)return;const t=performance.now(),rm=cwRM(),L=CW.L,was=CW.mode;CW.mode=m;LS.set('cwm',m);CW.vr=0;CW.hsl=cwHsl(S.fg,CW.hsl);
  if(m==='sw'){L.sl.d=-1;L.sl.t0=rm?-1e9:t;L.sw.d=1;L.sw.t0=rm?-1e9:t+130}
  else{if(was==='sw'){L.sw.d=-1;L.sw.t0=rm?-1e9:t}L.sl.d=1;L.sl.m=m;L.sl.t0=rm?-1e9:t+(was==='sw'?130:0)}cwKick()}
@@ -4382,14 +4409,17 @@ function cwTap(h){switch(h.k){
  case'pal':cwPalStep(h.dir);break;
  case'tool':cwToolPick(h.t);break;
  case'sw':cwPick(h.c)}}
-{const w=$('#cw'),P=new Map(),ang=e=>Math.atan2(e.clientY-CW.g.cy,e.clientX-CW.g.cx),pd=()=>{const[a,b]=[...P.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+{const w=$('#cw'),P=CW.P,ang=e=>Math.atan2(e.clientY-CW.g.cy,e.clientX-CW.g.cx),pd=()=>{const[a,b]=[...P.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
  const slDrag=e=>{const p=CW.p;let rel=((ang(e)*180/Math.PI-120)%360+360)%360;if(rel>300)rel=rel>330?0:300;cwSlSet(p.h.i,rel/300)};
- w.addEventListener('pointerdown',e=>{if(!CW.on||CW.closing)return;e.preventDefault();P.set(e.pointerId,{x:e.clientX,y:e.clientY});try{w.setPointerCapture(e.pointerId)}catch(_){}
+ w.addEventListener('pointerdown',e=>{if(!CW.on||CW.closing)return;e.preventDefault();
+  /* un primer dedo: los que hubiera antes ya no están, aunque no haya llegado su final */
+  if(e.pointerType==='touch'&&e.isPrimary){P.clear();CW.pz=null;if(CW.p&&CW.p.ty==='touch')CW.p=null}
+  P.set(e.pointerId,{x:e.clientX,y:e.clientY});try{w.setPointerCapture(e.pointerId)}catch(_){}
   /* segundo dedo: pellizcar cambia el tamaño de la rueda */
   if(P.size===2){clearTimeout(CW.lpT);if(CW.p&&CW.p.sl)addRecent(S.fg);CW.p=null;CW.tp=null;CW.vr=0;CW.pz={d0:Math.max(30,pd()),s0:cwUS()};cwKick();return}
   if(P.size>2||CW.p||CW.pz)return;
   const h=cwHit(e.clientX,e.clientY),t=performance.now();CW.vr=0;
-  CW.p={id:e.pointerId,x0:e.clientX,y0:e.clientY,h,rot:false,a:ang(e),sm:[[t,CW.rot]],done:false};
+  CW.p={id:e.pointerId,ty:e.pointerType,x0:e.clientX,y0:e.clientY,h,rot:false,a:ang(e),sm:[[t,CW.rot]],done:false};
   if(h.k==='sl'){CW.p.sl=true;slDrag(e);return}
   if(h.k==='tool'){CW.tp=h.j;cwKick();return}
   if(h.c){clearTimeout(CW.lpT);CW.lpT=setTimeout(()=>{const p=CW.p;if(!p||p.rot||p.done)return;p.done=true;setBg(h.c);flash('Color secundario');CW.pk={c:h.c,t0:performance.now()};cwKick()},480)}});
@@ -4480,7 +4510,7 @@ async function goHome(){if(dlgFin)dlgFin(null);settle();closeGal();showHome();aw
 /* true si se creó */
 async function newSized(w,h,paper,dpi){const tok=++opTok;settle();const go=await leaveOk();if(!go||tok!==opTok)return false;
  const d=blankDoc(w,h);if(dpiOk(dpi))d.dpi=dpi;if(paper==='t')d.paperOn=false;else if(paper)d.paper=paper;setDoc(d,go==='drop');toEditor();statusNow();return true}
-function homePresets(){const W=$('#hPre');if(W.childElementCount)return;
+function homePresets(){const W=$('#hPre'),k=String(dpiDef());if(W.dataset.k===k)return;W.dataset.k=k;
  W.innerHTML=PRE.map((p,i)=>{const s=60/Math.max(p[1],p[2]);return`<button type="button" class="hp" data-p="${i}"><span class="hf"><i style="width:${Math.max(10,Math.round(p[1]*s))}px;height:${Math.max(10,Math.round(p[2]*s))}px"></i></span><span class="hn">${esc(p[0])}</span><span class="hd">${preLbl(p)}${p[3]?' · '+dpiDef()+' ppp':' px'}</span></button>`}).join('')
   +`<button type="button" class="hp hc" data-p="c"><span class="hf">${ic('plus')}</span><span class="hn">Personalizado…</span><span class="hd">Ancho, alto y fondo</span></button>`}
 function homeCard(x,cur){return`<button type="button" class="hcard${cur&&x.id===cur.id?' now':''}" data-id="${esc(x.id)}" title="Abrir «${esc(x.name||'Sin título')}»">${x.img?`<img alt="" src="${esc(x.img)}" loading="lazy">`:'<span class="ph"></span>'}<span class="nm">${esc(x.name||'Sin título')}</span><span class="dt">${esc(cur&&x.id===cur.id?'Abierto ahora':relTime(+x.updated))}</span></button>`}
