@@ -67,6 +67,7 @@ internal const val PANEL_MIN_W = 280f
 internal const val PANEL_MAX_W = 720f
 internal const val SIDE_W = 58f         // la barra lateral
 internal const val SNAP = 16f           // a esta distancia un borde se pega
+private const val BARS_MIN_W = 220f     // entre los paneles, las barras necesitan al menos esto
 
 /** Un panel fijo en la pantalla. */
 data class PanelBox(val x: Float, val y: Float, val w: Float, val h: Float) {
@@ -121,7 +122,8 @@ fun layoutPanels(pinned: List<String>, folded: Set<String>, places: Map<String, 
     val auto = pinned.filter { it !in places }
     if (auto.isNotEmpty()) {
         val hs = dockHeights(auto, folded, h - PANEL_TOP - PANEL_BOTTOM, layers)
-        val pw = min(DOCK_W.value, w - 16f)
+        // en una ventana angosta, sin tapar la barra lateral mientras se pueda
+        val pw = min(DOCK_W.value, min(max(PANEL_MIN_W, w - 16f - SIDE_W), w - 16f))
         val x = if (dockLeft) 8f else w - 8f - pw
         var y = PANEL_TOP
         for (p in auto) { val ph = hs[p] ?: PANEL_HEAD; out[p] = PanelBox(x, y, pw, ph); y += ph + 8f }
@@ -204,10 +206,13 @@ fun panelBoxes(m: AppModel): Map<String, PanelBox> {
     return layoutPanels(s.pinned.toList(), s.folded.toSet(), s.places.toMap(), s.areaW, s.areaH, s.rightHand, d.layers.size)
 }
 
-/** Lo que los paneles abiertos tapan de cada costado: el lienzo se ajusta y las barras se centran en lo que queda. */
-fun panelReach(m: AppModel): Pair<Float, Float> {
+/**
+ * Lo que los paneles abiertos tapan de cada costado: el lienzo se ajusta y las barras se centran en lo que queda. Si no queda lugar (media
+ * pantalla, o un panel a cada lado), nada: el lienzo y las barras usan todo el ancho, y las barras van encima de los paneles.
+ */
+fun panelReach(m: AppModel): Pair<Float, Float>? {
     val s = m.studio
-    return panelReach(panelBoxes(m).filterKeys { it !in s.folded }.values, s.areaW, !s.rightHand)
+    return panelReach(panelBoxes(m).filterKeys { it !in s.folded }.values, s.areaW, !s.rightHand).takeIf { (l, r) -> l + r == 0f || s.areaW - l - r >= BARS_MIN_W }
 }
 
 /** Fijar el panel [p] (queda siempre a la vista) y, si está fijo, plegarlo o desplegarlo. */

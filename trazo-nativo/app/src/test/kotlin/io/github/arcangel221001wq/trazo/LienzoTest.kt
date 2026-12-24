@@ -3,6 +3,7 @@ package io.github.arcangel221001wq.trazo
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
+import androidx.compose.ui.geometry.Rect
 import io.github.arcangel221001wq.trazo.engine.*
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,7 +18,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * El lienzo con el motor de verdad: lo que llega a la pantalla (lápiz, dedos, palma) entra como eventos de Android y se mira qué
@@ -429,6 +432,34 @@ class LienzoTest {
         // «Cancelar» la deja como estaba
         m.studio.transformFinish(false); m.selectTool("paint"); m.settle()
         assertEquals(0xFF0000, px(30, 30)); assertEquals(-1, px(90, 75))
+    }
+
+    /** Lo que ocupa todo el alto dejaba el asa de girar fuera de la vista: sale por el primer borde donde se pueda tocar, y ahí gira. */
+    @Test fun elAsaDeGirarSaleDondeSeVe() {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(60f to 3f, 100f to H - 3f)
+        m.selectTool("transform"); m.settle()
+        val s = m.studio
+        val q = s.xfQuad!!.copyOf()
+        fun knob(side: Int) = TransformGeom.handles(q, m.eng!!.screenM, m.dp, side).let { it[16] to it[17] }
+        assertEquals("sin saber qué tapan las barras, arriba", 0, s.turnSide(q))
+        s.areaW = 400f; s.areaH = 300f
+        assertTrue(knob(0).second < 0); assertTrue(knob(2).second > 300)
+        assertEquals("a la derecha", 1, s.turnSide(q))
+        // girar un cuarto de vuelta con ella: mientras tanto no cambia de borde
+        val mid = at((q[0] + q[4]) / 2 to (q[1] + q[5]) / 2); val r = knob(1).first - mid.first
+        press(0, knob(1), pen)
+        for (i in 1..18) { val a = Math.toRadians(i * 5.0); move(0 to (mid.first + r * cos(a).toFloat() to mid.second + r * sin(a).toFloat())); assertEquals(1, s.turnSide(s.xfQuad!!)) }
+        lift(0)
+        val t = s.xfQuad!!
+        assertEquals("el borde de arriba quedó a la derecha", t[0], t[2], .5f); assertEquals(q[2] - q[0], t[3] - t[1], .5f)
+        assertEquals("y ahora sí se ve arriba (que mira a la derecha)", 0, s.turnSide(t))
+        // si ahí hay una barra, en otro borde; con la interfaz oculta no hay barras
+        s.setQuad(q); m.settle()
+        s.actionBar = knob(1).let { (x, y) -> Rect(x - 20, y - 20, x + 20, y + 20) }
+        assertEquals("a la izquierda", 3, s.turnSide(q))
+        s.hideUi = true; assertEquals(1, s.turnSide(q)); s.hideUi = false
+        // y si no se ve en ninguno, arriba
+        m.setInsets(150f, 0f, 0f, 0f); assertEquals(0, s.turnSide(q))
     }
 
     /** Distorsionar hasta cruzar las esquinas no se puede dibujar: se queda en la última forma buena. */

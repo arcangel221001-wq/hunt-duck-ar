@@ -30,11 +30,11 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
 
     // ---------- imágenes y proyectos ----------
 
-    /** Una imagen: en una capa nueva del dibujo abierto (lista para mover y escalar) o como dibujo nuevo. */
-    fun image(uri: Uri, asLayer: Boolean) {
+    /** Una imagen: en una capa nueva del dibujo abierto (lista para mover y escalar) o como dibujo nuevo, que se llama [title] (o como el archivo). */
+    fun image(uri: Uri, asLayer: Boolean, title: String? = null) {
         if (asLayer && m.docs.here) m.place("Colocando la imagen…", NO_IMAGE) { m.store.placeImage(input(uri, NO_IMAGE)) }
         else m.importDoc("Abriendo la imagen…") {
-            val name = given(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Imagen"
+            val name = title ?: given(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Imagen"
             m.store.importImage(input(uri, NO_IMAGE), name)
             emptyList()
         }

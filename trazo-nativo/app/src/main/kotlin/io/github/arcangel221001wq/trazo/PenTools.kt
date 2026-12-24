@@ -279,7 +279,7 @@ class SelectHandler(private val m: AppModel) : PenHandler {
 
 /**
  * Transformar: arrastrar dentro mueve; las esquinas escalan (en «uniforme» sin deformar, en «distorsionar» cada esquina va por su
- * lado); los bordes estiran; el asa de arriba gira.
+ * lado); los bordes estiran; el asa que sale del cuadro gira.
  */
 class TransformHandler(private val m: AppModel) : PenHandler {
     private enum class Drag { MOVE, CORNER, EDGE, TURN }
@@ -295,10 +295,11 @@ class TransformHandler(private val m: AppModel) : PenHandler {
         from = q.copyOf()
         a = s.toDoc(x, y)
         val r = 24 * m.dp
-        val h = TransformGeom.handles(q, m.eng?.screenM ?: Affine.I, m.dp)
+        val side = s.turnSide(q)
+        val h = TransformGeom.handles(q, m.eng?.screenM ?: Affine.I, m.dp, side)
         fun near(i: Int) = hypot(x - h[i * 2], y - h[i * 2 + 1]) < r
         // asa de giro, esquinas, bordes (en ese orden de prioridad)
-        if (near(8)) { drag = Drag.TURN; return }
+        if (near(8)) { drag = Drag.TURN; s.turning = side; return }
         for (i in 0 until 4) if (near(i)) { drag = Drag.CORNER; k = i; return }
         for (i in 0 until 4) if (near(4 + i)) { drag = Drag.EDGE; k = i; return }
     }
@@ -324,8 +325,8 @@ class TransformHandler(private val m: AppModel) : PenHandler {
         s.setQuad(q)
     }
 
-    override fun up(x: Float, y: Float, t: Long) {}
-    override fun cancel() { val q = from ?: return; if (s.xfQuad != null) s.setQuad(q) }
+    override fun up(x: Float, y: Float, t: Long) { s.turning = -1 }
+    override fun cancel() { s.turning = -1; val q = from ?: return; if (s.xfQuad != null) s.setQuad(q) }
 }
 
 /** Geometría de las asas de transformar. */
@@ -342,16 +343,16 @@ object TransformGeom {
         return out
     }
 
-    /** Asas en pantalla: 4 esquinas, 4 medios de borde y el asa de giro (18 números). */
-    fun handles(q: FloatArray, a: Affine, dp: Float): FloatArray {
+    /** Asas en pantalla: 4 esquinas, 4 medios de borde y el asa de giro, que sale por el borde [side] (18 números). */
+    fun handles(q: FloatArray, a: Affine, dp: Float, side: Int = 0): FloatArray {
         val out = FloatArray(18)
         for (i in 0 until 4) { out[i * 2] = a.mapX(q[i * 2], q[i * 2 + 1]); out[i * 2 + 1] = a.mapY(q[i * 2], q[i * 2 + 1]) }
         for (i in 0 until 4) {
             val j = (i + 1) % 4
             out[8 + i * 2] = (out[i * 2] + out[j * 2]) / 2; out[9 + i * 2] = (out[i * 2 + 1] + out[j * 2 + 1]) / 2
         }
-        // el giro: por encima del borde de arriba, hacia afuera
-        val mx = out[8]; val my = out[9]
+        // el giro: a un paso del borde, hacia afuera
+        val mx = out[8 + side * 2]; val my = out[9 + side * 2]
         val cx = (out[0] + out[2] + out[4] + out[6]) / 4; val cy = (out[1] + out[3] + out[5] + out[7]) / 4
         val l = hypot(mx - cx, my - cy).coerceAtLeast(1f)
         out[16] = mx + (mx - cx) / l * 34 * dp; out[17] = my + (my - cy) / l * 34 * dp

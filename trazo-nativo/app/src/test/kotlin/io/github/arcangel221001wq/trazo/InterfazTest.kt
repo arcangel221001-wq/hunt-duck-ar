@@ -3,6 +3,8 @@ package io.github.arcangel221001wq.trazo
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
 import io.github.arcangel221001wq.trazo.engine.*
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
@@ -52,6 +55,8 @@ import java.util.concurrent.FutureTask
 class InterfazTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
+    /** Las veces que se pidió la cámara. */
+    private var photos = 0
     private val noAct = object : Actions {
         override fun openImage(asLayer: Boolean) {}
         override fun openProject() {}
@@ -60,7 +65,7 @@ class InterfazTest {
         override fun exportImage(jpg: Boolean) {}
         override fun applyFullscreen(on: Boolean) {}
         override fun exportPsd() {}
-        override fun takePhoto() {}
+        override fun takePhoto() { photos++ }
         override fun importTip(brushId: String, invert: Boolean) {}
         override fun importBrush() {}
         override fun shareBrush(id: String) {}
@@ -108,6 +113,16 @@ class InterfazTest {
         wait.run(); m.waitFor("la lista") { m.galleryRead }
         rule.mainClock.autoAdvance = true; rest()
         text("Cargando tus dibujos…").assertDoesNotExist(); text("Tu galería está vacía").assertIsDisplayed()
+    }
+
+    /** «Atrás» en la galería termina de seleccionar (antes cerraba la app). */
+    @Test fun atrasTerminaDeSeleccionar() {
+        canvas(); m.goHome(); m.waitFor("la galería") { rule.waitForIdle(); m.screen == Screen.GALLERY && m.gallery.isNotEmpty() }; rest()
+        assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        tap("Seleccionar"); tap("Prueba"); text("1 seleccionada").assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rest()
+        text("1 seleccionada").assertDoesNotExist(); text("Seleccionar").assertIsDisplayed()
+        assertFalse("otra vez sale de la app", rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
     }
 
     private fun layers(vararg rgb: Int) {
@@ -299,6 +314,23 @@ class InterfazTest {
         assertNotEquals("algo se escribió", listOf(-1f), m.studio.xfQuad!!.toList())
     }
 
+    /** Una capa que llena el dibujo: las barras (la de arriba y las dos de transformar) no tapan el asa de girar. */
+    @Test fun lasBarrasNoTapanElAsaDeGirar() {
+        canvas(120, 160); m.rt.setSurface(fakeSurface(), 2560, 1600); layers(0xFF0000)
+        m.selectTool("transform"); m.waitFor("transformar") { rule.waitForIdle(); m.studio.xfQuad != null }; rest()
+        val s = m.studio
+        fun knob(q: FloatArray) = TransformGeom.handles(q, m.eng!!.screenM, m.dp, s.turnSide(q)).let { Offset(it[16], it[17]) }
+        fun bar(t: String) = text(t).fetchSemanticsNode().boundsInRoot
+        val q = s.xfQuad!!
+        assertEquals("a la derecha", 1, s.turnSide(q)); assertTrue(knob(q).x < 2560 && knob(q).y > 200 && knob(q).y < 1400)
+        for ((area, t) in listOf(s.modeBar to "Uniforme", s.actionBar to "Restablecer")) assertTrue("$area tapa «$t»", area.contains(bar(t).center))
+        // un cuadro chico en el medio la tiene arriba; subirlo hasta la barra del modo la pasa abajo
+        val small = floatArrayOf(40f, 60f, 80f, 60f, 80f, 100f, 40f, 100f)
+        s.setQuad(small); rest(); assertEquals(0, s.turnSide(small))
+        val up = small.mapIndexed { i, v -> if (i % 2 == 1) v - 45f else v }.toFloatArray()
+        s.setQuad(up); rest(); assertEquals("abajo", 2, s.turnSide(up))
+    }
+
     // ---------- ajustes ----------
 
     /** Dos puntos casi juntos y uno que se arrastra entre los dos: la curva sigue andando. */
@@ -415,5 +447,111 @@ class InterfazTest {
         m.galleryTarget = m.gallery.single(); m.dialog = "deleteDrawing"; rest()
         tap("Borrar"); m.waitFor("borrar") { rule.waitForIdle(); m.gallery.isEmpty() }
         assertNull(m.dialog)
+    }
+
+    // ---------- ventanas angostas ----------
+
+    private fun box(n: SemanticsNodeInteraction): Rect = n.fetchSemanticsNode().boundsInRoot
+    /** Se ve entero (en una ventana angosta quedaba sin ancho, o cortado): devuelve dónde está. */
+    private fun whole(n: SemanticsNodeInteraction, what: String): Rect {
+        n.assertIsDisplayed()
+        val size = n.fetchSemanticsNode().size; val b = box(n)
+        assertTrue("$what mide $size", size.width >= 24 * m.dp && size.height >= 24 * m.dp)
+        assertTrue("de $what se ve $b", b.width > size.width - 2f && b.height > size.height - 2f)
+        return b
+    }
+    private fun whole(t: String) = whole(text(t), "«$t»")
+    private fun tag(t: String) = rule.onNodeWithTag(t)
+    /** Pone tres vértices con el lápiz. */
+    private fun vertices() {
+        m.selectTool("vertices"); val h = m.shapes.handler("vertices"); var t = 0L
+        for ((x, y) in listOf(400f to 700f, 640f to 600f, 760f to 860f)) { h.down(x, y, .6f, t); h.up(x, y, t + 20); t += 400 }
+        rest()
+    }
+
+    /** Con la tableta en vertical, la esquina del zoom y el rendimiento no tapa la barra de licuar, que llega hasta ella. */
+    @Test @Config(qualifiers = "w753dp-h1205dp-port-xhdpi") fun elZoomNoTapaLasBarras() {
+        canvas(); layers(0x808080); m.useShowPerf(true)
+        for (right in listOf(false, true)) {
+            m.studio.rightHand = right; m.selectTool("liquify"); rest()
+            for (c in listOf("zoom", "perf")) for ((n, what) in listOf(tag("liq-size") to "el tamaño", text("Restablecer") to "«Restablecer»", text("Listo") to "«Listo»"))
+                assertFalse("«$c» tapa $what", whole(tag(c), c).overlaps(whole(n, what)))
+            tap("Listo"); assertEquals("paint", m.tool)
+        }
+        // sin una barra que llegue hasta ahí, el zoom queda en la esquina de abajo
+        assertTrue(box(tag("zoom")).bottom > 2360f)
+    }
+
+    /** Media pantalla: la galería deja crear y elegir, y todas las barras, terminar. */
+    @Test @Config(qualifiers = "w597dp-h753dp-port-xhdpi") fun mediaPantalla() {
+        gallery()
+        for (t in listOf("Seleccionar", "Importar", "Foto")) whole(t)
+        tap("Foto"); assertEquals("«Foto» es con la cámara", 1, photos)
+        whole(tag("new"), "«+»"); tag("new").performClick(); rest(); tap("Publicación vertical")
+        m.waitFor("el lienzo") { rule.waitForIdle(); m.screen == Screen.CANVAS }; m.rt.setSurface(fakeSurface(), 1194, 1506)
+        m.waitFor("el dibujo") { rule.waitForIdle(); m.doc != null }; rest()
+        vertices(); whole("Cerrar")
+        // con un vértice elegido la barra tiene más botones y se desliza
+        m.shapes.editHandler(640f, 600f)!!.let { it.down(640f, 600f, .6f, 3000); it.up(640f, 600f, 3030) }; rest()
+        whole("A todos"); whole("Listo"); text("Cerrar").performScrollTo(); whole("Cerrar"); tap("Cerrar")
+        assertEquals("poly", m.shapes.geo?.t); tap("Listo"); assertNull(m.shapes.geo)
+        m.studio.adjustStart(AdjKind.BALANCE); rest()
+        assertFalse("no tapa la barra lateral", whole("Sombras").left < box(tag("side-size")).right); whole("Aplicar"); tap("Cancelar")
+        // con un panel fijo, las barras van en lo que queda libre
+        m.studio.pin("layers", true)
+        for ((tool, mode) in listOf("transform" to "Libre", "liquify" to "Empujar")) {
+            m.selectTool(tool); m.waitFor(tool) { rule.waitForIdle(); m.studio.xfQuad != null || m.studio.liqReady }; rest()
+            for (t in listOf(mode, "Listo")) assertFalse(t, whole(t).overlaps(box(tag("panel-layers"))))
+            tap("Listo"); assertEquals("paint", m.tool)
+        }
+        m.studio.pin("layers", false)
+        m.goHome(); m.waitFor("la galería") { rule.waitForIdle(); m.screen == Screen.GALLERY && m.gallery.isNotEmpty() }; rest()
+        tap("Seleccionar"); tap("Sin título")
+        for (t in listOf("1 seleccionada", "Duplicar", "Borrar", "Listo")) assertTrue(t, box(text(t)).let { it.left >= 0f && it.right <= 597 * m.dp && it.width > 60f })
+        tap("Listo"); text("Seleccionar").assertIsDisplayed()
+    }
+
+    /** Un tercio de la pantalla: la barra de arriba entera, las opciones de la capa en lugar de la lista y el editor de pinceles usable. */
+    @Test @Config(qualifiers = "w400dp-h753dp-port-xhdpi") fun unTercioDeLaPantalla() {
+        canvas(); layers(0xFF0000, 0x00FF00)
+        assertTrue(whole("Galería").right < whole(tag("color"), "el color").left)
+        tag("color").performClick(); rest(); assertEquals("colors", m.studio.pop); whole("Paletas")
+        m.studio.pop = "layers"; rest()
+        thumb("Capa 2"); whole("Cambiar nombre"); text("Capa 1").assertDoesNotExist()
+        tap("Volver a las capas"); text("Capa 1").assertIsDisplayed()
+        // las seis cosas de copiar y pegar
+        m.studio.pop = "clip"; rest()
+        for (t in listOf("Cortar", "Copiar", "Copiar todo", "Duplicar", "Cortar y pegar", "Pegar")) whole(t)
+        m.studio.pop = null; rest()
+        // con un panel fijo no queda lugar al lado: las barras van encima, y el dibujo usa todo el ancho
+        m.studio.pin("layers", true); rest()
+        assertTrue("${m.insets.toList()}", m.insets[0] + m.insets[2] < 70 * m.dp)
+        m.selectTool("liquify"); m.waitFor("licuar") { rule.waitForIdle(); m.studio.liqReady }; rest()
+        whole("Listo"); whole("Inflar"); tap("Inflar"); assertEquals("se toca la barra, no el panel", LiquifyMode.BLOAT, m.studio.liq.mode)
+        tap("Listo"); assertEquals("paint", m.tool); m.studio.pin("layers", false)
+        m.createBrush(); rest()
+        for (t in listOf("General", "Eliminar", "Compartir", "Listo", "Trazo")) whole(t)
+        tap("Trazo"); val row = box(text("Espaciado"))
+        val value = box(rule.onAllNodesWithText("%", substring = true).onFirst())
+        assertTrue("al deslizador le quedan ${value.left - row.right} px", value.left - row.right > 80 * m.dp)
+    }
+
+    /** Con la letra del sistema grande, los nombres se achican o usan dos renglones, sin «…». */
+    @Test @Config(fontScale = 1.3f) fun laLetraGrande() {
+        canvas()
+        fun cut() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { n ->
+            val r = ArrayList<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull()
+            r?.takeIf { it.lineCount > 0 && it.isLineEllipsized(it.lineCount - 1) }?.layoutInput?.text?.text
+        }
+        for (p in listOf("actions", "brushes", "colors", "adjust", "layers", "clip")) { m.studio.pop = p; rest(); assertEquals(p, emptyList<String>(), cut()) }
+        m.studio.pop = "actions"; rest(); tap("Preferencias"); assertEquals(emptyList<String>(), cut())
+        m.studio.pop = null; m.dialog = "new"; rest(); assertEquals(emptyList<String>(), cut())
+    }
+
+    /** Con el sistema en un idioma que se lee de derecha a izquierda, cada barra queda en su lado. */
+    @Test @Config(qualifiers = "ar-ldrtl-w1280dp-h800dp-land-xhdpi") fun conElSistemaDeDerechaAIzquierda() {
+        canvas()
+        assertTrue(box(text("Galería")).right < 200f); assertTrue(box(tag("color")).left > 2400f)
+        assertTrue(box(tag("side-size")).right < 60 * m.dp); assertEquals(58 * m.dp, m.insets[0], 1f)
     }
 }

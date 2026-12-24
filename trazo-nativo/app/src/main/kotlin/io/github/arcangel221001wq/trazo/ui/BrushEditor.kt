@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -31,9 +30,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -172,11 +173,12 @@ private fun groupMenu(m: AppModel, g: LibGroup) = listOf(
 @Composable
 private fun GroupRow(m: AppModel, g: LibGroup, on: Boolean) {
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent)
+    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent)
         .pointerInput(g.key) { detectTapGestures(onTap = { m.libGroup = g.key }, onLongPress = { if (g.imported) menu = true }) }
         .padding(start = 12.dp, end = if (g.imported && on) 0.dp else 12.dp), contentAlignment = Alignment.CenterStart) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(g.name, Modifier.weight(1f), color = if (on) Th.ac else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            Txt(g.name, Modifier.weight(1f), color = if (on) Th.ac else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                lines = if (g.imported) 2 else 1, fit = !g.imported)
             if (g.counted) Txt("${g.ids.size}", size = 12.sp, color = Th.mu)
             if (g.imported && on) IconBtn("dots", size = 28.dp, iconSize = 16.dp, tint = Th.mu) { menu = true }
         }
@@ -219,7 +221,7 @@ private fun BrushRow(m: AppModel, act: Actions, tool: String, id: String, on: Bo
         if (compact) {
             // fijo al costado: en una sola fila, para que quepan más
             Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(Brushes.def(id).name, Modifier.width(108.dp), size = 13.sp, color = if (on) Th.ac else Th.ink, weight = FontWeight.SemiBold)
+                Txt(Brushes.def(id).name, Modifier.width(108.dp), size = 13.sp, color = if (on) Th.ac else Th.ink, weight = FontWeight.SemiBold, fit = true)
                 BrushSample(m, id, Modifier.weight(1f).height(34.dp))
                 IconBtn("dots", size = 30.dp, iconSize = 18.dp, tint = Th.mu) { menu = true }
             }
@@ -299,17 +301,8 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
         Gap(h = 10.dp)
         TestPad(m, id, Modifier.fillMaxWidth().height(170.dp))
         Gap(h = 10.dp)
-        Row(Modifier.fillMaxWidth().height(340.dp)) {
-            Column(Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                for ((k, label) in TABS) {
-                    Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(if (k == tab) Th.hi else Color.Transparent)
-                        .tap { tab = k }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                        Txt(label, color = if (k == tab) Th.ac else Th.ink, weight = if (k == tab) FontWeight.SemiBold else FontWeight.Normal)
-                    }
-                }
-            }
-            Box(Modifier.padding(horizontal = 8.dp).width(1.dp).fillMaxSize().background(Th.ln))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 6.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val pane: @Composable (Modifier) -> Unit = { mod ->
+            Column(mod.verticalScroll(rememberScrollState()).padding(start = 6.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when (tab) {
                     "forma" -> ShapeTab(m, act, id)
                     "trazo" -> StrokeTab(m, id)
@@ -318,6 +311,24 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
                     "presion" -> PressureTab(m, id)
                     else -> GeneralTab(m, id)
                 }
+            }
+        }
+        BoxWithConstraints {
+            // en una ventana angosta, las pestañas van arriba y los nombres dejan más lugar a los deslizadores
+            if (maxWidth < 440.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Seg(TABS, tab) { tab = it }
+                CompositionLocalProvider(LabelWidth provides 104.dp) { pane(Modifier.fillMaxWidth().height(300.dp)) }
+            } else Row(Modifier.fillMaxWidth().height(340.dp)) {
+                Column(Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for ((k, label) in TABS) {
+                        Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(if (k == tab) Th.hi else Color.Transparent)
+                            .tap { tab = k }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                            Txt(label, color = if (k == tab) Th.ac else Th.ink, weight = if (k == tab) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Box(Modifier.padding(horizontal = 8.dp).width(1.dp).fillMaxSize().background(Th.ln))
+                pane(Modifier.weight(1f))
             }
         }
     }
@@ -335,10 +346,13 @@ private fun BrushName(m: AppModel, id: String, now: String, modifier: Modifier) 
 
 private fun pct(v: Float) = "${(v * 100).roundToInt()} %"
 
+/** El ancho de los nombres de los ajustes del editor. */
+private val LabelWidth = compositionLocalOf { 150.dp }
+
 @Composable
 private fun ERow(label: String, v: Float, text: String, enabled: Boolean = true, onChange: (Float) -> Unit) {
     Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt(label, Modifier.width(150.dp), size = 13.5.sp, color = if (enabled) Th.mu else Th.mu.copy(alpha = .5f))
+        Txt(label, Modifier.width(LabelWidth.current), size = 13.5.sp, color = if (enabled) Th.mu else Th.mu.copy(alpha = .5f), fit = true)
         HSlider(v, Modifier.weight(1f), enabled = enabled) { x, _ -> onChange(x) }
         Txt(text, Modifier.widthIn(min = 58.dp), size = 13.sp)
     }
@@ -362,7 +376,7 @@ private fun ShapeTab(m: AppModel, act: Actions, id: String) {
             Para("Importar imagen", size = 11.sp)
         }
     }
-    if (b.tip.startsWith("img:")) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (b.tip.startsWith("img:")) Line(Modifier.padding(top = 6.dp)) {
         if (m.tipUri != null && m.tipKey == b.tip) Btn("Invertir", icon = "invert") { act.importTip(id, invert = true) }
         Note("Lo oscuro (o lo opaco) de la imagen es la tinta.")
     }
@@ -372,7 +386,7 @@ private fun ShapeTab(m: AppModel, act: Actions, id: String) {
     ERow("Redondez", b.roundness, pct(b.roundness)) { v -> m.setBrush(id) { it.roundness = v.coerceAtLeast(.05f) } }
     ERow("Ángulo", (b.angle + 180f) / 360f, "${b.angle.roundToInt()}°") { v -> m.setBrush(id) { it.angle = (v * 360f - 180f).roundToInt().toFloat() } }
     ERow("Giro al azar", b.rotJitter, pct(b.rotJitter)) { v -> m.setBrush(id) { it.rotJitter = v } }
-    Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Line(Modifier.padding(vertical = 6.dp)) {
         Toggle("Seguir el trazo", b.follow, icon = "rot45") { v -> m.setBrush(id) { it.follow = v } }
         Note("La punta gira con la dirección de la línea.")
     }
@@ -396,7 +410,7 @@ private fun TipTile(m: AppModel, key: String, on: Boolean, hardness: Float, onCl
             }
         }
         Gap(h = 3.dp)
-        Txt(Tips.name(key), size = 11.sp, color = if (on) Th.ac else Th.mu)
+        Txt(Tips.name(key), size = 11.sp, color = if (on) Th.ac else Th.mu, fit = true)
     }
 }
 
@@ -458,7 +472,7 @@ private fun GrainTab(m: AppModel, id: String) {
 @Composable
 private fun PressureTab(m: AppModel, id: String) {
     val b = m.brush[id] ?: return
-    Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Line(Modifier.padding(vertical = 6.dp)) {
         Toggle("Presión → tamaño", b.pressureSize) { v -> m.setBrush(id) { it.pressureSize = v } }
         Toggle("Presión → opacidad", b.pressureOpacity) { v -> m.setBrush(id) { it.pressureOpacity = v } }
     }

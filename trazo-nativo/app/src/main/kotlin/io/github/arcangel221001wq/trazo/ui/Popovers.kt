@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.testTag
@@ -139,13 +140,13 @@ private fun ClipMenu(m: AppModel) {
         Column(Modifier.shadow(18.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn).border(1.dp, Th.ln, RoundedCornerShape(16.dp))
             .pointerInput(Unit) { detectTapGestures { } }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Txt("Copiar y pegar", Modifier.padding(bottom = 6.dp), size = 13.sp, color = Th.mu, weight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Line(gap = 6.dp, align = Alignment.CenterHorizontally) {
                 for ((label, ic, f) in listOf<Triple<String, String, () -> Unit>>(
                     Triple("Cortar", "cut") { s.cut() }, Triple("Copiar", "copy") { s.copy() }, Triple("Copiar todo", "copy") { s.copy(merged = true) },
                     Triple("Duplicar", "dup") { s.copyPaste() }, Triple("Cortar y pegar", "cut") { s.cutPaste() }, Triple("Pegar", "paste") { s.paste() })) {
                     Column(Modifier.width(84.dp).clip(RoundedCornerShape(10.dp)).background(Th.bg).tap { s.pop = null; f() }.padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(ic, size = 22.dp); Txt(label, size = 12.sp)
+                        Icon(ic, size = 22.dp); Txt(label, size = 12.sp, fit = true, align = TextAlign.Center)
                     }
                 }
             }
@@ -242,7 +243,7 @@ internal fun BrushSettingsPanel(m: AppModel, id: String) {
 @Composable
 private fun Row2(label: String, v: Float, text: String, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Txt(label, Modifier.width(128.dp), size = 13.5.sp, color = Th.mu)
+        Txt(label, Modifier.width(128.dp), size = 13.5.sp, color = Th.mu, fit = true)
         HSlider(v, Modifier.weight(1f)) { x, _ -> onChange(x) }
         Txt(text, Modifier.widthIn(min = 54.dp), size = 13.sp)
     }
@@ -259,19 +260,20 @@ fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
     fun known(id: Int) = if (d.layers.any { it.id == id }) id else -1
     val options = known(optionsOf); val blendFor = known(blendOf)
     val fold = folded(m, "layers", docked)
+    // fijo, o en una ventana angosta, las opciones de la capa van en lugar de la lista (si no, a su lado)
+    val inside = docked || m.studio.areaW in 1f..<w.value + 266f
     Row(verticalAlignment = Alignment.Top) {
-        if (options >= 0 && !docked) LayerOptions(m, options) { optionsOf = -1 }
-        if (blendFor >= 0 && !docked) BlendPanel(m, blendFor)
+        if (options >= 0 && !inside) LayerOptions(m, options) { optionsOf = -1 }
+        if (blendFor >= 0 && !inside) BlendPanel(m, blendFor)
         Column(Modifier.width(w).then(panelHeight(docked, fold, 600.dp))) {
             Header("Capas", grip = docked) { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
             if (fold) return@Column
-            // fijo, las opciones de la capa van en lugar de la lista
-            if (docked && options >= 0) {
+            if (inside && options >= 0) {
                 BackRow { optionsOf = -1 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { LayerOptions(m, options, fill = true) { optionsOf = -1 } }
                 return@Column
             }
-            if (docked && blendFor >= 0) {
+            if (inside && blendFor >= 0) {
                 BackRow { blendOf = -1 }
                 BlendPanel(m, blendFor, Modifier.weight(1f), fill = true)
                 return@Column
@@ -392,7 +394,7 @@ private fun CheckBoxLight(on: Boolean, inverted: Boolean, onChange: (Boolean) ->
 @Composable
 private fun SwipeBtn(label: String, bg: Color, onClick: () -> Unit) {
     Box(Modifier.width(60.dp).height(59.dp).clip(RoundedCornerShape(10.dp)).background(bg).tap(onClick = onClick), contentAlignment = Alignment.Center) {
-        Txt(label, size = 11.5.sp, color = Color.White, weight = FontWeight.SemiBold)
+        Txt(label, Modifier.padding(horizontal = 3.dp), size = 11.5.sp, color = Color.White, weight = FontWeight.SemiBold, fit = true)
     }
 }
 
@@ -489,7 +491,7 @@ fun ColorsPanel(m: AppModel, docked: Boolean = false, w: Dp = 350.dp, h: Dp = 62
             for ((k, label) in listOf("disc" to "Disco", "classic" to "Clásico", "harmony" to "Armonía", "value" to "Valores", "palettes" to "Paletas")) {
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(8.dp)).background(if (tab == k) Th.hi else Color.Transparent)
                     .tap { tab = k; m.setPref("colTab", k) }, contentAlignment = Alignment.Center) {
-                    Txt(label, size = 12.5.sp, color = if (tab == k) Th.ac else Th.mu, weight = FontWeight.SemiBold)
+                    Txt(label, size = 12.5.sp, color = if (tab == k) Th.ac else Th.mu, weight = FontWeight.SemiBold, fit = true)
                 }
             }
         }
@@ -692,7 +694,7 @@ private fun PalettesPicker(m: AppModel, perRow: Int = 10) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt("Mis colores", Modifier.weight(1f), weight = FontWeight.SemiBold)
+        Txt("Mis colores", Modifier.weight(1f), weight = FontWeight.SemiBold, fit = true)
         Btn("Guardar el color", icon = "plus") {
             if (m.color !in mine.value) { mine.value = (mine.value + m.color).takeLast(40); m.setPref("myPal", mine.value.joinToString(",") { "%06x".format(it) }) }
         }
@@ -745,6 +747,6 @@ private fun AdjustGroup(name: String) =
 private fun AdjustRow(icon: String, label: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(44.dp).tap(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, size = 20.dp, color = Th.mu); Txt(label)
+        Icon(icon, size = 20.dp, color = Th.mu); Txt(label, fit = true)
     }
 }

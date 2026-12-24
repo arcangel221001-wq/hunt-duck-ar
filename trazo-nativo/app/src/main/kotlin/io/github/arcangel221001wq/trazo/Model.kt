@@ -75,8 +75,9 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     var stateTick by mutableLongStateOf(0L)
     /** Todo lo del dibujo abierto está en el disco. */
     var saved by mutableStateOf(true)
-    /** Lo que tapan las barras en cada borde del lienzo, en px. */
-    private var insets = FloatArray(4)
+    /** Lo que tapan las barras y los paneles fijos en cada borde del lienzo (izquierda, arriba, derecha, abajo), en px. */
+    var insets = FloatArray(4)
+        private set
 
     val gallery = mutableStateListOf<DrawingMeta>()
     /** La galería ya se leyó del disco: antes no se sabe si está vacía. */

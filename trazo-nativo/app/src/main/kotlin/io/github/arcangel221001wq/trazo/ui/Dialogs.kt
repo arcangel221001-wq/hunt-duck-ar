@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -195,18 +197,22 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
     val (fw, fh) = fitCanvas(pw, ph, m.maxSide)
     val create = { close(); m.newDrawing(fw, fh, d, paper, name.trim().ifEmpty { "Sin título" }) }
     Dlg("Nuevo dibujo", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Crear", icon = "plus", pri = true, onClick = create) }) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (row in PRESETS.indices.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (i in row) {
-                    val q = PRESETS[i]; val on = i == pi
-                    Row(Modifier.weight(1f).height(44.dp).clip(Th.r10).background(if (on) Th.hi else Th.pn).border(1.5.dp, if (on) Th.ac else Th.ln, Th.r10)
-                        .tap { pick(i) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Txt(q.name, Modifier.weight(1f), size = 13.5.sp, weight = FontWeight.SemiBold); Txt(q.label, size = 12.sp, color = Th.mu)
+        BoxWithConstraints {
+            // de a dos, o de a uno si la ventana es angosta o la letra, grande
+            val cols = if (maxWidth < 420.dp * LocalDensity.current.fontScale) 1 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (row in PRESETS.indices.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (i in row) {
+                        val q = PRESETS[i]; val on = i == pi
+                        Row(Modifier.weight(1f).height(44.dp).clip(Th.r10).background(if (on) Th.hi else Th.pn).border(1.5.dp, if (on) Th.ac else Th.ln, Th.r10)
+                            .tap { pick(i) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Txt(q.name, Modifier.weight(1f), size = 13.5.sp, weight = FontWeight.SemiBold, fit = true); Txt(q.label, size = 12.sp, color = Th.mu)
+                        }
                     }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line {
             Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = numeric(it, 7) }, Modifier.width(86.dp), number = true)
             Txt("Alto", color = Th.mu, size = 13.5.sp); Field(h, { h = numeric(it, 7) }, Modifier.width(86.dp), number = true)
             Seg(listOf("px" to "px", "mm" to "mm"), if (mm) "mm" else "px") { u ->
@@ -217,12 +223,12 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line {
             Txt("Resolución", color = Th.mu, size = 13.5.sp); Field(dpi, { dpi = numeric(it, 5) }, Modifier.width(70.dp), number = true); Txt("ppp", color = Th.mu, size = 13.5.sp)
             for (q in listOf("72", "150", "300", "600")) Btn(q, on = dpi == q, height = 32.dp) { dpi = q }
         }
         Para("Lienzo: $fw × $fh px" + (if (less) " (reducido: el máximo es ${m.maxSide} px por lado)" else ""), size = 13.sp, color = if (less) Th.ac else Th.mu)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line {
             Txt("Papel", color = Th.mu, size = 13.5.sp)
             for (c in listOf(0xFFFFFF, 0xF7F1E3, 0xE8E8EA, 0x8A8A92, 0x232428, 0x000000)) {
                 Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(rgbColor(c))
@@ -266,20 +272,23 @@ fun GestDialog(m: AppModel, close: () -> Unit) {
             m.wheelSize = ((60 + 90 * x) / 5).roundToInt() * 5
         }
         Txt("Herramientas de la rueda (hasta 12)", weight = FontWeight.SemiBold)
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            for (row in Tools.all.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                for (t in row) {
-                    val on = t.id in m.wheelTools
-                    Row(Modifier.weight(1f).height(38.dp).clip(Th.r8).background(if (on) Th.hi else Th.pn).border(1.dp, if (on) Th.ac else Th.ln, Th.r8)
-                        .tap {
-                            if (on) m.wheelTools.remove(t.id)
-                            else if (m.wheelTools.size >= 12) m.say("Caben hasta 12 herramientas") else m.wheelTools.add(t.id)
-                            m.saveWheelTools()
-                        }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(t.icon, size = 17.dp, color = if (on) Th.ink else Th.mu); Txt(t.name, size = 12.5.sp, color = if (on) Th.ink else Th.mu)
+        BoxWithConstraints {
+            val cols = if (maxWidth < 420.dp) 2 else 3
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (row in Tools.all.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (t in row) {
+                        val on = t.id in m.wheelTools
+                        Row(Modifier.weight(1f).height(38.dp).clip(Th.r8).background(if (on) Th.hi else Th.pn).border(1.dp, if (on) Th.ac else Th.ln, Th.r8)
+                            .tap {
+                                if (on) m.wheelTools.remove(t.id)
+                                else if (m.wheelTools.size >= 12) m.say("Caben hasta 12 herramientas") else m.wheelTools.add(t.id)
+                                m.saveWheelTools()
+                            }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(t.icon, size = 17.dp, color = if (on) Th.ink else Th.mu); Txt(t.name, size = 12.5.sp, color = if (on) Th.ink else Th.mu, fit = true)
+                        }
                     }
+                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                 }
-                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }

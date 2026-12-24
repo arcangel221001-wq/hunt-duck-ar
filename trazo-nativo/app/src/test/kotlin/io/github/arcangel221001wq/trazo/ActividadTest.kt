@@ -105,20 +105,27 @@ class ActividadTest {
         assertEquals(1, b.store.list().size)
     }
 
+    /** Desde la galería, la foto es un dibujo nuevo; con un dibujo abierto, una capa. */
     @Test fun laFotoDeLaCamara() {
         val m = model(); val a = start().get()
-        a.takePhoto(); assertNull("sin dibujo, no", shadowOf(a).nextStartedActivityForResult)
-        m.start("Prueba")
-        a.takePhoto()
-        val r = shadowOf(a).nextStartedActivityForResult
-        @Suppress("DEPRECATION") val out = r.intent.getParcelableExtra<Uri>(android.provider.MediaStore.EXTRA_OUTPUT)!!
-        assertTrue("$out", out.path!!.contains("foto-"))
-        // la cámara escribe ahí
-        val f = File(File(app.cacheDir, "camera"), out.lastPathSegment!!)
-        image("x.png", 30, 10).copyTo(f, true)
-        shadowOf(app.contentResolver).registerInputStream(out, f.inputStream())
-        a.activityResultRegistry.dispatchResult(r.requestCode, Activity.RESULT_OK, null); idle()
-        m.waitFor("la capa") { m.doc?.layers?.size == 2 }
+        fun shoot() {
+            a.takePhoto()
+            val r = shadowOf(a).nextStartedActivityForResult
+            @Suppress("DEPRECATION") val out = r.intent.getParcelableExtra<Uri>(android.provider.MediaStore.EXTRA_OUTPUT)!!
+            assertTrue("$out", out.path!!.contains("foto-"))
+            // la cámara escribe ahí
+            val f = File(File(app.cacheDir, "camera"), out.lastPathSegment!!)
+            image("x.png", 30, 10).copyTo(f, true)
+            shadowOf(app.contentResolver).registerInputStream(out, f.inputStream())
+            a.activityResultRegistry.dispatchResult(r.requestCode, Activity.RESULT_OK, null); idle()
+        }
+        shoot(); m.canvas()
+        m.waitFor("el dibujo") { m.doc != null }
+        assertEquals("Foto", m.doc!!.name); assertEquals(30 to 10, m.doc!!.w to m.doc!!.h)
+        val n = m.doc!!.layers.size
+        shoot(); m.waitFor("la capa") { m.doc?.layers?.size == n + 1 }
+        // al salir de la app queda guardado: un solo dibujo, con la segunda foto adentro
+        m.onStop(); m.settle(); assertEquals(listOf("Foto"), m.store.list().map { it.name })
     }
 
     // ---------- otra app ----------
@@ -246,6 +253,19 @@ class ActividadTest {
         val h = Host(); val st = FullStudio(ContextWrapper(app), h)
         assertEquals(FullStudio.START, st.url()); assertEquals(1, h.said.size)
         st.pause(); assertEquals("salir bien de la app cuenta como que anduvo", 0, prefs.getInt("web.intentos", -1))
+    }
+
+    /** «Atrás» cierra lo que esté abierto, de a uno; recién cuando no queda nada sale del dibujo. */
+    @Test fun atrasCierraLoQueEsteAbierto() {
+        val m = model(); val a = start().get(); m.start("Prueba")
+        m.act { it.fillLayer(0x336699) }; m.settle()
+        fun back() { a.onBackPressedDispatcher.onBackPressed(); idle(); m.settle() }
+        m.selectTool("transform"); m.waitFor("transformar") { m.studio.xfQuad != null }
+        m.studio.flipX(); m.studio.pop = "layers"; idle()
+        back(); assertNull("el panel", m.studio.pop); assertEquals("transform", m.tool)
+        back(); assertEquals("la herramienta, como «Listo»", "paint", m.tool); assertNull(m.studio.xfQuad); assertEquals("se puede deshacer", "Transformar", m.rt.get { it.info().undoLabel })
+        assertEquals(Screen.CANVAS, m.screen)
+        back(); m.waitFor("la galería") { m.screen == Screen.GALLERY && m.saved }
     }
 
     /** En segundo plano, Android cierra la página para tener memoria: no se vuelve a abrir hasta que se vuelve. */

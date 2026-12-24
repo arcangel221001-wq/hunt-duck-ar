@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -115,7 +116,7 @@ fun AddTextDialog(m: AppModel, close: () -> Unit) {
         if (text.isEmpty()) Para("Escribe arriba. El texto se pone en una capa nueva, con el color actual, y queda listo para moverlo y escalarlo.",
             size = 12.5.sp)
         Seg(FONTS, font) { font = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Line {
             Toggle("Negrita", bold) { bold = it }
             Toggle("Cursiva", italic) { italic = it }
             Seg(listOf("left" to "Izq.", "center" to "Centro", "right" to "Der."), align) { align = it }
@@ -150,7 +151,7 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
     val oy = if (scale) 0 else ((nh - d.h) * ay / 2f).roundToInt()
     val apply = { close(); if (nw != d.w || nh != d.h) m.act { it.resizeCanvas(nw, nh, ox, oy, scale) } }
     Dlg("Recortar y cambiar el tamaño", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Listo", icon = "check", pri = true, onClick = apply) }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Line(gap = 16.dp, vertical = Alignment.Top) {
             // vista: el lienzo de antes (gris) y el nuevo (borde naranja)
             Canvas(Modifier.size(200.dp, 160.dp).clip(Th.r8).background(Th.st)) {
                 val bw = if (scale) nw.toFloat() else maxOf(nw, d.w).toFloat() + kotlin.math.abs(ox.toFloat()).coerceAtMost(nw.toFloat())
@@ -164,12 +165,12 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt("Ancho", Modifier.width(48.dp), color = Th.mu, size = 13.5.sp)
+                    Txt("Ancho", Modifier.widthIn(min = 48.dp), color = Th.mu, size = 13.5.sp)
                     Field(w, { v -> w = v.filter { it in '0'..'9' }.take(4); followW() }, Modifier.width(90.dp), number = true)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt("Alto", Modifier.width(48.dp), color = Th.mu, size = 13.5.sp)
+                    Txt("Alto", Modifier.widthIn(min = 48.dp), color = Th.mu, size = 13.5.sp)
                     Field(h, { v -> h = v.filter { it in '0'..'9' }.take(4); followH() }, Modifier.width(90.dp), number = true)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
@@ -179,7 +180,7 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
         if (maxOf(wantW, wantH) > max) Para("Queda en $nw × $nh px: el máximo es $max px por lado.", size = 12.5.sp, color = Th.ac)
         Toggle("Remuestrear (estirar el dibujo al tamaño nuevo)", scale) { scale = it; followW() }
         if (scale) Toggle("Mantener la proporción", keep) { keep = it; followW() }
-        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        else Line(gap = 12.dp) {
             Txt("Dónde queda el dibujo", size = 13.5.sp, color = Th.mu)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (r in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -190,7 +191,7 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Line(gap = 6.dp) {
             Btn("Original", height = 32.dp) { put(d.w, d.h) }
             // un cuadrado, o los lados cambiados, no tienen la proporción del dibujo
             Btn("Cuadrado", height = 32.dp) { if (scale) keep = false; val s = minOf(d.w, d.h); put(s, s) }
@@ -222,7 +223,7 @@ fun GuideDialog(m: AppModel, close: () -> Unit) {
             val v = (ln(g.step / 10f) / ln(50f)).coerceIn(0f, 1f)
             LabeledSlider("Tamaño", v, "${g.step.roundToInt()} px", width = 280.dp) { x, _ -> s.setGuide(g.copy(step = (10f * 50f.pow(x)).roundToInt().toFloat())) }
             LabeledSlider("Opacidad", g.opacity, "${(g.opacity * 100).roundToInt()} %", width = 280.dp) { x, _ -> s.setGuide(s.guide.copy(opacity = x.coerceAtLeast(.05f))) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Line {
                 Txt("Color", size = 13.5.sp, color = Th.mu)
                 for (c in listOf(0x3B85FF, 0xFF5A36, 0x4CB86A, 0xB04CE0, 0x111114, 0xFFFFFF)) {
                     Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(rgbColor(c))
@@ -244,7 +245,7 @@ fun GuideDialog(m: AppModel, close: () -> Unit) {
 fun CanvasInfoDialog(m: AppModel, close: () -> Unit) {
     val d = m.doc ?: run { SideEffect(close); return }
     Dlg("Información del lienzo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
-        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(170.dp), color = Th.mu, size = 13.5.sp); Txt(v, size = 13.5.sp, lines = 2) }
+        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(170.dp), color = Th.mu, size = 13.5.sp, fit = true); Txt(v, size = 13.5.sp, lines = 2) }
         row("Nombre", d.name)
         row("Tamaño", "${d.w} × ${d.h} px")
         row("Resolución", "${d.dpi.roundToInt()} ppp")
@@ -266,7 +267,7 @@ private fun hexUpper(c: Int) = "#%06X".format(c and 0xFFFFFF)
 @Composable
 fun GpuDialog(m: AppModel, act: Actions, close: () -> Unit) {
     Dlg("Aceleración por hardware", close, width = 500.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
-        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(190.dp), color = Th.mu, size = 13.5.sp); Txt(v, size = 13.5.sp, lines = 3) }
+        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(190.dp), color = Th.mu, size = 13.5.sp, fit = true); Txt(v, size = 13.5.sp, lines = 3) }
         Toggle("Modo de alto rendimiento", m.hwAccel) { on -> m.useHwAccel(on); act.applyHwAccel(on) }
         Para(hwSummary(m), size = 13.sp)
         val g = m.gpu

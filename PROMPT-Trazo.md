@@ -69,7 +69,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
   - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
     que se corrigió y otras con acciones al azar.
   - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
-    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 160 pruebas.
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 169 pruebas.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
 
 ### Versión completa (web)
@@ -287,6 +287,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - Libre, Uniforme y Distorsionar, sobre la capa o sobre la selección.
 - Reflejar H, Reflejar V, Girar 45°, Ajustar, interpolación Bilineal o Vecino, Restablecer y Listo.
 - Una foto o un texto recién insertado queda listo para moverlo.
+- El asa de girar sale por arriba del cuadro o, si ahí la taparía una barra, por otro costado.
 
 ### 5.10 Formas rápidas
 
@@ -357,6 +358,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - Pellizco rápido: encaja el lienzo en la pantalla.
 - Mantener un dedo quieto: cuentagotas con lupa.
 - Toque con cuatro dedos: la rueda de color, u ocultar toda la interfaz (se elige en Preferencias).
+- «Atrás» cierra lo que esté abierto (un panel, la forma o la herramienta en uso) y, si no queda nada, vuelve a la
+  galería.
 
 ### 5.16 S Pen y la mano
 

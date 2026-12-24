@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,11 +31,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -67,9 +66,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,6 +111,8 @@ interface Actions {
     fun shareBrush(id: String)
     /** Pasa a la versión completa (la de la web, dentro de la misma app); con [carry], el dibujo abierto pasa con ella. */
     fun openFull(carry: Boolean) {}
+    /** La versión completa está a la vista, encima de esta. */
+    val fullShown: Boolean get() = false
 }
 
 /** Dónde está el lienzo en la ventana (para abrir la rueda donde se tocó). */
@@ -123,10 +127,12 @@ fun App(m: AppModel, act: Actions) {
     val d = LocalDensity.current.density
     LaunchedEffect(s.hideUi, s.rightHand, reach, d) {
         val side = if (s.hideUi) 0f else SIDE_W * d
-        m.setInsets(maxOf(if (s.rightHand) 0f else side, reach.first * d), if (s.hideUi) 0f else 50 * d,
-            maxOf(if (s.rightHand) side else 0f, reach.second * d), 0f)
+        val (left, right) = reach ?: (0f to 0f)
+        m.setInsets(maxOf(if (s.rightHand) 0f else side, left * d), if (s.hideUi) 0f else 50 * d,
+            maxOf(if (s.rightHand) side else 0f, right * d), 0f)
     }
-    Box(Modifier.fillMaxSize().background(Th.bg)) {
+    // la interfaz está en español: aunque el sistema se lea de derecha a izquierda, cada barra queda en su lado
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             if (m.screen == Screen.CANVAS) CanvasScreen(m, act) else Home(m, act)
@@ -148,7 +154,7 @@ fun App(m: AppModel, act: Actions) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -217,22 +223,19 @@ fun CanvasScreen(m: AppModel, act: Actions) {
         // recortado: en Android 10 el hueco de la superficie borra también lo de afuera (la franja del reloj quedaba negra)
         AndroidView(factory = { ctx -> CanvasView(ctx, m) }, modifier = Modifier.fillMaxSize().clipToBounds())
         CanvasOverlays(m)
-        // con paneles fijos a un costado, las barras del centro se centran en lo que queda libre
+        // con paneles fijos a un costado, las barras del centro se centran en lo que queda libre (si no queda lugar, van encima de ellos)
         val reach by remember(m) { derivedStateOf { panelReach(m) } }
-        val free = Modifier.padding(start = reach.first.dp, end = reach.second.dp)
+        val (left, right) = reach ?: (0f to 0f)
+        val free = Modifier.padding(start = left.dp, end = right.dp)
         if (!s.hideUi) {
             Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                 TopBar(m, act)
-                ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free))
+                if (reach != null) ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free))
             }
             SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart))
             PinnedPanels(m, act)
-            ContextBottom(m, Modifier.align(Alignment.BottomCenter).then(free))
-            Row(Modifier.align(if (s.rightHand) Alignment.BottomStart else Alignment.BottomEnd), verticalAlignment = Alignment.CenterVertically) {
-                if (m.showPerf && !s.rightHand) PerfChip(m)
-                ZoomChip(m)
-                if (m.showPerf && s.rightHand) PerfChip(m)
-            }
+            if (reach == null) ContextTop(m, Modifier.align(Alignment.TopCenter).padding(top = 50.dp))
+            BottomBars(m, left.dp, right.dp, Modifier.align(Alignment.BottomStart))
         } else {
             // con la interfaz oculta queda un botón pequeño para volver
             Box(Modifier.align(Alignment.TopStart).padding(10.dp).size(38.dp).clip(RoundedCornerShape(19.dp)).background(Th.bar).tap { s.hideUi = false },
@@ -246,17 +249,55 @@ fun CanvasScreen(m: AppModel, act: Actions) {
     }
 }
 
+/**
+ * Abajo: la barra de la herramienta, en el centro de lo que dejan libre los paneles fijos ([left] y [right]), y en la esquina el zoom y
+ * el rendimiento. Si la barra llega hasta esa esquina (la tableta en vertical, la letra grande), estos quedan encima de ella. Los
+ * controles de un ajuste, que son altos, no tapan la barra lateral.
+ */
 @Composable
-private fun TopIcon(icon: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent).tap(onClick = onClick),
-        contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
+private fun BottomBars(m: AppModel, left: Dp, right: Dp, modifier: Modifier = Modifier) {
+    val atStart = m.studio.rightHand
+    Layout(listOf({ ContextBottom(m) }, {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (m.showPerf && !atStart) PerfChip(m)
+            ZoomChip(m)
+            if (m.showPerf && atStart) PerfChip(m)
+        }
+    }), modifier.fillMaxWidth()) { (bars, corner), c ->
+        var x0 = left.roundToPx(); var x1 = c.maxWidth - right.roundToPx()
+        if (m.tool == "adjust" && (x1 - x0 - (ADJUST_W + 16.dp).roundToPx()) / 2 < 44.dp.roundToPx()) {
+            val side = (SIDE_W - 8f).dp.roundToPx()
+            if (atStart) x1 = minOf(x1, c.maxWidth - side) else x0 = maxOf(x0, side)
+        }
+        val free = (x1 - x0).coerceAtLeast(0)
+        val bar = bars.firstOrNull()?.measure(Constraints(maxWidth = free, maxHeight = c.maxHeight))
+        val chips = corner.first().measure(Constraints(maxWidth = c.maxWidth, maxHeight = c.maxHeight))
+        val barW = bar?.width ?: 0; val barH = bar?.height ?: 0
+        val barX = x0 + Alignment.CenterHorizontally.align(barW, free, layoutDirection)
+        val chipsX = if (atStart) 0 else c.maxWidth - chips.width
+        // los dos tienen un margen alrededor: que se junten los márgenes no molesta
+        val margin = 8.dp.roundToPx()
+        val meet = barX + margin < chipsX + chips.width && chipsX + margin < barX + barW
+        // en una ventana muy baja no llegan a la barra de arriba: no se ven
+        val fits = !meet || barH + chips.height <= c.maxHeight - 50.dp.roundToPx()
+        val h = if (!meet) maxOf(barH, chips.height) else if (fits) barH + chips.height else barH
+        layout(c.maxWidth, h) {
+            bar?.place(barX, h - barH)
+            if (fits) chips.place(chipsX, if (meet) 0 else h - chips.height)
+        }
+    }
 }
 
 @Composable
 fun TopBar(m: AppModel, act: Actions) {
     val s = m.studio
     val t = m.tool
-    Row(Modifier.fillMaxWidth().height(50.dp).background(Th.bar).padding(horizontal = 6.dp),
+    // en un tercio de la pantalla los íconos se juntan un poco para que se vean todos
+    val size = if (s.areaW > 0f) ((s.areaW - 52f - 46f * LocalDensity.current.fontScale) / 9f).coerceIn(32f, 42f).dp else 42.dp
+    @Composable fun TopIcon(icon: String, on: Boolean, onClick: () -> Unit) =
+        Box(Modifier.size(size, 42.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent).tap(onClick = onClick),
+            contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
+    Row(Modifier.fillMaxWidth().height(50.dp).background(Th.bar).slides().padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).tap { s.pop = null; m.goHome() }.padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center) { Txt("Galería", weight = FontWeight.SemiBold) }
@@ -267,7 +308,7 @@ fun TopBar(m: AppModel, act: Actions) {
         TopIcon("cursor", t == "transform") { s.pop = null; m.selectTool(if (t == "transform") "paint" else "transform") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val d = m.doc
-            if (d != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (d != null && s.areaW !in 1f..520f) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt(d.name, size = 12.5.sp, color = Th.mu)
                 // un punto mientras hay cambios sin guardar (se guarda solo)
                 if (!m.saved) Box(Modifier.size(5.dp).clip(CircleShape).background(Th.mu.copy(alpha = .8f)))
@@ -277,17 +318,17 @@ fun TopBar(m: AppModel, act: Actions) {
             TopIcon(icon, t == tool) { if (t == tool) s.toggle("brushes") else { s.pop = null; m.selectTool(tool) } }
         }
         TopIcon("layers", s.pop == "layers") { s.toggle("layers") }
-        ColorDot(m)
+        ColorDot(m, Modifier.size(size, 42.dp))
     }
 }
 
 /** El círculo del color: tocar abre los colores; arrastrarlo al lienzo rellena (sostener y deslizar cambia el umbral). */
 @Composable
-private fun ColorDot(m: AppModel) {
+private fun ColorDot(m: AppModel, modifier: Modifier) {
     val s = m.studio
     var origin by remember { mutableStateOf(Offset.Zero) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.size(42.dp).onGloballyPositioned { origin = it.positionInRoot() }
+    Box(modifier.testTag("color").onGloballyPositioned { origin = it.positionInRoot() }
         .pointerInput(Unit) { detectTapGestures { s.toggle("colors") } }
         .pointerInput(Unit) {
             // sostenerlo quieto sobre el lienzo ([rest]: dónde; un temblor no cuenta como movimiento)
@@ -359,6 +400,8 @@ fun SideBar(m: AppModel, modifier: Modifier = Modifier) {
     val b = m.brush[id] ?: return
     val d = m.doc
     val liquify = m.tool == "liquify"
+    // el largo elegido en Preferencias, sin llegar a la barra de arriba si la ventana es baja
+    val long = if (s.areaH > 0f) minOf(s.sideSize.toFloat(), (s.areaH - 2 * 54f - 158f) / 2).coerceAtLeast(60f).dp else s.sideSize.dp
     var tip by remember { mutableStateOf<String?>(null) }
     val show: @Composable () -> Unit = {
         when (tip) {
@@ -372,14 +415,14 @@ fun SideBar(m: AppModel, modifier: Modifier = Modifier) {
         Column(Modifier.width(46.dp).shadow(8.dp, RoundedCornerShape(23.dp)).clip(RoundedCornerShape(23.dp)).background(Th.bar)
             .border(1.dp, Th.ln, RoundedCornerShape(23.dp)).padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            VSlider(if (liquify) liqToV(s.liq.size) else sizeToV(b.size), Modifier.height(s.sideSize.dp).testTag("side-size")) { v, end ->
+            VSlider(if (liquify) liqToV(s.liq.size) else sizeToV(b.size), Modifier.height(long).testTag("side-size")) { v, end ->
                 if (liquify) s.sizeLiquify(vToLiq(v), end) else m.setBrush(id) { it.size = vToSize(v) }
                 tip = if (end) null else "size"
             }
             Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (m.tool == "pick") Th.ac else Th.hi)
                 .border(1.dp, Th.ln, RoundedCornerShape(8.dp)).tap { if (m.tool == "pick") m.endPick() else m.selectTool("pick") },
                 contentAlignment = Alignment.Center) { Icon("picker", size = 17.dp, color = if (m.tool == "pick") Color.White else Th.mu) }
-            VSlider(if (liquify) s.liq.strength else b.opacity, Modifier.height(s.sideSize.dp).testTag("side-opacity")) { v, end ->
+            VSlider(if (liquify) s.liq.strength else b.opacity, Modifier.height(long).testTag("side-opacity")) { v, end ->
                 val x = v.coerceIn(.01f, 1f)
                 if (liquify) s.setLiquify(s.liq.copy(strength = x)) else m.setBrush(id) { it.opacity = x }
                 tip = if (end) null else "op"
@@ -453,11 +496,12 @@ fun CanvasOverlays(m: AppModel) {
         if (q != null) {
             @Suppress("UNUSED_EXPRESSION") tick
             val a = m.eng?.screenM ?: return@Canvas
-            val h = TransformGeom.handles(q, a, dpx)
+            val side = s.turnSide(q)
+            val h = TransformGeom.handles(q, a, dpx, side)
             val outline = Path().apply { moveTo(h[0], h[1]); lineTo(h[2], h[3]); lineTo(h[4], h[5]); lineTo(h[6], h[7]); close() }
             drawPath(outline, Color.Black.copy(alpha = .5f), style = Stroke(3f * dpx))
             drawPath(outline, Th.blue, style = Stroke(1.6f * dpx))
-            drawLine(Th.blue, Offset(h[8], h[9]), Offset(h[16], h[17]), 1.6f * dpx)
+            drawLine(Th.blue, Offset(h[8 + side * 2], h[9 + side * 2]), Offset(h[16], h[17]), 1.6f * dpx)
             fun knob(x: Float, y: Float, r: Float, fill: Color) {
                 drawCircle(Color.Black.copy(alpha = .35f), r + 1.5f * dpx, Offset(x, y + 1f * dpx))
                 drawCircle(fill, r, Offset(x, y)); drawCircle(Th.blue, r, Offset(x, y), style = Stroke(1.8f * dpx))
@@ -575,7 +619,7 @@ fun ZoomChip(m: AppModel, modifier: Modifier = Modifier) {
     if (m.doc == null) return
     val deg = Math.toDegrees(m.viewRot.toDouble()).roundToInt()
     val txt = m.zoomText + (if (deg != 0) " · ${(((deg % 360) + 540) % 360) - 180}°" else "") + (if (m.viewFlip) " · volteado" else "")
-    Box(modifier.padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Th.bar).tap {
+    Box(modifier.padding(10.dp).testTag("zoom").clip(RoundedCornerShape(14.dp)).background(Th.bar).tap {
         m.engine { it.view.fit(it.doc.w, it.doc.h); it.viewChanged() }
     }.padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = Th.mu) }
 }
@@ -595,8 +639,12 @@ fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
         val panel = Modifier.shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn)
             .border(1.dp, Th.ln, RoundedCornerShape(16.dp))
         Column(Modifier.padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(panel.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Options(panel, 6.dp, end = {
+                Sep()
+                IconBtn("undo", size = 38.dp, enabled = sh.canUndo) { sh.undo() }
+                IconBtn("close", size = 38.dp) { sh.discard() }
+                Btn("Listo", icon = "check", pri = true) { sh.commit() }
+            }) {
                 Icon(if (vtx) "vtx" else "k_$kind", size = 20.dp, color = Th.ac)
                 Txt(if (vtx) "Vértices" else geo.name, Modifier.padding(horizontal = 4.dp), weight = FontWeight.Bold)
                 if (!vtx) {
@@ -604,17 +652,12 @@ fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
                     for (k in Shapes.family(kind)) IconBtn("k_$k", on = k == kind, size = 38.dp) { sh.convert(k) }
                     Btn("Perfecta") { sh.perfect() }
                 }
-                Sep()
-                IconBtn("undo", size = 38.dp, enabled = sh.canUndo) { sh.undo() }
-                IconBtn("close", size = 38.dp) { sh.discard() }
-                Btn("Listo", icon = "check", pri = true) { sh.commit() }
             }
             val si = sh.sel
             val showVtx = geo.vertexKind && (vtx || geo.p.indices.any { geo.bends(it) })
             val showClose = geo.vertexKind && geo.p.size >= 3
             if (showVtx || geo.open || showClose) {
-                Row(panel.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Options(panel, 5.dp) {
                     var first = true
                     if (showVtx) {
                         first = false

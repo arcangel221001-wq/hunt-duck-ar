@@ -1,5 +1,6 @@
 package io.github.arcangel221001wq.trazo.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,8 +41,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,13 +95,13 @@ fun Home(m: AppModel, act: Actions) {
     var newMenu by remember { mutableStateOf(false) }
     var importMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    BackHandler(selecting && !act.fullShown) { selecting = false; selected.clear() }
     Column(Modifier.fillMaxSize().background(Th.bg)) {
-        Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        HomeBar({
             Wordmark(26.dp, fontSize = 22.sp)
             Gap(w = 14.dp)
             ModeSwitch(full = false) { act.openFull(false) }
-            Spacer(Modifier.weight(1f))
+        }) {
             if (selecting) {
                 Txt(if (selected.isEmpty()) "Toca las obras" else "${selected.size} seleccionada" + if (selected.size == 1) "" else "s", color = Th.mu, size = 13.5.sp)
                 Gap(w = 8.dp)
@@ -117,10 +120,10 @@ fun Home(m: AppModel, act: Actions) {
                         MenuItem("Imagen como dibujo nuevo", icon = "image") { act.openImage(false) },
                     ), { importMenu = false })
                 }
-                TextBtn("Foto") { act.openImage(false) }
+                TextBtn("Foto") { act.takePhoto() }
                 IconBtn("help", size = 40.dp, tint = Th.mu) { m.dialog = "help" }
                 Box {
-                    IconBtn("plus", size = 44.dp, iconSize = 26.dp, on = newMenu) { newMenu = !newMenu }
+                    IconBtn("plus", Modifier.testTag("new"), size = 44.dp, iconSize = 26.dp, on = newMenu) { newMenu = !newMenu }
                     if (newMenu) NewCanvasMenu(m) { newMenu = false }
                 }
             }
@@ -128,10 +131,10 @@ fun Home(m: AppModel, act: Actions) {
         if (!m.galleryRead && m.gallery.isEmpty()) Reading()
         else if (m.gallery.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Wordmark(48.dp, text = false)
                     Txt("Tu galería está vacía", size = 20.sp, weight = FontWeight.Bold)
-                    Txt("Toca + para empezar un lienzo, o importa una imagen o un proyecto.", color = Th.mu)
+                    Txt("Toca + para empezar un lienzo, o importa una imagen o un proyecto.", color = Th.mu, lines = 4, align = TextAlign.Center)
                     Btn("Lienzo nuevo", icon = "plus", pri = true) { newMenu = true }
                 }
             }
@@ -156,6 +159,20 @@ fun Home(m: AppModel, act: Actions) {
                 m.deleteDrawings(selected.toList()); selected.clear(); selecting = false
             }
         }) { Txt("Se borran de este dispositivo y no se pueden recuperar.", color = Th.mu, lines = 3) }
+    }
+}
+
+/** La barra de la galería: [left] a la izquierda y [right] a la derecha; si no caben las dos (media pantalla), [right] baja a otra fila. */
+@Composable
+private fun HomeBar(left: @Composable () -> Unit, right: @Composable () -> Unit) {
+    val group: @Composable (Modifier, @Composable () -> Unit) -> Unit = { mod, content ->
+        Row(mod.height(58.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    }
+    Layout({ group(Modifier, left); group(Modifier.slides(), right) }, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { (l, r), c ->
+        val free = c.copy(minWidth = 0, minHeight = 0)
+        val a = l.measure(free); val b = r.measure(free)
+        val down = if (a.width + b.width + 8.dp.roundToPx() <= c.maxWidth) 0 else a.height - 12.dp.roundToPx()
+        layout(c.maxWidth, down + b.height) { a.place(0, 0); b.place(c.maxWidth - b.width, down) }
     }
 }
 
@@ -211,7 +228,7 @@ private fun NewCanvasMenu(m: AppModel, close: () -> Unit) {
                     Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
                         Box(Modifier.width(if (r >= 1) 24.dp else 24.dp * r).height(if (r >= 1) 24.dp / r else 24.dp).border(1.5.dp, Th.mu, RoundedCornerShape(3.dp)))
                     }
-                    Txt(p.name, Modifier.weight(1f), weight = FontWeight.SemiBold)
+                    Txt(p.name, Modifier.weight(1f), weight = FontWeight.SemiBold, fit = true)
                     Txt(p.label, size = 12.5.sp, color = Th.mu)
                 }
                 Row(Modifier.fillMaxWidth().height(48.dp).tap { close(); m.dialog = "new" }.padding(horizontal = 16.dp),

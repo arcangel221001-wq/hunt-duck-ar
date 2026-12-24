@@ -46,7 +46,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent)
                     .tap { tab = k; m.setPref("actTab", k) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(ic, size = 22.dp, color = if (on) Th.ac else Th.mu)
-                    Txt(label, size = 11.sp, color = if (on) Th.ac else Th.mu, weight = FontWeight.SemiBold)
+                    Txt(label, size = 11.sp, color = if (on) Th.ac else Th.mu, weight = FontWeight.SemiBold, fit = true)
                 }
             }
         }
@@ -108,7 +108,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                     ActRow("Barra lateral a la derecha", "move", trailing = { Switch(s.rightHand) }) { s.rightHand = !s.rightHand }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Txt("Largo de la barra", Modifier.width(130.dp), size = 13.5.sp, color = Th.mu)
+                        Txt("Largo de la barra", Modifier.width(130.dp), size = 13.5.sp, color = Th.mu, fit = true)
                         HSlider((s.sideSize - 100) / 180f, Modifier.weight(1f)) { v, _ -> s.sideSize = (100 + v * 180).roundToInt() }
                     }
                     ActRow("Pantalla completa", "full", trailing = { Switch(m.fullscreen) }) {
@@ -118,7 +118,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                     ActRow("Formas rápidas al sostener el trazo", "fpoli", trailing = { Switch(m.quickShapes) }) { m.quickShapes = !m.quickShapes }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Txt("Cuatro dedos", Modifier.weight(1f), size = 14.sp)
+                        Txt("Cuatro dedos", Modifier.weight(1f), size = 14.sp, lines = 2)
                         Seg(listOf("wheel" to "Rueda", "full" to "Ocultar todo"), s.fourFinger) { s.fourFinger = it }
                     }
                     ActSep()
@@ -152,17 +152,18 @@ fun hwSummary(m: AppModel): String {
 
 @Composable
 private fun ActRow(label: String, icon: String? = null, on: Boolean = false, enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(46.dp).alpha(if (enabled) 1f else .4f).padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).alpha(if (enabled) 1f else .4f).padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp))
         .background(if (on) Th.hi else Color.Transparent).tap(enabled, onClick).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (icon != null) Icon(icon, size = 20.dp, color = if (on) Th.ac else Th.mu)
-        Txt(label, Modifier.weight(1f), color = if (on) Th.ac else Th.ink)
+        Txt(label, Modifier.weight(1f), color = if (on) Th.ac else Th.ink, lines = 2)
         trailing?.invoke()
     }
 }
 
 @Composable
-private fun ActLabel(text: String) = Txt(text, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp), size = 12.sp, color = Th.mu, weight = FontWeight.SemiBold)
+private fun ActLabel(text: String) =
+    Txt(text, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp), size = 12.sp, color = Th.mu, weight = FontWeight.SemiBold, lines = 2)
 
 @Composable
 private fun ActSep() = Box(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().height(1.dp).background(Th.ln))

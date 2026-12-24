@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import io.github.arcangel221001wq.trazo.engine.*
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
@@ -209,8 +211,34 @@ class Studio(private val m: AppModel) {
     var xfSmooth by m.prefs.state("xfS", true)
         private set
 
+    /** Las barras de transformar en el lienzo, en px: la del modo (arriba) y la de las acciones (abajo). */
+    var modeBar by mutableStateOf(Rect.Zero)
+    var actionBar by mutableStateOf(Rect.Zero)
+    /** El borde del asa de girar mientras se gira con ella (−1: lo elige [turnSide]). */
+    var turning by mutableIntStateOf(-1)
+
+    /**
+     * El borde del cuadro [q] por donde sale el asa de girar (0 arriba, 1 derecha, 2 abajo, 3 izquierda): el de arriba, o el primero
+     * donde se pueda tocar (lo que llega al borde de arriba del lienzo la dejaría debajo de la barra).
+     */
+    fun turnSide(q: FloatArray): Int {
+        if (turning >= 0) return turning
+        return intArrayOf(0, 2, 1, 3).firstOrNull { side ->
+            val h = TransformGeom.handles(q, view, m.dp, side)
+            uncovered(h[16], h[17], 12 * m.dp)
+        } ?: 0
+    }
+
+    /** Si se ve entero un círculo de radio [r]: cabe en la pantalla y no lo tapan las barras ni los paneles fijos. */
+    private fun uncovered(x: Float, y: Float, r: Float): Boolean {
+        if (areaW <= 0f) return true
+        val (l, t, right, b) = m.insets
+        if (x - r < l || y - r < t || x + r > areaW * m.dp - right || y + r > areaH * m.dp - b) return false
+        return hideUi || !modeBar.inflate(r).contains(Offset(x, y)) && !actionBar.inflate(r).contains(Offset(x, y))
+    }
+
     fun transformStart() {
-        transforming = true; xfQuad = null; xfStart = null
+        transforming = true; xfQuad = null; xfStart = null; turning = -1
         val smooth = xfSmooth
         startLive { e, n ->
             e.transformSmooth(smooth)

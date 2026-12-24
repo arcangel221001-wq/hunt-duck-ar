@@ -28,13 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
@@ -44,13 +48,26 @@ import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** Una barra flotante (pastilla) para las opciones de la herramienta. */
+/** Una barra flotante (pastilla) para las opciones de la herramienta, y al final [end] (ver [Options]). */
 @Composable
-fun FloatBar(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Row(modifier.padding(8.dp).shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.bar)
-        .border(1.dp, Th.ln, RoundedCornerShape(16.dp)).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+fun FloatBar(modifier: Modifier = Modifier, end: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    Options(modifier.padding(8.dp).shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.bar)
+        .border(1.dp, Th.ln, RoundedCornerShape(16.dp)), 6.dp, end, content)
 }
+
+/** Opciones en una fila, con [v] de margen arriba y abajo: si no caben, se deslizan; [end] (descartar, «Listo») queda siempre a la vista. */
+@Composable
+fun Options(modifier: Modifier, v: Dp, end: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    Row(modifier.padding(vertical = v), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, fill = false).slides().padding(start = 8.dp, end = if (end == null) 8.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+        if (end != null) Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) { end() }
+    }
+}
+
+/** Anota con [put] qué parte del lienzo tapa. */
+private fun Modifier.covering(put: (Rect) -> Unit) = onGloballyPositioned { put(it.boundsInRoot().translate(-StageBox.x, -StageBox.y)) }
 
 /** Botón de las barras de opciones: ícono arriba y texto abajo. */
 @Composable
@@ -75,7 +92,7 @@ fun ContextTop(m: AppModel, modifier: Modifier = Modifier) {
             }
             if (s.selKind == "auto") { Sep(); Txt("Umbral ${s.selThreshold.roundToInt()} %", Modifier.padding(horizontal = 8.dp), size = 13.sp, color = Th.mu) }
         }
-        "transform" -> if (s.xfQuad != null) FloatBar(modifier) {
+        "transform" -> if (s.xfQuad != null) FloatBar(modifier.covering { s.modeBar = it }) {
             for ((k, label) in listOf("free" to "Libre", "uniform" to "Uniforme", "distort" to "Distorsionar")) {
                 Box(Modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(if (s.xfMode == k) Th.hi else Color.Transparent)
                     .tap { s.setXfMode(k) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
@@ -119,18 +136,23 @@ fun ContextBottom(m: AppModel, modifier: Modifier = Modifier) {
                 BarBtn("close", "Deseleccionar", enabled = s.hasSel || s.selPts.isNotEmpty()) { s.deselect() }
             }
         }
-        "transform" -> if (s.xfQuad != null) FloatBar(modifier) {
+        "transform" -> if (s.xfQuad != null) FloatBar(modifier.covering { s.actionBar = it }, end = {
+            Sep()
+            IconBtn("close", size = 42.dp) { s.transformFinish(false); m.selectTool("paint") }
+            Btn("Listo", icon = "check", pri = true) { m.selectTool("paint") }
+        }) {
             BarBtn("flip", "Reflejar H") { s.flipX() }
             BarBtn("flipv", "Reflejar V") { s.flipY() }
             BarBtn("rot45", "Girar 45°") { s.rotate(45f) }
             BarBtn("fit", "Ajustar") { s.fitXf() }
             BarBtn("blur", if (s.xfSmooth) "Bilineal" else "Vecino", on = s.xfSmooth) { s.setXfSmooth(!s.xfSmooth) }
             BarBtn("reset", "Restablecer") { s.resetXf() }
-            Sep()
-            IconBtn("close", size = 42.dp) { s.transformFinish(false); m.selectTool("paint") }
-            Btn("Listo", icon = "check", pri = true) { m.selectTool("paint") }
         }
-        "liquify" -> if (s.liqReady) FloatBar(modifier) {
+        "liquify" -> if (s.liqReady) FloatBar(modifier, end = {
+            Sep()
+            IconBtn("close", size = 42.dp) { s.liquifyFinish(false); m.selectTool("paint") }
+            Btn("Listo", icon = "check", pri = true) { m.selectTool("paint") }
+        }) {
             LabeledSlider("Tamaño", liqToV(s.liq.size), fmtSize(s.liq.size), Modifier.padding(start = 6.dp).testTag("liq-size"), width = 150.dp) { v, end ->
                 s.sizeLiquify(vToLiq(v), end)
             }
@@ -138,9 +160,6 @@ fun ContextBottom(m: AppModel, modifier: Modifier = Modifier) {
                 s.setLiquify(s.liq.copy(strength = v.coerceIn(.01f, 1f)))
             }
             BarBtn("reset", "Restablecer") { s.liquifyReset() }
-            Sep()
-            IconBtn("close", size = 42.dp) { s.liquifyFinish(false); m.selectTool("paint") }
-            Btn("Listo", icon = "check", pri = true) { m.selectTool("paint") }
         }
         "adjust" -> {
             val k = s.adjKind ?: return
@@ -149,11 +168,14 @@ fun ContextBottom(m: AppModel, modifier: Modifier = Modifier) {
     }
 }
 
+/** El ancho de los controles de un ajuste. */
+internal val ADJUST_W = 640.dp
+
 @Composable
 private fun AdjustPanel(m: AppModel, k: AdjKind, modifier: Modifier) {
     val s = m.studio
     @Suppress("UNUSED_VARIABLE") val tick = s.adjTick
-    Column(modifier.padding(8.dp).widthIn(max = 640.dp).shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.bar)
+    Column(modifier.padding(8.dp).widthIn(max = ADJUST_W).shadow(10.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.bar)
         .border(1.dp, Th.ln, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         when (k) {
             AdjKind.HSB -> {
@@ -188,7 +210,7 @@ private fun AdjustPanel(m: AppModel, k: AdjKind, modifier: Modifier) {
                 if (k != AdjKind.INVERT) Slider2(if (k == AdjKind.OPACITY) "Opacidad" else "Intensidad", s.adjAmount, "${(s.adjAmount * 100).roundToInt()} %") { s.adjAmount = it; s.adjustUpdate() }
                 if (k == AdjKind.MOTION) Slider2("Ángulo", (s.motionAngle + 180f) / 360f, "${s.motionAngle.roundToInt()}°") { s.motionAngle = it * 360f - 180f; s.adjustUpdate() }
                 if (k == AdjKind.NOISE) Slider2("Tamaño", (s.noiseScale - 1f) / 7f, "${s.noiseScale.roundToInt()} px") { s.noiseScale = 1f + it * 7f; s.adjustUpdate() }
-                if (k in s.sliderKinds) Txt("También puedes deslizar el dedo o el lápiz a los lados sobre el lienzo.", size = 12.sp, color = Th.mu)
+                if (k in s.sliderKinds) Para("También puedes deslizar el dedo o el lápiz a los lados sobre el lienzo.", size = 12.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -204,7 +226,7 @@ private val HUE_TRACK = List(7) { i -> rgbColor(rgbOf(((i * 60f) + 180f) % 360f,
 @Composable
 private fun Slider2(label: String, v: Float, text: String, track: List<Color>? = null, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt(label, Modifier.width(130.dp), size = 13.5.sp, color = Th.mu)
+        Txt(label, Modifier.width(130.dp), size = 13.5.sp, color = Th.mu, fit = true)
         HSlider(v, Modifier.weight(1f), track = track) { x, _ -> onChange(x) }
         Txt(text, Modifier.widthIn(min = 52.dp), size = 13.5.sp)
     }

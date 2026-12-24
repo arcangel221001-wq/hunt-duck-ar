@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     private val pickProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.any(it, From.GALLERY) } }
     private val pickBrushes = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.any(it, From.BRUSHES) } }
     private val pickTip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.tip(it, tipFor, false) } }
-    private val takePic = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let { opener.image(it, true) } }
+    private val takePic = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let { opener.image(it, true, "Foto") } }
     private val createProject = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> u?.let(::writeProject) }
     private val createPsd = registerForActivityResult(ActivityResultContracts.CreateDocument("image/vnd.adobe.photoshop")) { u -> u?.let(::writePsd) }
 
@@ -97,11 +97,13 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         applyHwAccel(m.hwAccel)
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displays, Handler(mainLooper))
         setContent {
-            // atrás: cierra la rueda o la forma en edición, o vuelve a la galería
+            // atrás: cierra lo que esté abierto (la rueda, un panel, la forma, la herramienta en uso) o, si no hay nada, vuelve a la galería
             BackHandler(enabled = !fullShown && (m.screen == Screen.CANVAS || m.wheelAt != null)) {
                 when {
                     m.wheelAt != null -> m.wheelAt = null
+                    m.studio.pop != null -> m.studio.pop = null
                     m.shapes.geo != null -> m.shapes.commit()
+                    m.tool in Tools.live -> m.selectTool("paint")
                     else -> m.goHome()
                 }
             }
@@ -195,7 +197,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         private set
     internal val isFull get() = studio?.root?.visibility == View.VISIBLE
     /** Lo mismo que [isFull], para la interfaz. */
-    private var fullShown by mutableStateOf(false)
+    override var fullShown by mutableStateOf(false)
+        private set
 
     /** Atrás en la versión completa: lo decide la página; en su inicio, la app pasa a segundo plano. */
     private val webBack = object : OnBackPressedCallback(false) {
@@ -364,15 +367,12 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     override fun openProject() = launch { pickProject.launch(arrayOf("*/*")) }
     override fun importBrush() = launch { pickBrushes.launch(arrayOf("*/*")) }
 
-    /** Foto con la cámara: se coloca en una capa nueva (lista para mover y escalar). */
-    override fun takePhoto() {
-        if (m.doc == null) return
-        launch("No hay una app de cámara") {
-            val dir = File(cacheDir, "camera").also { it.mkdirs(); it.listFiles()?.forEach { f -> f.delete() } }
-            val uri = uriOf(File(dir, "foto-${System.currentTimeMillis()}.jpg"))
-            photo = uri
-            takePic.launch(uri)
-        }
+    /** Foto con la cámara: en una capa nueva del dibujo abierto (lista para mover y escalar) o, desde la galería, como dibujo nuevo. */
+    override fun takePhoto() = launch("No hay una app de cámara") {
+        val dir = File(cacheDir, "camera").also { it.mkdirs(); it.listFiles()?.forEach { f -> f.delete() } }
+        val uri = uriOf(File(dir, "foto-${System.currentTimeMillis()}.jpg"))
+        photo = uri
+        takePic.launch(uri)
     }
 
     override fun importTip(brushId: String, invert: Boolean) {

@@ -1,16 +1,20 @@
 package io.github.arcangel221001wq.trazo.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,18 +44,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -80,13 +96,28 @@ object Th {
 
 fun rgbColor(c: Int) = Color(0xFF000000 or (c.toLong() and 0xFFFFFF))
 
+/**
+ * Un texto de [lines] renglones; si no cabe, se corta con «…». Con [fit] (los nombres de botones y ajustes, para la letra grande) antes
+ * usa dos renglones, si son varias palabras, y se achica un poco.
+ */
 @Composable
 fun Txt(
     text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, color: Color = Th.ink, weight: FontWeight = FontWeight.Normal,
-    lines: Int = 1,
+    lines: Int = 1, fit: Boolean = false, align: TextAlign = TextAlign.Unspecified,
 ) {
-    BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, lineHeight = size * 1.3f),
-        maxLines = lines, overflow = TextOverflow.Ellipsis)
+    BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, lineHeight = size * 1.3f, textAlign = align),
+        maxLines = if (fit && ' ' in text) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis, autoSize = if (fit) Shrink(size) else null)
+}
+
+/** El tamaño [top], o si no cabe el que quepa, hasta el 60 %. */
+private data class Shrink(val top: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        for (k in 20 downTo 13) {
+            val r = performLayout(constraints, text, top * (k / 20f))
+            if (!r.isLineEllipsized(r.lineCount - 1)) return top * (k / 20f)
+        }
+        return top * .6f
+    }
 }
 
 /** Un párrafo: ocupa los renglones que le hagan falta (un [Txt] se corta con «…»). */
@@ -97,6 +128,38 @@ fun Para(text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, co
 /** Tocar sin el efecto de onda (no hay Material). */
 fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     this.clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
+
+/**
+ * Si no cabe a lo ancho (media pantalla, la letra grande), se desliza a los lados y se desvanece en el borde por donde sigue; si cabe, no
+ * se mete con los toques.
+ */
+@Composable
+fun Modifier.slides(): Modifier {
+    val at = rememberScrollState()
+    val long = at.maxValue in 1 until Int.MAX_VALUE
+    return layout { row, c ->
+        // dentro de otra fila que ya se desliza hay lugar de sobra
+        val p = row.measure(if (c.hasBoundedWidth) c else c.copy(maxWidth = row.maxIntrinsicWidth(c.maxHeight).coerceAtLeast(c.minWidth)))
+        layout(p.width, p.height) { p.place(0, 0) }
+    }.then(if (long) Modifier.fadeEnds(at) else Modifier).horizontalScroll(at, enabled = long)
+}
+
+private fun Modifier.fadeEnds(at: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    val w = 28.dp.toPx(); val r = size.width
+    fun fade(x: Float, from: Float, to: Float) =
+        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), from, to), Offset(x, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+    if (at.value > 0) fade(0f, 0f, w)
+    if (at.value < at.maxValue) fade(r - w, r, r - w)
+}
+
+/** Controles en una fila, centrados a lo alto; los que no caben pasan a la de abajo. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Line(
+    modifier: Modifier = Modifier, gap: Dp = 8.dp, align: Alignment.Horizontal = Alignment.Start,
+    vertical: Alignment.Vertical = Alignment.CenterVertically, content: @Composable () -> Unit,
+) = FlowRow(modifier, Arrangement.spacedBy(gap, align), Arrangement.spacedBy(gap), itemVerticalAlignment = vertical) { content() }
 
 /** Botón con texto y/o ícono, como .ob de la web. */
 @Composable
@@ -220,21 +283,21 @@ fun VSlider(value: Float, modifier: Modifier = Modifier, enabled: Boolean = true
 fun Toggle(label: String, on: Boolean, modifier: Modifier = Modifier, icon: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         modifier.heightIn(min = 36.dp).clip(Th.r10).background(if (on) Th.hi else Color.Transparent).border(1.dp, if (on) Th.ac else Th.ln, Th.r10)
-            .tap { onChange(!on) }.padding(horizontal = 11.dp),
+            .tap { onChange(!on) }.padding(horizontal = 11.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (icon != null) Icon(icon, size = 18.dp, color = if (on) Th.ac else Th.mu)
         Box(Modifier.size(width = 26.dp, height = 15.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Th.ac else Th.ln)) {
             Box(Modifier.padding(start = if (on) 13.dp else 2.dp, top = 2.dp).size(11.dp).clip(RoundedCornerShape(6.dp)).background(Color.White))
         }
-        Txt(label, size = 13.5.sp)
+        Txt(label, size = 13.5.sp, lines = 2)
     }
 }
 
 /** Control segmentado. */
 @Composable
 fun Seg(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
-    Row(modifier.clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Line(modifier.clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10).padding(3.dp), gap = 2.dp) {
         for ((k, label) in options) {
             val on = k == selected
             Box(Modifier.heightIn(min = 32.dp).clip(Th.r8).background(if (on) Th.hi else Color.Transparent).tap { onSelect(k) }.padding(horizontal = 11.dp),
@@ -257,15 +320,27 @@ fun Field(
     )
 }
 
-/** Un deslizador con etiqueta y valor, para las barras de opciones y los paneles. */
+/** Un deslizador de [width] con etiqueta y valor, para las barras de opciones y los diálogos: si no caben, el que se achica es él. */
 @Composable
 fun LabeledSlider(
     label: String, value: Float, text: String, modifier: Modifier = Modifier, width: Dp = 130.dp, onChange: (Float, Boolean) -> Unit,
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Layout({
         Txt(label, size = 13.5.sp, color = Th.mu)
-        HSlider(value, Modifier.width(width), onChange = onChange)
+        HSlider(value, onChange = onChange)
         Txt(text, Modifier.widthIn(min = 44.dp), size = 13.5.sp)
+    }, modifier) { (first, slider, last), c ->
+        val gap = 6.dp.roundToPx()
+        val free = c.copy(minWidth = 0, minHeight = 0)
+        val a = first.measure(free); val b = last.measure(free)
+        var w = width.roundToPx()
+        if (c.hasBoundedWidth) w = w.coerceAtMost(maxOf(48.dp.roundToPx(), c.maxWidth - a.width - b.width - 2 * gap))
+        val s = slider.measure(free.copy(minWidth = w, maxWidth = w))
+        val h = maxOf(a.height, s.height, b.height)
+        layout(a.width + s.width + b.width + 2 * gap, h) {
+            var x = 0
+            for (p in listOf(a, s, b)) { p.place(x, Alignment.CenterVertically.align(p.height, h)); x += p.width + gap }
+        }
     }
 }
 
@@ -288,7 +363,7 @@ fun DropMenu(items: List<MenuItem?>, onClose: () -> Unit, offset: androidx.compo
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (it.icon != null) Icon(it.icon, size = 18.dp, color = Th.mu)
-                    Txt(it.label, Modifier.weight(1f))
+                    Txt(it.label, Modifier.weight(1f), lines = 2)
                     if (it.keys.isNotEmpty()) Txt(it.keys, size = 12.sp, color = Th.mu)
                 }
             }
@@ -318,7 +393,7 @@ fun Dlg(title: String, onClose: () -> Unit, width: Dp = 440.dp, actions: @Compos
         ) {
             Txt(title, size = 19.sp, weight = FontWeight.Bold)
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { actions() }
+            Line(Modifier.fillMaxWidth(), align = Alignment.End, vertical = Alignment.Top) { actions() }
         }
     }
 }

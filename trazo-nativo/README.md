@@ -18,7 +18,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
 >   control que detiene la prueba si se usa mal OpenGL;
-> - **la app, 160 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+> - **la app, 169 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
 > - **la versión completa, 96 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
@@ -30,11 +30,14 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 >   y con archivos cortados o dañados al azar;
 > - el .trazo entre las dos versiones, en los dos sentidos, y los dibujos tal como los guardaba la 2.7, abiertos y vueltos a
 >   guardar con la 2.8;
+> - la versión tablet en nueve formas de ventana (en vertical, en media pantalla, en un tercio, muy baja y con la letra del
+>   sistema al 130 y al 200 %): ningún botón queda cortado, sin ancho ni debajo de otro;
 > - archivos grandes, en las dos versiones: un .abr de 269 MB (solo y dentro de un .zip) y un proyecto de 191 MB (en la
 >   versión tablet, con 512 MB de memoria);
 > - **Android 10 virtual,** con la app reducida como se entrega: dibujar con lápiz, licuar, girar, instalarla encima sin perder
->   dibujos, que Android la cierre a mitad de algo y volver; foto, PNG, PSD, compartir, guardar y abrir .trazo; y la versión
->   completa (WebView 113): dibujar, texto con el teclado, 3D, exportar, y pasar el dibujo de una versión a la otra;
+>   dibujos, que Android la cierre a mitad de algo y volver; foto (de un archivo y de la cámara), PNG, PSD, compartir, guardar y
+>   abrir .trazo; la tableta en vertical, la letra grande y «Atrás»; y la versión completa (WebView 113): dibujar, texto con el
+>   teclado, 3D, abrir una foto, importar pinceles, exportar, y pasar el dibujo de una versión a la otra;
 > - **Android 14 virtual:** la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y volver). La
 >   versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
 
@@ -80,8 +83,12 @@ vuelva.
   simetría; difuminar metía transparencia desde la orilla del lienzo y no respetaba el bloqueo alfa; al apoyar un segundo dedo,
   una forma o una selección hecha con el dedo quedaba vacía; la palma podía volver «perfecta» una forma; si Android reiniciaba
   la GPU, el lienzo quedaba negro; al volver desde «Recientes» a un archivo que había mandado otra app, se importaba otra vez;
-  mientras se leían los dibujos, la galería decía que estaba vacía; en Android 10, la franja del reloj quedaba negra en el
-  lienzo, y vacía en pantalla completa (en las dos versiones).
+  mientras se leían los dibujos, la galería decía que estaba vacía; al transformar algo que llega al borde de arriba del lienzo
+  (como una foto recién insertada), el asa de girar quedaba debajo de la barra: ahora sale por un costado donde se pueda tocar;
+  en media pantalla no se podía crear un dibujo (el «+» de la galería quedaba sin ancho), y en ventanas angostas o con paneles
+  fijos a los dos lados desaparecían «Listo» y otros botones; con el sistema en árabe o hebreo, las barras se daban vuelta;
+  «Foto», en la galería, abría el selector de imágenes en vez de la cámara; en Android 10, la franja del reloj quedaba negra en
+  el lienzo, y vacía en pantalla completa (en las dos versiones).
 - Versión completa: «Guardar proyecto (.trazo)» dejaba en Descargas un «.trazo.json», y el aviso decía otro nombre; las nueve
   tipografías no venían dentro de la app (sus archivos habían quedado fuera); un ajuste abierto dejaba cambiar la capa por
   detrás; un toque que Android cancelaba (la palma) quedaba pintado; si se perdía el final de un trazo, no se podía volver a
@@ -94,6 +101,12 @@ vuelva.
   está como se veía. También sale en lo que exportas.
 - Si Android cerró la app en segundo plano, al volver se abre el dibujo en el que estabas.
 - Si un dibujo no se puede guardar, Trazo pregunta antes de salir de él.
+- **«Atrás»** cierra primero lo que esté abierto: un panel, la herramienta en uso (transformar, licuar o un ajuste, que quedan
+  aplicados como con «Listo») o el modo «Seleccionar» de la galería. Antes salía directo del dibujo, o de la app.
+- **En una ventana angosta** (media pantalla, un tercio, la tableta en vertical) todo queda a mano: la barra de la galería usa dos
+  filas; las de herramientas se deslizan, con ✕ y «Listo» siempre a la vista; las opciones de una capa salen en lugar de la
+  lista; y si los paneles fijos no dejan lugar, el dibujo usa todo el ancho y las barras van encima. A pantalla completa se ve
+  igual que antes. Con la letra del sistema grande, los nombres usan dos renglones o se achican, en vez de cortarse.
 - «Cortar y pegar» es un solo paso de deshacer, y las formas con relleno se repiten con la simetría.
 - En la versión completa: pintar sobre un texto es un solo paso de deshacer; los toques de un dedo valen al levantarlo (así un
   gesto de dos dedos no deja manchas); lo que se agrega dentro de un grupo de recorte queda recortado, y lo que se agrega sobre
