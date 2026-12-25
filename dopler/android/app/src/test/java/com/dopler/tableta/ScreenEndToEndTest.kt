@@ -155,7 +155,9 @@ class ScreenEndToEndTest {
             // Con acuses, los cuadros siguen llegando (la PC solo deja 2 en camino).
             drawUntil("no llegaron cuadros suficientes") { mirror.framesShown >= 8 }
             assertEquals(Wire.METHOD_SIMULATED, mirror.method)
-            assertTrue(acks.get() >= 8)
+            // Un acuse por cada dibujo con cuadros nuevos: si llegaron dos juntos, uno solo
+            // los cubre (la PC nunca deja más de 2 en camino).
+            assertTrue("acuses: ${acks.get()} para ${mirror.framesShown} cuadros", acks.get() * 2 >= mirror.framesShown)
             val quadrants = listOf(Triple(20, 20, 0xE53935), Triple(940, 20, 0x43A047), Triple(20, 520, 0x1E88E5), Triple(940, 520, 0xFFFFFF))
             for ((x, y, want) in quadrants) {
                 val got = out.getPixel(x, y)

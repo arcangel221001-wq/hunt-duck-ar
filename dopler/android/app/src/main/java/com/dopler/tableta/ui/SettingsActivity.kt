@@ -108,12 +108,13 @@ private fun ChordField(label: String, initial: String, onValid: (String) -> Unit
     )
 }
 
-private val gestureChoices = listOf("undo", "redo", "menu", "none", "keys")
+private val gestureChoices = listOf("undo", "redo", "menu", "grid", "none", "keys")
 
 private fun gestureLabel(k: String) = when (k) {
     "undo" -> "Deshacer"
     "redo" -> "Rehacer"
-    "menu" -> "Abrir el menú rápido"
+    "menu" -> "Abrir la rueda de herramientas"
+    "grid" -> "Abrir el menú de botones"
     "none" -> "Nada"
     else -> "Un atajo de teclado…"
 }
@@ -128,6 +129,7 @@ private fun GestureSetting(fingers: Int) {
                 Action.Undo -> "undo"
                 Action.Redo -> "redo"
                 Action.Menu -> "menu"
+                Action.Grid -> "grid"
                 is Action.Keys -> "keys"
                 else -> "none"
             },
@@ -140,6 +142,7 @@ private fun GestureSetting(fingers: Int) {
             "undo" -> Action.Undo
             "redo" -> Action.Redo
             "menu" -> Action.Menu
+            "grid" -> Action.Grid
             "keys" -> if (KeyChord.validate(chord) == null) Action.Keys(chord) else Action.None
             else -> Action.None
         },
@@ -217,7 +220,7 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
             }
 
             Section("Programa de dibujo") {
-                Hint("Define los atajos de deshacer y rehacer y el menú rápido inicial.")
+                Hint("Define los atajos de deshacer y rehacer, el menú de botones y la rueda de 4 dedos iniciales.")
                 ChoiceList(Presets.all.map { it.id }, preset, { Presets.byId(it).name }) { askPreset = it }
                 androidx.compose.runtime.key(undoKey) {
                     ChordField("Atajo para deshacer", s.undoChord) { s.undoChord = it }
@@ -401,7 +404,7 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { askPreset = null },
             title = { Text("Usar el perfil de ${p.name}") },
-            text = { Text("Se reemplazan el menú rápido y los atajos de deshacer (${KeyChord.pretty(p.undo)}) y rehacer (${KeyChord.pretty(p.redo)}).") },
+            text = { Text("Se reemplazan el menú de botones, la rueda de 4 dedos y los atajos de deshacer (${KeyChord.pretty(p.undo)}) y rehacer (${KeyChord.pretty(p.redo)}).") },
             confirmButton = {
                 TextButton(onClick = {
                     s.applyPreset(p)

@@ -31,7 +31,8 @@ class InputController(
         fun sendTouch(frame: TouchFrame)
         fun sendKeys(action: Int, chord: String)
         fun sendMouse(m: MouseMsg)
-        fun onTapGesture(fingers: Int)
+        /** Toque de [fingers] dedos centrado en ([x], [y]) (píxeles de la vista). */
+        fun onTapGesture(fingers: Int, x: Float, y: Float)
         fun onMenuButton()
         fun onPenLocal(x: Float, y: Float, inRange: Boolean, contact: Boolean, pressure: Float, eraser: Boolean)
         fun onFingers(fingers: List<FingerView>)
@@ -287,7 +288,7 @@ class InputController(
     }
 
     override fun touchFrame(frame: TouchFrame) = listener.sendTouch(frame)
-    override fun tapGesture(fingers: Int) = listener.onTapGesture(fingers)
+    override fun tapGesture(fingers: Int, x: Float, y: Float) = listener.onTapGesture(fingers, x, y)
     override fun menuButton() = listener.onMenuButton()
 
     override fun mouseMove(dx: Float, dy: Float) {

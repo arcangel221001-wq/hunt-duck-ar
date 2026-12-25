@@ -1,0 +1,201 @@
+# id|icono|nombre|categoría|palabras para buscar (ver generar_iconos.py)
+brush|Brush|Pincel|DRAW|brocha pintar pintura
+brush_bigger|badge:Brush:+|Pincel más grande|DRAW|tamaño aumentar grosor mas
+brush_smaller|badge:Brush:-|Pincel más chico|DRAW|tamaño reducir grosor menos
+pencil|Edit|Lápiz|DRAW|lapiz editar escribir
+pen|Draw|Pluma|DRAW|dibujar trazo tinta
+marker|BorderColor|Rotulador|DRAW|marcador plumon linea
+eraser|custom:eraser|Borrador|DRAW|goma borrar limpiar
+fill|FormatColorFill|Bote de pintura|DRAW|relleno cubeta balde
+eyedropper|Colorize|Cuentagotas|DRAW|gotero muestra color tomar
+roller|FormatPaint|Brocha plana|DRAW|rodillo formato pintar
+paint_roller|ImagesearchRoller|Rodillo|DRAW|pintar pared
+gradient|Gradient|Degradado|DRAW|gradiente
+blur|BlurOn|Difuminar|DRAW|desenfocar suavizar
+blur_circle|BlurCircular|Desenfoque|DRAW|difuminar suave
+grain|Grain|Aerógrafo|DRAW|spray granulado puntos
+texture|Texture|Textura|DRAW|trama patron
+highlight|Highlight|Resaltar|DRAW|brillo luz
+wand|AutoFixHigh|Varita mágica|DRAW|magia seleccion automatica
+wand_simple|AutoFixNormal|Varita|DRAW|magia
+stamp|Approval|Sello / clonar|DRAW|tampon clonar copiar
+healing|Healing|Corrector|DRAW|parche curita reparar
+line_weight|LineWeight|Grosor de línea|DRAW|ancho trazo tamaño
+line_style|LineStyle|Línea punteada|DRAW|estilo linea discontinua
+gesture|Gesture|Trazo libre|DRAW|garabato curva mano alzada
+polyline|Polyline|Polilínea|DRAW|linea quebrada vector
+shape_line|ShapeLine|Figuras|DRAW|forma linea vector
+straighten|Straighten|Regla|DRAW|medir recta
+set_square|SquareFoot|Escuadra|DRAW|regla angulo
+opacity|Opacity|Opacidad|DRAW|transparencia gota
+water_drop|WaterDrop|Gota|DRAW|agua acuarela
+text|TextFields|Texto|DRAW|letras escribir tipografia
+title|Title|Título|DRAW|texto letra T
+touch_app|TouchApp|Dedo|DRAW|difuminar tocar smudge
+lasso|custom:lasso|Lazo|SELECT|seleccion libre
+select_rect|HighlightAlt|Selección|SELECT|rectangulo marco seleccionar
+select_frame|CropFree|Marco de selección|SELECT|seleccion esquinas
+select_all|SelectAll|Seleccionar todo|SELECT|todo
+deselect|Deselect|Deseleccionar|SELECT|quitar seleccion
+move|OpenWith|Mover|SELECT|desplazar flechas
+transform|Transform|Transformar|SELECT|escalar deformar tamaño
+crop|Crop|Recortar|SELECT|cortar marco lienzo
+cut|ContentCut|Cortar|SELECT|tijeras
+copy|ContentCopy|Copiar|SELECT|duplicar
+paste|ContentPaste|Pegar|SELECT|portapapeles
+copy_all|CopyAll|Copiar todo|SELECT|duplicar todo
+filter_center|FilterCenterFocus|Enfocar|SELECT|centro objetivo
+layers|Layers|Capas|LAYERS|capa pila
+layer_add|badge:Layers:+|Nueva capa|LAYERS|agregar capa crear
+layer_delete|LayersClear|Borrar capa|LAYERS|eliminar capa quitar
+layer_duplicate|AddToPhotos|Duplicar capa|LAYERS|copiar capa
+merge|CallMerge|Combinar capas|LAYERS|fusionar unir acoplar
+merge_type|MergeType|Combinar|LAYERS|unir fusionar
+flatten|Compress|Acoplar|LAYERS|aplanar comprimir
+lock|Lock|Bloquear|LAYERS|candado proteger
+lock_open|LockOpen|Desbloquear|LAYERS|candado abierto
+visible|Visibility|Mostrar|LAYERS|ojo ver visible
+hidden|VisibilityOff|Ocultar|LAYERS|ojo invisible
+layer_up|MoveUp|Subir capa|LAYERS|arriba orden
+layer_down|MoveDown|Bajar capa|LAYERS|abajo orden
+to_front|FlipToFront|Traer al frente|LAYERS|orden arriba
+to_back|FlipToBack|Enviar atrás|LAYERS|orden abajo
+clip|Link|Máscara de recorte|LAYERS|enlazar recorte clipping
+unlink|LinkOff|Quitar enlace|LAYERS|desenlazar
+zoom_in|ZoomIn|Acercar|VIEW|zoom mas aumentar lupa
+zoom_out|ZoomOut|Alejar|VIEW|zoom menos reducir lupa
+fit_screen|FitScreen|Ajustar a pantalla|VIEW|encuadrar ver todo
+zoom_map|ZoomOutMap|Ver todo el lienzo|VIEW|expandir esquinas
+zoom_in_map|ZoomInMap|Acercar al centro|VIEW|contraer esquinas
+fullscreen|Fullscreen|Pantalla completa|VIEW|maximizar
+fullscreen_exit|FullscreenExit|Salir de pantalla completa|VIEW|minimizar
+center|CenterFocusStrong|Centrar|VIEW|centro enfoque
+hand|PanTool|Mano|VIEW|mover lienzo desplazar arrastrar
+back_hand|BackHand|Mano (dorso)|VIEW|mover lienzo
+front_hand|FrontHand|Mano abierta|VIEW|mover lienzo palma
+rotate_left|AM:RotateLeft|Girar a la izquierda|VIEW|rotar antihorario
+rotate_right|AM:RotateRight|Girar a la derecha|VIEW|rotar horario
+rotate_view|ScreenRotationAlt|Rotar vista|VIEW|girar lienzo
+rotate_reset|RestartAlt|Quitar giro|VIEW|restablecer rotacion
+rotate_90|Rotate90DegreesCw|Girar 90°|VIEW|rotar noventa
+mirror|Flip|Espejo|VIEW|voltear reflejar invertir horizontal
+compare|Compare|Comparar|VIEW|espejo antes despues
+grid|GridOn|Cuadrícula|VIEW|rejilla guia
+grid_off|GridOff|Sin cuadrícula|VIEW|rejilla quitar
+golden|GridGoldenratio|Proporción áurea|VIEW|composicion tercios
+preview|RemoveRedEye|Vista previa|VIEW|ojo ver
+undo|AM:Undo|Deshacer|EDIT|atras volver
+redo|AM:Redo|Rehacer|EDIT|adelante repetir
+history|History|Historial|EDIT|tiempo pasos
+restore|Restore|Restaurar|EDIT|recuperar volver
+replay|Replay|Repetir|EDIT|otra vez
+refresh|Refresh|Actualizar|EDIT|recargar
+save|Save|Guardar|EDIT|disco salvar
+save_as|SaveAs|Guardar como|EDIT|disco copia
+download|SaveAlt|Exportar|EDIT|descargar bajar
+open|FolderOpen|Abrir|EDIT|carpeta archivo
+new_file|AM:NoteAdd|Nuevo lienzo|EDIT|archivo nuevo crear
+import_image|AddPhotoAlternate|Importar imagen|EDIT|foto agregar referencia
+image|Image|Imagen|EDIT|foto
+camera|PhotoCamera|Captura|EDIT|camara foto pantalla
+share|Share|Compartir|EDIT|enviar
+upload|IosShare|Exportar (subir)|EDIT|compartir subir
+print|Print|Imprimir|EDIT|impresora
+delete|Delete|Eliminar|EDIT|basura borrar papelera
+clear_all|DeleteSweep|Limpiar|EDIT|borrar todo barrer
+clear|Clear|Quitar|EDIT|equis cerrar
+close|Close|Cerrar|EDIT|equis salir
+done|Done|Listo|EDIT|aceptar palomita check
+ok|CheckCircle|Aceptar|EDIT|ok palomita
+add|Add|Agregar|EDIT|mas nuevo
+remove|Remove|Quitar|EDIT|menos
+search|Search|Buscar|EDIT|lupa
+settings|Settings|Ajustes|EDIT|engrane configuracion opciones
+tune|Tune|Niveles|EDIT|ajustes imagen controles curvas
+filter|Filter|Filtros|EDIT|efecto
+palette|Palette|Paleta|COLOR|colores pintura
+color_lens|ColorLens|Colores|COLOR|paleta pintura
+swap_colors|SwapHoriz|Intercambiar colores|COLOR|cambiar alternar
+swap_vertical|SwapVert|Intercambiar (vertical)|COLOR|cambiar
+default_colors|FormatColorReset|Colores por defecto|COLOR|blanco negro restablecer
+invert_colors|InvertColors|Invertir colores|COLOR|negativo gota
+contrast|Contrast|Contraste|COLOR|claro oscuro
+brightness|Brightness6|Brillo|COLOR|luz luminosidad
+light|LightMode|Claro|COLOR|sol dia
+dark|DarkMode|Oscuro|COLOR|luna noche
+exposure|Exposure|Exposición|COLOR|mas menos luz
+black_white|FilterBAndW|Blanco y negro|COLOR|gris escala
+color_filter|PhotoFilter|Filtro de color|COLOR|tono
+text_color|FormatColorText|Color de texto|COLOR|letra
+keyboard|Keyboard|Teclado|KEYS|tecla atajo
+space|SpaceBar|Espacio|KEYS|barra tecla
+shift|KeyboardCapslock|Shift|KEYS|mayusculas flecha
+ctrl|KeyboardControlKey|Ctrl|KEYS|control tecla
+alt|KeyboardOptionKey|Alt / Opción|KEYS|option tecla
+cmd|KeyboardCommandKey|Cmd|KEYS|comando mac
+enter|AM:KeyboardReturn|Enter|KEYS|intro aceptar
+tab|AM:KeyboardTab|Tab|KEYS|tabulador
+backspace|AM:Backspace|Retroceso|KEYS|borrar tecla
+arrow_up|ArrowUpward|Flecha arriba|KEYS|subir
+arrow_down|ArrowDownward|Flecha abajo|KEYS|bajar
+arrow_left|AM:ArrowBack|Flecha izquierda|KEYS|atras
+arrow_right|AM:ArrowForward|Flecha derecha|KEYS|adelante
+mouse|Mouse|Mouse|KEYS|raton clic
+swipe|Swipe|Deslizar|KEYS|gesto dedo
+pinch|Pinch|Pellizcar|KEYS|zoom dedos
+shortcut|AM:Shortcut|Atajo|KEYS|flecha acceso
+circle|Circle|Círculo|SHAPES|redondo punto
+ring|PanoramaFishEye|Anillo|SHAPES|elipse circulo contorno
+square|Square|Cuadrado|SHAPES|caja
+rectangle|CropSquare|Rectángulo|SHAPES|cuadro contorno
+triangle|ChangeHistory|Triángulo|SHAPES|delta
+pentagon|Pentagon|Pentágono|SHAPES|cinco lados
+hexagon|Hexagon|Hexágono|SHAPES|seis lados
+star|Star|Estrella|SHAPES|favorito
+star_outline|StarBorder|Estrella (contorno)|SHAPES|favorito
+heart|Favorite|Corazón|SHAPES|amor me gusta
+heart_outline|FavoriteBorder|Corazón (contorno)|SHAPES|amor
+category|Category|Formas|SHAPES|figuras geometricas
+interests|Interests|Figuras variadas|SHAPES|formas
+one|LooksOne|Uno|SHAPES|numero 1
+two|LooksTwo|Dos|SHAPES|numero 2
+three|Looks3|Tres|SHAPES|numero 3
+four|Looks4|Cuatro|SHAPES|numero 4
+five|Looks5|Cinco|SHAPES|numero 5
+six|Looks6|Seis|SHAPES|numero 6
+bolt|Bolt|Rayo|FUN|energia rapido
+lightbulb|Lightbulb|Idea|FUN|foco bombilla
+flag|Flag|Bandera|FUN|marca
+bookmark|Bookmark|Marcador|FUN|guardar favorito
+label|AM:Label|Etiqueta|FUN|marca
+pets|Pets|Huellita|FUN|mascota gato perro
+face|Face|Cara|FUN|persona retrato
+mood|Mood|Carita feliz|FUN|sonrisa
+emoji|EmojiEmotions|Emoji|FUN|cara feliz
+music|MusicNote|Música|FUN|nota
+cloud|Cloud|Nube|FUN|cielo
+sun|WbSunny|Sol|FUN|dia clima
+fire|LocalFireDepartment|Fuego|FUN|llama
+leaf|Eco|Hoja|FUN|planta naturaleza
+flower|Spa|Flor|FUN|loto naturaleza
+tree|Park|Árbol|FUN|naturaleza bosque
+waves|Water|Olas|FUN|agua mar
+diamond|Diamond|Diamante|FUN|joya gema
+rocket|RocketLaunch|Cohete|FUN|rapido espacio
+home|Home|Casa|FUN|inicio
+build|Build|Herramienta|FUN|llave arreglar
+toolbox|Handyman|Herramientas|FUN|martillo
+puzzle|Extension|Pieza|FUN|rompecabezas
+dice|Casino|Dado|FUN|azar juego
+animation|Animation|Animación|FUN|cuadros movimiento
+monitor|Monitor|Cambiar monitor|DOPLER|pantalla monitor
+desktop|DesktopWindows|Escritorio|DOPLER|pc computadora
+pc_screen|AM:ScreenShare|Pantalla de la PC|DOPLER|espejo transmitir ver
+cast|CastConnected|Transmitir|DOPLER|pantalla
+touch_off|DoNotTouch|Tacto sí/no|DOPLER|dedos tocar
+grid_menu|GridView|Menú de botones|DOPLER|lista menu
+apps|Apps|Aplicaciones|DOPLER|menu puntos
+more|MoreHoriz|Más|DOPLER|puntos opciones
+menu|Menu|Menú|DOPLER|lineas
+disconnect|PowerSettingsNew|Desconectar|DOPLER|salir apagar
+logout|AM:Logout|Salir|DOPLER|desconectar

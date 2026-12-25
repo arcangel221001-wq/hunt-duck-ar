@@ -269,7 +269,8 @@ class MainActivity : ComponentActivity() {
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, PenTestActivity::class.java)) }) { Text("Probar lápiz y gestos") }
-                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, MenuEditorActivity::class.java)) }) { Text("Menú rápido") }
+                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, WheelEditorActivity::class.java)) }) { Text("Rueda de 4 dedos") }
+                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, MenuEditorActivity::class.java)) }) { Text("Menú de botones") }
                     OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) { Text("Ajustes") }
                 }
 

@@ -16,14 +16,16 @@ class TouchProcessorTest {
     private val cfg = TouchConfig()
     private val ev = ArrayList<String>()
     private val frames = ArrayList<TouchFrame>()
+    private var tapAt: Pair<Float, Float>? = null
     private val out = object : TouchOutput {
         override fun touchFrame(frame: TouchFrame) {
             frames += frame
             ev += "frame[" + frame.contacts.joinToString(" ") { "${it.id}${if (it.canceled) "x" else ""}" } + "]"
         }
 
-        override fun tapGesture(fingers: Int) {
+        override fun tapGesture(fingers: Int, x: Float, y: Float) {
             ev += "tap$fingers"
+            tapAt = x to y
         }
 
         override fun menuButton() {
@@ -78,6 +80,19 @@ class TouchProcessorTest {
         ms(500)
         tap(4, holdMs = 250)
         assertEquals(listOf("tap2", "tap3", "tap4"), ev)
+    }
+
+    @Test
+    fun fourFingerTapReportsWhereTheFingersWere() {
+        // La rueda se abre entre los dedos: el punto medio de los cuatro.
+        down(0, 100f, 400f)
+        down(1, 200f, 300f)
+        down(2, 300f, 300f)
+        down(3, 400f, 400f)
+        ms(120)
+        for (i in 0 until 4) up(i)
+        assertEquals(listOf("tap4"), ev)
+        assertEquals(250f to 350f, tapAt)
     }
 
     @Test

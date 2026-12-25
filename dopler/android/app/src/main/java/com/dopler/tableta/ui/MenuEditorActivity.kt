@@ -46,7 +46,7 @@ import com.dopler.tableta.settings.KeyChord
 import com.dopler.tableta.settings.MenuItem
 import com.dopler.tableta.settings.Presets
 
-/** Editor del menú rápido: herramientas y atajos que se abren con 4 dedos. */
+/** Editor del menú de botones: herramientas y atajos con su nombre. */
 class MenuEditorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +84,7 @@ private fun kindOf(a: Action) = when (a) {
     Action.MirrorToggle -> Kind.MIRROR
     Action.OpenSettings -> Kind.SETTINGS
     Action.Disconnect -> Kind.DISCONNECT
-    Action.Menu, Action.None -> Kind.KEYS
+    Action.Menu, Action.Grid, Action.None -> Kind.KEYS
 }
 
 private fun describe(a: Action) = when (a) {
@@ -107,10 +107,10 @@ private fun MenuEditor(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Menú rápido", fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Menú de botones", fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = onBack) { Text("Listo") }
             }
-            Hint("Se abre tocando con 4 dedos (o con el botón ☰). Cada botón manda un atajo de teclado a la PC: elige herramientas, zoom, capas, lo que uses.")
+            Hint("Se abre desde el centro de la rueda de 4 dedos o con el botón Atrás. Cada botón manda un atajo de teclado a la PC: elige herramientas, zoom, capas, lo que uses. Lo que pongas aquí también se puede poner en la rueda.")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = { editing = -1 }) { Text("Agregar botón") }
                 OutlinedButton(onClick = { askPreset = true }) { Text("Cargar perfil de programa") }
@@ -152,7 +152,7 @@ private fun MenuEditor(onBack: () -> Unit) {
             title = { Text("Cargar perfil") },
             text = {
                 Column {
-                    Hint("Reemplaza los botones del menú y los atajos de deshacer y rehacer.")
+                    Hint("Reemplaza los botones del menú, la rueda de 4 dedos y los atajos de deshacer y rehacer.")
                     Spacer(Modifier.height(8.dp))
                     for (p in Presets.all) {
                         TextButton(onClick = {
@@ -237,7 +237,8 @@ private fun ItemDialog(initial: MenuItem?, onDismiss: () -> Unit, onSave: (MenuI
                         Kind.SETTINGS -> Action.OpenSettings
                         Kind.DISCONNECT -> Action.Disconnect
                     }
-                    onSave(MenuItem(finalLabel, action))
+                    // Si sigue haciendo lo mismo, conserva su icono de la rueda.
+                    onSave(MenuItem(finalLabel, action, initial?.icon?.takeIf { initial.action == action }))
                 },
             ) { Text("Guardar") }
         },

@@ -15,7 +15,12 @@ import com.dopler.tableta.ui.MenuEditorActivity
 import com.dopler.tableta.ui.PenTestActivity
 import com.dopler.tableta.ui.SettingsActivity
 import com.dopler.tableta.ui.TabletActivity
+import com.dopler.tableta.settings.Ring
+import com.dopler.tableta.settings.SlotRef
+import com.dopler.tableta.settings.Wheels
 import com.dopler.tableta.ui.UsbCable
+import com.dopler.tableta.ui.WheelEditorActivity
+import com.dopler.tableta.ui.WheelGeometry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +46,7 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * Pruebas de las pantallas con Robolectric: abren cada actividad, mandan
@@ -58,10 +64,12 @@ class AppUiTest {
         // Sin esto, Robolectric dibuja los cuadros al instante y una animación
         // infinita (el indicador de «Buscando…») no termina nunca.
         ShadowChoreographer.setPaused(true)
+        FreshCompose.install()
     }
 
     @After
     fun stopServer() {
+        FreshCompose.uninstall()
         proc?.destroy()
         proc?.waitFor(5, TimeUnit.SECONDS)
     }
@@ -79,8 +87,16 @@ class AppUiTest {
         }
     }
 
-    private fun idle(ms: Long = 0) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun idle(ms: Long = 0) = FreshCompose.idle(ms)
+
+    /** Deja pasar [ms] en cuadros de 16 ms, para que las animaciones avancen como en la pantalla. */
+    private fun frames(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            val step = minOf(16L, left)
+            idle(step)
+            left -= step
+        }
     }
 
     // ------------------------------------------------------------------
@@ -137,6 +153,15 @@ class AppUiTest {
         idle(t - SystemClock.uptimeMillis() + 30)
     }
 
+    /** Toque de un dedo en (x, y). */
+    private fun fingerTap(x: Float, y: Float, dispatch: (MotionEvent) -> Unit) {
+        val down = SystemClock.uptimeMillis()
+        dispatch(fingerEvent(MotionEvent.ACTION_DOWN, listOf(x to y), down, down))
+        frames(64)
+        dispatch(fingerEvent(MotionEvent.ACTION_UP, listOf(x to y), down, SystemClock.uptimeMillis()))
+        frames(32)
+    }
+
     /** Trazo con el lápiz: acercarse, apoyar, mover con presión y levantar. */
     private fun stroke(cx: Float, cy: Float, touch: (MotionEvent) -> Unit, generic: (MotionEvent) -> Unit) {
         var t = SystemClock.uptimeMillis()
@@ -171,6 +196,7 @@ class AppUiTest {
         }
         launch(SettingsActivity::class.java) { idle(100) }
         launch(MenuEditorActivity::class.java) { idle(100) }
+        launch(WheelEditorActivity::class.java) { frames(500) }
     }
 
     /** Lo que hace la PC por adb al conectar el cable: am start -n <AppComponent> --ez <AppUSBExtra> true. */
@@ -268,7 +294,7 @@ class AppUiTest {
             assertEquals("3 dedos → Rehacer", a.lastGesture)
             idle(200)
             tap(4) { a.dispatchTouchEvent(it) }
-            assertEquals("4 dedos → Menú rápido", a.lastGesture)
+            assertEquals("4 dedos → Rueda de herramientas", a.lastGesture)
 
             // Una palma (contacto enorme) con otro dedo no es un gesto.
             idle(200)
@@ -278,7 +304,7 @@ class AppUiTest {
             a.dispatchTouchEvent(fingerEvent(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), listOf(300f to 300f, 500f to 300f), down, down + 80, majorPx = 400f))
             a.dispatchTouchEvent(fingerEvent(MotionEvent.ACTION_UP, listOf(300f to 300f), down, down + 90, majorPx = 400f))
             idle(120)
-            assertEquals("4 dedos → Menú rápido", a.lastGesture)
+            assertEquals("4 dedos → Rueda de herramientas", a.lastGesture)
         }
     }
 
@@ -407,11 +433,51 @@ class AppUiTest {
             waitLine(Regex("táctil \\d:baja"), from = mark)
             waitLine(Regex("táctil \\d:sube"), from = mark)
 
-            // 4 dedos abren el menú rápido (en la tableta; no se manda nada a la PC).
+            // 4 dedos abren la rueda de herramientas donde estaban los dedos (en la tableta).
             idle(200)
+            mark = lines.size
             tap(4) { a.dispatchTouchEvent(it) }
+            frames(450)
+            assertTrue("la rueda no se abrió con 4 dedos", a.ui.wheelOpen)
+            assertFalse("el menú de botones no debe abrirse", a.ui.menuOpen)
+            val at = a.ui.wheelAt
+            // Los dedos de tap(4) están en x 400…760, y 420…460: su centro es (580, 440).
+            assertTrue("la rueda no está donde estaban los dedos: $at", at != null && abs(at.x - 580f) < 1f && abs(at.y - 440f) < 1f)
+
+            // Tocar el pincel (anillo interior, arriba) manda su tecla (B en Photoshop) y cierra la rueda.
+            val g = WheelGeometry(Wheels.INNER, Wheels.OUTER, 1f, 1f) // mdpi: 1 dp = 1 px
+            fingerTap(580f, 440f - g.mid(Ring.INNER)) { a.dispatchTouchEvent(it) }
+            waitLine(Regex("teclas ↓B ↑B"), from = mark)
+            frames(300)
+            assertFalse("la rueda no se cerró al elegir", a.ui.wheelOpen)
+
+            // Mantener presionado un icono abre su editor; Atrás lo cierra y luego cierra la rueda.
+            mark = lines.size
+            tap(4) { a.dispatchTouchEvent(it) }
+            frames(450)
+            assertTrue("la rueda no se abrió otra vez", a.ui.wheelOpen)
+            val ox = 580f
+            val oy = 440f - g.mid(Ring.OUTER)
+            val held = SystemClock.uptimeMillis()
+            a.dispatchTouchEvent(fingerEvent(MotionEvent.ACTION_DOWN, listOf(ox to oy), held, held))
+            waitUntil(5000, "mantener presionado no abrió el editor de la ranura") { a.ui.wheelEdit != null }
+            assertEquals(SlotRef(Ring.OUTER, 0), a.ui.wheelEdit)
+            a.dispatchTouchEvent(fingerEvent(MotionEvent.ACTION_UP, listOf(ox to oy), held, SystemClock.uptimeMillis()))
+            frames(200)
+            assertEquals("soltar el dedo no debe cerrar el editor", SlotRef(Ring.OUTER, 0), a.ui.wheelEdit)
+            assertTrue(a.ui.wheelOpen)
+            a.onBackPressedDispatcher.onBackPressed()
+            frames(100)
+            assertNull("Atrás no cerró el editor", a.ui.wheelEdit)
+            assertTrue("Atrás debe cerrar primero solo el editor", a.ui.wheelOpen)
+            a.onBackPressedDispatcher.onBackPressed()
+            frames(300)
+            assertFalse("Atrás no cerró la rueda", a.ui.wheelOpen)
+            // Nada de esto (los 4 dedos, el dedo sobre la rueda) llegó a la PC como toque o teclas.
+            Thread.sleep(300)
             idle(50)
-            assertTrue("el menú no se abrió con 4 dedos", a.ui.menuOpen)
+            val leaked = lines.drop(mark).filter { "táctil" in it || "teclas" in it }
+            assertTrue("la rueda dejó pasar toques a la PC: $leaked", leaked.isEmpty())
 
             mark = lines.size
             ctl.pause().stop()

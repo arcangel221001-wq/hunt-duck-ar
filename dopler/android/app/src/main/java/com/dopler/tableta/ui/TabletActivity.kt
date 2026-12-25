@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
 import com.dopler.tableta.DoplerApp
 import com.dopler.tableta.input.ActiveArea
@@ -42,9 +43,14 @@ import com.dopler.tableta.screen.ScreenMirror
 import com.dopler.tableta.settings.Action
 import com.dopler.tableta.settings.AreaMode
 import com.dopler.tableta.settings.Corner
+import com.dopler.tableta.settings.IconStyle
 import com.dopler.tableta.settings.KeyChord
 import com.dopler.tableta.settings.MenuItem
+import com.dopler.tableta.settings.SlotRef
 import com.dopler.tableta.settings.TouchMode
+import com.dopler.tableta.settings.WheelConfig
+import com.dopler.tableta.settings.WheelSize
+import com.dopler.tableta.settings.WheelSlot
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
@@ -66,6 +72,19 @@ class TabletUi {
     var mirror by mutableStateOf(false)
     /** La PC conectada puede mandar su pantalla. */
     var mirrorAvailable by mutableStateOf(false)
+
+    // Rueda de 4 dedos
+    var wheelOpen by mutableStateOf(false)
+    /** Dónde se tocó con los 4 dedos (el centro de la rueda), o null para el centro de la pantalla. */
+    var wheelAt by mutableStateOf<Offset?>(null)
+    var wheel by mutableStateOf(WheelConfig(emptyList(), emptyList()))
+    /** La ranura que se está cambiando. */
+    var wheelEdit by mutableStateOf<SlotRef?>(null)
+    var iconStyle by mutableStateOf(IconStyle.ROUNDED)
+    var wheelSize by mutableStateOf(WheelSize.MEDIUM)
+    var wheelAnimate by mutableStateOf(true)
+    var presetName by mutableStateOf("")
+    var presetItems by mutableStateOf(emptyList<MenuItem>())
 }
 
 data class PinRequest(val server: String, val attempts: Int, val error: String?, val serial: Int)
@@ -73,6 +92,14 @@ data class PinRequest(val server: String, val attempts: Int, val error: String?,
 interface OverlayCallbacks {
     fun closeMenu()
     fun runItem(item: MenuItem)
+    fun closeWheel()
+    fun pickSlot(ref: SlotRef)
+    fun editSlot(ref: SlotRef)
+    fun saveSlot(ref: SlotRef, slot: WheelSlot)
+    fun closeSlotEditor()
+    fun openGridMenu()
+    fun editWheel()
+    fun setIconStyle(style: IconStyle)
     fun toggleEraser()
     fun toggleTouch()
     fun toggleMirror()
@@ -133,7 +160,10 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
     private var mirrorStatusShown = false
     private var lastResyncMs = 0L
 
-    private val interactive: Boolean get() = ui.menuOpen || ui.pin != null || ui.fatal != null
+    private val interactive: Boolean get() = ui.menuOpen || ui.wheelOpen || ui.pin != null || ui.fatal != null
+
+    /** El gesto en curso va a los menús (no a la PC): se decide al apoyar el primer dedo. */
+    private var gestureToUi = false
     private val reconnectTask = Runnable { if (started && conn == null) connect() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,6 +213,8 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         }
         onBackPressedDispatcher.addCallback(this) {
             when {
+                ui.wheelEdit != null -> closeSlotEditor()
+                ui.wheelOpen -> closeWheel()
                 ui.menuOpen -> closeMenu()
                 ui.pin != null || ui.fatal != null -> finish()
                 else -> openMenu() // atrás nunca desconecta por accidente: el menú tiene "Desconectar"
@@ -240,7 +272,10 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
     // Entrada: todo pasa directo al controlador salvo que haya un diálogo.
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (interactive) return super.dispatchTouchEvent(ev)
+        // Un gesto termina donde empezó: si la rueda se cierra con un dedo
+        // todavía apoyado, el resto de ese gesto no va a la PC (ni al revés).
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) gestureToUi = interactive
+        if (gestureToUi) return super.dispatchTouchEvent(ev)
         return controller.onTouchEvent(ev)
     }
 
@@ -275,6 +310,14 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         ink.showCursor = settings.showCursor
         ink.showTouches = settings.showTouches
         ui.items = settings.menuItems
+        ui.wheel = settings.wheel
+        ui.iconStyle = settings.iconStyle
+        ui.wheelSize = settings.wheelSize
+        ui.wheelAnimate = settings.wheelAnimate
+        settings.preset.let {
+            ui.presetName = it.name
+            ui.presetItems = it.items
+        }
         window.attributes = window.attributes.apply { screenBrightness = if (settings.dimScreen) 0.05f else -1f }
         if (requestedOrientation != settings.orientation.androidValue) requestedOrientation = settings.orientation.androidValue
         if (::surface.isInitialized) surface.requestRender()
@@ -537,7 +580,8 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
                 tap(settings.redoChord)
                 feedback("↷  Rehacer")
             }
-            Action.Menu -> if (ui.menuOpen) closeMenu() else openMenu()
+            Action.Menu -> if (ui.wheelOpen) closeWheel() else openWheel()
+            Action.Grid -> if (ui.menuOpen) closeMenu() else openMenu()
             Action.None -> Unit
             is Action.Keys -> {
                 tap(a.chord)
@@ -587,6 +631,68 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
     override fun runItem(item: MenuItem) {
         closeMenu()
         runAction(item.action, item.label)
+    }
+
+    // ------------------------------------------------------------------
+    // Rueda de 4 dedos
+
+    private fun openWheel(x: Float? = null, y: Float? = null) {
+        controller.suspend()
+        ui.menuOpen = false
+        ui.wheel = settings.wheel
+        ui.wheelAt = if (x != null && y != null) Offset(x, y) else null
+        ui.wheelOpen = true
+        haptic()
+    }
+
+    override fun closeWheel() {
+        ui.wheelEdit = null
+        ui.wheelOpen = false
+        enterImmersive(root)
+    }
+
+    override fun pickSlot(ref: SlotRef) {
+        val slot = ui.wheel[ref] ?: return
+        if (slot.isEmpty) {
+            editSlot(ref)
+            return
+        }
+        // Lo que lleva a otra pantalla cierra la rueda siempre.
+        val leaves = slot.action == Action.Grid || slot.action == Action.OpenSettings || slot.action == Action.Disconnect
+        if (leaves || settings.wheelCloseOnPick) closeWheel()
+        runAction(slot.action, slot.name.ifBlank { null })
+    }
+
+    override fun editSlot(ref: SlotRef) {
+        ui.wheelEdit = ref
+    }
+
+    override fun saveSlot(ref: SlotRef, slot: WheelSlot) {
+        val w = ui.wheel.with(ref, slot)
+        settings.wheel = w
+        ui.wheel = w
+        ui.wheelEdit = null
+    }
+
+    override fun closeSlotEditor() {
+        ui.wheelEdit = null
+        enterImmersive(root)
+    }
+
+    override fun openGridMenu() {
+        closeWheel()
+        openMenu()
+    }
+
+    override fun editWheel() {
+        closeMenu()
+        closeWheel()
+        startActivity(Intent(this, WheelEditorActivity::class.java))
+    }
+
+    override fun setIconStyle(style: IconStyle) {
+        settings.iconStyle = style
+        ui.iconStyle = style
     }
 
     override fun toggleEraser() {
@@ -758,13 +864,19 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         conn?.sendMouse(m)
     }
 
-    override fun onTapGesture(fingers: Int) {
-        val a = settings.gesture(fingers)
-        if (a != Action.None) runAction(a)
+    override fun onTapGesture(fingers: Int, x: Float, y: Float) {
+        when (val a = settings.gesture(fingers)) {
+            Action.None -> Unit
+            // La rueda se abre donde se tocó.
+            Action.Menu -> if (ui.wheelOpen) closeWheel() else openWheel(x, y)
+            else -> runAction(a)
+        }
     }
 
     override fun onMenuButton() {
-        openMenu()
+        // El botón ☰ de la esquina abre la rueda junto a él.
+        val r = ink.menuButton
+        if (r != null) openWheel(r.centerX(), r.centerY()) else openWheel()
     }
 
     override fun onPenLocal(x: Float, y: Float, inRange: Boolean, contact: Boolean, pressure: Float, eraser: Boolean) {

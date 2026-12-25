@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,16 +52,53 @@ import androidx.compose.ui.unit.sp
 import com.dopler.tableta.settings.Action
 import com.dopler.tableta.settings.KeyChord
 import com.dopler.tableta.settings.MenuItem
+import com.dopler.tableta.settings.Ring
+import com.dopler.tableta.settings.SlotRef
+import com.dopler.tableta.settings.WheelSlot
 
 @Composable
 fun TabletOverlay(ui: TabletUi, cb: OverlayCallbacks) {
+    RadialWheel(
+        config = ui.wheel,
+        look = WheelLook(ui.iconStyle, ui.wheelSize, ui.wheelAnimate),
+        open = ui.wheelOpen,
+        at = ui.wheelAt,
+        isActive = { isActive(it, ui) },
+        onPick = cb::pickSlot,
+        onEdit = cb::editSlot,
+        onCenter = cb::openGridMenu,
+        onDismiss = cb::closeWheel,
+    )
+    ui.wheelEdit?.let { ref ->
+        key(ref) {
+            SlotEditor(
+                initial = ui.wheel[ref] ?: WheelSlot.EMPTY,
+                where = slotPlace(ref),
+                style = ui.iconStyle,
+                presetName = ui.presetName,
+                presetItems = ui.presetItems,
+                menuItems = ui.items,
+                os = ui.os,
+                onStyle = cb::setIconStyle,
+                onSave = { cb.saveSlot(ref, it) },
+                onCancel = cb::closeSlotEditor,
+            )
+        }
+    }
     if (ui.menuOpen) QuickMenu(ui, cb)
     ui.pin?.let { PinDialog(it, cb) }
     ui.fatal?.let { FatalCard(it, cb) }
 }
 
+/** Dónde está una ranura, para el título del editor. */
+fun slotPlace(ref: SlotRef) = (if (ref.ring == Ring.INNER) "Anillo interior" else "Anillo exterior") + " · ranura ${ref.index + 1}"
+
+/** Lo que está encendido (borrador, tecla mantenida…) se marca en la rueda y en el menú. */
+fun isActive(a: Action, ui: TabletUi) = (a is Action.Hold && a.chord in ui.held) || (a == Action.EraserToggle && ui.eraser) ||
+    (a == Action.TouchToggle && !ui.touchOn) || (a == Action.MirrorToggle && ui.mirror)
+
 @Composable
-private fun Scrim(onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun Scrim(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -73,7 +111,7 @@ private fun Scrim(onClick: () -> Unit, content: @Composable () -> Unit) {
 
 /** Un panel que no deja pasar los toques al fondo. */
 @Composable
-private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun DialogPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
         modifier = modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         shape = RoundedCornerShape(24.dp),
@@ -85,11 +123,11 @@ private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit
 @Composable
 private fun QuickMenu(ui: TabletUi, cb: OverlayCallbacks) {
     Scrim(onClick = cb::closeMenu) {
-        Panel(Modifier.padding(24.dp).widthIn(max = 860.dp).fillMaxWidth()) {
+        DialogPanel(Modifier.padding(24.dp).widthIn(max = 860.dp).fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Menú rápido", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Menú de botones", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                         val sub = if (ui.connected) listOf(ui.serverName, ui.transport, ui.monitorLabel).filter { it.isNotBlank() }.joinToString(" · ") else "Sin conexión"
                         Hint(sub, Modifier.padding(top = 2.dp))
                     }
@@ -102,6 +140,7 @@ private fun QuickMenu(ui: TabletUi, cb: OverlayCallbacks) {
                     if (ui.mirrorAvailable) FilterChip(selected = ui.mirror, onClick = cb::toggleMirror, label = { Text("Pantalla de la PC") })
                     FilterChip(selected = false, onClick = cb::nextMonitor, label = { Text("Monitor ▸") })
                     FilterChip(selected = false, onClick = cb::editMenu, label = { Text("Editar menú") })
+                    FilterChip(selected = false, onClick = cb::editWheel, label = { Text("Editar rueda") })
                     FilterChip(selected = false, onClick = cb::openSettings, label = { Text("Ajustes") })
                     FilterChip(selected = false, onClick = cb::disconnect, label = { Text("Desconectar", color = Bad) })
                 }
@@ -119,7 +158,7 @@ private fun QuickMenu(ui: TabletUi, cb: OverlayCallbacks) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Hint("Toca con 4 dedos o usa el botón ☰ para abrir y cerrar este menú.", Modifier.fillMaxWidth())
+                Hint("Este menú se abre desde el centro de la rueda de 4 dedos o con el botón Atrás.", Modifier.fillMaxWidth())
             }
         }
     }
@@ -128,8 +167,7 @@ private fun QuickMenu(ui: TabletUi, cb: OverlayCallbacks) {
 @Composable
 private fun Tile(item: MenuItem, ui: TabletUi, cb: OverlayCallbacks) {
     val a = item.action
-    val active = (a is Action.Hold && a.chord in ui.held) || (a == Action.EraserToggle && ui.eraser) || (a == Action.TouchToggle && !ui.touchOn) ||
-        (a == Action.MirrorToggle && ui.mirror)
+    val active = isActive(a, ui)
     val detail = when (a) {
         is Action.Keys -> KeyChord.pretty(a.chord, ui.os)
         is Action.Hold -> "mantener " + KeyChord.pretty(a.chord, ui.os)
@@ -141,7 +179,9 @@ private fun Tile(item: MenuItem, ui: TabletUi, cb: OverlayCallbacks) {
         Action.MirrorToggle -> "pantalla de la PC"
         Action.OpenSettings -> "ajustes"
         Action.Disconnect -> "desconectar"
-        Action.Menu, Action.None -> ""
+        Action.Grid -> "menú de botones"
+        Action.Menu -> "rueda"
+        Action.None -> ""
     }
     Surface(
         onClick = { cb.runItem(item) },
@@ -163,7 +203,7 @@ private fun PinDialog(req: PinRequest, cb: OverlayCallbacks) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(req.serial) { runCatching { focus.requestFocus() } }
     Scrim(onClick = {}) {
-        Panel(Modifier.padding(24.dp).widthIn(max = 520.dp).fillMaxWidth()) {
+        DialogPanel(Modifier.padding(24.dp).widthIn(max = 520.dp).fillMaxWidth()) {
             Column(Modifier.padding(24.dp)) {
                 Text("Emparejar con «${req.server}»", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
@@ -212,7 +252,7 @@ private fun PinDialog(req: PinRequest, cb: OverlayCallbacks) {
 @Composable
 private fun FatalCard(reason: String, cb: OverlayCallbacks) {
     Scrim(onClick = {}) {
-        Panel(Modifier.padding(24.dp).widthIn(max = 560.dp).fillMaxWidth()) {
+        DialogPanel(Modifier.padding(24.dp).widthIn(max = 560.dp).fillMaxWidth()) {
             Column(Modifier.padding(24.dp)) {
                 Text("No se pudo conectar", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(10.dp))

@@ -44,6 +44,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ui.WheelEditorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.PenTestActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"

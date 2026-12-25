@@ -12,8 +12,8 @@ android {
         applicationId = "com.dopler.tableta"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         // La app está en español; no hace falta empaquetar las traducciones de las bibliotecas a otros idiomas.
         resourceConfigurations += listOf("es", "en")
     }
@@ -72,6 +72,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    // Iconos de Material (Apache 2.0) para la rueda de 4 dedos; R8 deja solo los usados.
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
 

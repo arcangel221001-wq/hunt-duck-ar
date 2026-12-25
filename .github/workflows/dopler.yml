@@ -134,6 +134,7 @@ jobs:
           path: |
             dopler/android/app/build/reports
             dopler/android/app/build/test-results
+            dopler/android/app/build/capturas-rueda
           retention-days: 7
       - name: Preparar el APK
         run: cp dopler/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dopler.apk"

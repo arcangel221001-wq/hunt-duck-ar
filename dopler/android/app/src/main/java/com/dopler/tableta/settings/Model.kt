@@ -60,7 +60,10 @@ enum class Corner(val label: String) {
 sealed class Action {
     object Undo : Action()
     object Redo : Action()
+    /** Abre (o cierra) la rueda de 4 dedos. */
     object Menu : Action()
+    /** Abre el menú de botones (la lista con nombres y los ajustes rápidos). */
+    object Grid : Action()
     object None : Action()
     data class Keys(val chord: String) : Action()
     data class Hold(val chord: String) : Action()
@@ -76,6 +79,7 @@ sealed class Action {
         Undo -> "undo"
         Redo -> "redo"
         Menu -> "menu"
+        Grid -> "grid"
         None -> "none"
         is Keys -> "keys:$chord"
         is Hold -> "hold:$chord"
@@ -93,6 +97,7 @@ sealed class Action {
             s == "undo" -> Undo
             s == "redo" -> Redo
             s == "menu" -> Menu
+            s == "grid" -> Grid
             s == "eraser" -> EraserToggle
             s == "touch" -> TouchToggle
             s == "monitor" -> NextMonitor

@@ -35,7 +35,8 @@ class TouchConfig(
 
 interface TouchOutput {
     fun touchFrame(frame: TouchFrame)
-    fun tapGesture(fingers: Int)
+    /** Toque de [fingers] dedos; ([x], [y]) es el punto medio de los dedos (en píxeles de la vista). */
+    fun tapGesture(fingers: Int, x: Float, y: Float)
     fun menuButton()
     fun mouseMove(dx: Float, dy: Float)
     fun mouseButton(button: Int, down: Boolean)
@@ -80,6 +81,10 @@ class TouchProcessor(
 
     private class Seq(val startNs: Long) {
         var maxGood = 0
+        /** Suma de dónde se apoyaron los dedos válidos (para el centro del gesto). */
+        var sumX = 0f
+        var sumY = 0f
+        var downs = 0
         var palmSeen = false
         var late = false
         var anyMoved = false
@@ -136,6 +141,9 @@ class TouchProcessor(
                     s.button = false
                 }
                 if (good > s.maxGood) s.maxGood = good
+                s.sumX += x
+                s.sumY += y
+                s.downs++
                 if (good >= 2 && timeNs - s.startNs > config.tapSpreadMs * MS) s.late = true
                 if (s.forwarding) {
                     assignSlot(f)
@@ -395,7 +403,8 @@ class TouchProcessor(
         if (s.palmSeen || s.anyMoved || s.everForwarded || s.consumed || s.tp != TP_NONE) return
         val n = s.maxGood
         if (n in 2..4 && !s.late && config.gestures && duration <= tapMaxNs(n)) {
-            out.tapGesture(n)
+            val k = s.downs.coerceAtLeast(1)
+            out.tapGesture(n, s.sumX / k, s.sumY / k)
             return
         }
         if (n == 1 && config.forward && config.mode == TouchMode.TOUCHPAD && duration <= tapMaxNs(1)) {

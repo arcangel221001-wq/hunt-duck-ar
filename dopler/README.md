@@ -10,10 +10,14 @@ puede mostrar la pantalla de la PC, para dibujar viendo el lienzo bajo el lápiz
 - **Rechazo de palma:** mientras el lápiz está cerca (y un momento después), la mano
   no hace nada. También se ignoran los contactos grandes y los que Android marca como palma.
 - **Gestos:** toque con **2 dedos = deshacer**, **3 dedos = rehacer** y **4 dedos =
-  menú rápido**. Puedes cambiar lo que hace cada uno.
-- **Menú rápido personalizable:** botones con herramientas y atajos (pincel, borrador,
+  rueda de herramientas**. Puedes cambiar lo que hace cada uno.
+- **Rueda de herramientas:** se abre donde tocaste con los 4 dedos, con dos anillos de
+  iconos; tocas uno (o deslizas hasta él y sueltas) para cambiar de herramienta o mandar
+  un atajo. Manteniendo presionado un icono eliges qué hace y cómo se ve: 200
+  iconos en 4 estilos, emoji o texto, en 16 colores.
+- **Menú de botones personalizable:** botones con herramientas y atajos (pincel, borrador,
   zoom, capas, guardar…). Incluye perfiles para Photoshop, Krita, Clip Studio Paint,
-  MediBang y GIMP.
+  MediBang y GIMP, que también arman la rueda.
 - **Tacto:** dos dedos mueven, giran y hacen zoom en el lienzo como en una pantalla
   táctil. También hay modos pantalla táctil, touchpad y solo gestos.
 - **Sin retraso de más:** la pantalla de la tableta va a su frecuencia máxima
@@ -142,17 +146,38 @@ conecta ambos equipos a esa red. El programa usa el puerto **47800** (TCP y UDP)
 | Punta trasera (si el lápiz la tiene) | Borrador. |
 | Toque con 2 dedos | Deshacer. |
 | Toque con 3 dedos | Rehacer. |
-| Toque con 4 dedos | Abre el menú rápido. |
+| Toque con 4 dedos | Abre la rueda de herramientas donde tocaste. |
 | Dos dedos que se mueven | Mover, girar y hacer zoom en el lienzo (modo *Gestos de navegación*). |
-| Botón ☰ en la esquina, o el botón Atrás | Abre el menú rápido. |
+| Botón ☰ en la esquina | Abre la rueda de herramientas. |
+| Botón Atrás | Abre el menú de botones (o cierra la rueda o el menú que esté abierto). |
 | Botones de volumen (opcional) | Bajar = deshacer, subir = rehacer. |
 
 Un «toque» cuenta como gesto solo si todos los dedos se apoyan casi a la vez, no se
 mueven y se levantan rápido; así apoyar la mano o reacomodar la tableta no deshace nada.
 
-**Menú rápido.** Botones grandes con tus herramientas y atajos, y además: borrador
-sí/no, tacto en la PC sí/no, cambiar de monitor, ajustes y desconectar. Para cambiar
-los botones: *Editar menú* (o *Menú rápido* en la pantalla de inicio). Cada botón
+**Rueda de herramientas.** Toca un icono para usarlo, o desliza el dedo hasta él y
+suéltalo (con el lápiz cerca, se ilumina el icono que tiene debajo). Un punto naranja
+marca lo que está activo: el borrador, el tacto apagado, la pantalla de la PC o una
+tecla mantenida. El botón del centro abre el menú de botones, y un toque fuera de la
+rueda la cierra. La rueda se corre sola para caber entera en la pantalla.
+
+- **Cambiar un icono:** mantenlo presionado (una ranura vacía, con «+», basta tocarla).
+  En *Qué hace* eliges una herramienta del perfil de tu programa, un botón de tu menú,
+  un atajo común, una función de Dopler (borrador, tacto, pantalla de la PC, monitor…)
+  o un atajo propio. En *Icono* eliges entre 200 iconos (dibujo, selección, capas,
+  vista, edición, color, teclado, formas y símbolos; con buscador) en cuatro estilos
+  (redondeado, relleno, contorno o dos tonos), un emoji o hasta 4 letras (como `F5`), y
+  su color.
+- **Rueda de 4 dedos** (pantalla de inicio, o *Editar rueda* en el menú de botones):
+  cuántas ranuras tiene cada anillo (interior de 1 a 6, exterior de 4 a 12), el tamaño,
+  el estilo de los iconos, la animación de abrir y cerrar, si se cierra al elegir, y
+  cargar la rueda de otro programa. Al elegir el perfil de un programa en *Ajustes*
+  también cambian la rueda y el menú de botones.
+
+**Menú de botones.** Botones grandes con tus herramientas y atajos, y además: borrador
+sí/no, tacto en la PC sí/no, cambiar de monitor, ajustes y desconectar. Se abre desde
+el centro de la rueda o con el botón Atrás. Para cambiar los botones: *Editar menú* (o
+*Menú de botones* en la pantalla de inicio). Cada botón (y cada icono de la rueda)
 manda un atajo (`b`, `mod+z`, `mod+shift+s`, `espacio`, `[`…; `mod` es Ctrl en Windows
 y Linux, y Cmd en Mac) o lo mantiene presionado hasta que lo vuelves a tocar (útil para
 Espacio = mover el lienzo).
@@ -175,7 +200,8 @@ del mouse de la PC.
 - *Ajustes → Pantalla de la PC*: activarla o no, y la calidad: **Rápida** (menos datos,
   para Wi-Fi lento), **Equilibrada** (la normal) o **Nítida** (más detalle en monitores
   4K; mejor por cable).
-- En el menú rápido, *Pantalla de la PC* la muestra u oculta al momento.
+- En el menú de botones, *Pantalla de la PC* la muestra u oculta al momento (también
+  puedes ponerla en la rueda).
 - Si Windows muestra la pantalla de bloqueo o un aviso de permisos (UAC), la imagen se
   pausa y vuelve sola. En Linux y macOS por ahora no se envía la pantalla
   (`--sin-pantalla` la desactiva también en Windows).
@@ -271,7 +297,7 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
   el programa en la PC (o espera a que diga «USB: … listo»).
 - **La PC dice «… no tiene la app Dopler»:** instala `dopler.apk` en la tableta.
 - **No se ve la pantalla de la PC:** se necesita Dopler 1.1 o más nueva en la PC y en la tableta, y la
-  PC con Windows. Revisa *Ajustes → Pantalla de la PC* y el menú rápido. Si la imagen va
+  PC con Windows. Revisa *Ajustes → Pantalla de la PC* y el menú de botones. Si la imagen va
   lenta por Wi-Fi, elige la calidad *Rápida* o usa el cable.
 - **La PC dice que la tableta «pide permiso»:** acepta el aviso de depuración USB en la tableta.
 - **El programa de la PC se queda «congelado»:** ya no pasa al hacer clic en su ventana;
@@ -279,10 +305,10 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
 - **No hay presión:** en la tableta, *Probar lápiz y gestos* debe mostrar que la presión
   cambia; en la PC, el programa de dibujo debe usar Windows Ink (sección 4).
 - **El lápiz no llega a las esquinas o los círculos salen ovalados:** en *Ajustes →
-  Zona activa* elige *Misma proporción que el monitor*, y en el menú rápido elige el
+  Zona activa* elige *Misma proporción que el monitor*, y en el menú de botones elige el
   monitor correcto (*Monitor ▸*).
-- **Se siente retraso por Wi-Fi:** usa el cable USB (o Wi-Fi de 5 GHz). El menú rápido
-  muestra la conexión y el tiempo de ida y vuelta.
+- **Se siente retraso por Wi-Fi:** usa el cable USB (o Wi-Fi de 5 GHz). El menú de
+  botones muestra la conexión y el tiempo de ida y vuelta.
 - **Gestos por accidente:** en *Ajustes → Gestos* baja la duración máxima del toque o
   cambia la acción de un gesto a *Nada*.
 
@@ -319,6 +345,11 @@ y el emparejamiento por PIN lleguen bien:
 DOPLER_SERVER=/tmp/dopler ./gradlew testDebugUnitTest
 ```
 
+Las pruebas de la rueda guardan capturas en `app/build/capturas-rueda/` (abriéndose,
+abierta, con un dedo encima y los editores). Los iconos de la rueda salen de
+`tools/iconos/iconos.txt`: para agregar uno, escribe su renglón y corre
+`python3 tools/iconos/generar_iconos.py`, que comprueba que exista en los cuatro estilos.
+
 El flujo `.github/workflows/dopler.yml` hace todo esto en cada cambio. Además prueba la
 inyección real del lápiz y del táctil en una máquina con Windows y compila para macOS.
 Al subir una etiqueta `dopler-vX.Y.Z` publica una versión con los ejecutables y el APK.
@@ -329,7 +360,7 @@ Al subir una etiqueta `dopler-vX.Y.Z` publica una versión con los ejecutables y
 dopler/
 ├── protocolo/   especificación del protocolo (PROTOCOLO.md) y vectores de prueba
 ├── pc/          programa de la PC (Go): red, emparejamiento, inyección por sistema
-└── android/     app de la tableta (Kotlin): entrada, palma, gestos, menú, ajustes
+└── android/     app de la tableta (Kotlin): entrada, palma, gestos, rueda, menú, ajustes
 ```
 
 ## 8. Privacidad y seguridad

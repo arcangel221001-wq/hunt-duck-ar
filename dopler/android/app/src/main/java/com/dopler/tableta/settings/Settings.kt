@@ -33,13 +33,38 @@ class Settings(private val p: SharedPreferences) {
         get() = MenuJson.decode(p.getString("menu", null)) ?: preset.items
         set(v) = put { putString("menu", MenuJson.encode(v)) }
 
-    /** Cambia de programa: atajos y menú vuelven a los del perfil. */
+    /** Cambia de programa: atajos, menú y rueda vuelven a los del perfil. */
     fun applyPreset(pr: Preset) = put {
         putString("preset", pr.id)
         putString("undo", pr.undo)
         putString("redo", pr.redo)
         putString("menu", MenuJson.encode(pr.items))
+        putString("wheel", WheelJson.encode(Wheels.forPreset(pr)))
     }
+
+    // --- Rueda de 4 dedos ---------------------------------------------------
+
+    var wheel: WheelConfig
+        get() = WheelJson.decode(p.getString("wheel", null)) ?: Wheels.forPreset(preset)
+        set(v) = put { putString("wheel", WheelJson.encode(v)) }
+
+    var wheelSize: WheelSize
+        get() = enumPref("wheel_size", WheelSize.MEDIUM)
+        set(v) = put { putString("wheel_size", v.name) }
+
+    var iconStyle: IconStyle
+        get() = enumPref("icon_style", IconStyle.ROUNDED)
+        set(v) = put { putString("icon_style", v.name) }
+
+    /** Animación al abrir y cerrar la rueda (sin ella aparece de golpe). */
+    var wheelAnimate: Boolean
+        get() = p.getBoolean("wheel_anim", true)
+        set(v) = put { putBoolean("wheel_anim", v) }
+
+    /** La rueda se cierra al elegir algo (si no, queda abierta para elegir más). */
+    var wheelCloseOnPick: Boolean
+        get() = p.getBoolean("wheel_close", true)
+        set(v) = put { putBoolean("wheel_close", v) }
 
     // --- Gestos y tacto ---------------------------------------------------
 
