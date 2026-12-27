@@ -194,6 +194,13 @@ class WheelTest {
         val old = WheelJson.decode("""{"v":1,"inner":[{"a":"keys:b","i":"icon:brush","c":-1092784,"n":"Pincel"}],"outer":[]}""")!!
         assertEquals(WheelSlot(Action.Keys("b"), SlotIcon.icon("brush"), "Pincel"), old.inner[0])
         assertFalse("\"c\"" in WheelJson.encode(old))
+        // Una ranura con el icono «Paleta» o «Colores» de 1.3.0 toma el icono de su acción (no un «?»).
+        for (id in listOf("palette", "color_lens")) {
+            assertNull(SlotIcon.decode("icon:$id"))
+            val w = WheelJson.decode("""{"v":1,"inner":[{"a":"keys:x","i":"icon:$id","n":"Colores"}],"outer":[]}""")!!
+            assertEquals(WheelSlot(Action.Keys("x"), Wheels.defaultIcon(Action.Keys("x")), "Colores"), w.inner[0])
+            assertTrue(WheelIcons.info(w.inner[0].icon.value) != null)
+        }
     }
 
     @Test

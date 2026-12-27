@@ -18,6 +18,12 @@ data class SlotIcon(val type: Type, val value: String) {
     companion object {
         const val MAX_TEXT = 4
 
+        /**
+         * Iconos que ya no están en la biblioteca: las paletas de colores, que
+         * quitó 1.3.1. Se leen como «sin icono» y la ranura toma el de su acción.
+         */
+        private val REMOVED_ICONS = setOf("palette", "color_lens")
+
         fun icon(id: String) = SlotIcon(Type.ICON, id)
 
         fun decode(s: String?): SlotIcon? {
@@ -26,7 +32,7 @@ data class SlotIcon(val type: Type, val value: String) {
             if (i <= 0 || i == s.length - 1) return null
             val v = s.substring(i + 1)
             return when (s.substring(0, i)) {
-                "icon" -> SlotIcon(Type.ICON, v.take(40))
+                "icon" -> if (v in REMOVED_ICONS) null else SlotIcon(Type.ICON, v.take(40))
                 "emoji" -> SlotIcon(Type.EMOJI, v.take(16))
                 "text" -> SlotIcon(Type.TEXT, v.take(MAX_TEXT))
                 else -> null
