@@ -6,29 +6,29 @@ import org.json.JSONObject
 
 /**
  * Lo que se ve en una ranura de la rueda: un icono de la biblioteca (por su
- * id, ver ui.icons.WheelIcons), un emoji o un texto corto, con su color.
+ * id, ver ui.icons.WheelIcons), un emoji o un texto corto. Los iconos y los
+ * textos se dibujan en blanco: la rueda no tiene paletas de colores.
  */
-data class SlotIcon(val type: Type, val value: String, val color: Int = WHITE) {
+data class SlotIcon(val type: Type, val value: String) {
     enum class Type(val key: String) { ICON("icon"), EMOJI("emoji"), TEXT("text") }
 
-    /** «icon:brush», «emoji:🎨», «text:Esc». El color se guarda aparte. */
+    /** «icon:brush», «emoji:⭐», «text:Esc». */
     fun encode(): String = "${type.key}:$value"
 
     companion object {
-        const val WHITE = -0x1 // 0xFFFFFFFF
         const val MAX_TEXT = 4
 
-        fun icon(id: String, color: Int = WHITE) = SlotIcon(Type.ICON, id, color)
+        fun icon(id: String) = SlotIcon(Type.ICON, id)
 
-        fun decode(s: String?, color: Int = WHITE): SlotIcon? {
+        fun decode(s: String?): SlotIcon? {
             if (s.isNullOrBlank()) return null
             val i = s.indexOf(':')
             if (i <= 0 || i == s.length - 1) return null
             val v = s.substring(i + 1)
             return when (s.substring(0, i)) {
-                "icon" -> SlotIcon(Type.ICON, v.take(40), color)
-                "emoji" -> SlotIcon(Type.EMOJI, v.take(16), color)
-                "text" -> SlotIcon(Type.TEXT, v.take(MAX_TEXT), color)
+                "icon" -> SlotIcon(Type.ICON, v.take(40))
+                "emoji" -> SlotIcon(Type.EMOJI, v.take(16))
+                "text" -> SlotIcon(Type.TEXT, v.take(MAX_TEXT))
                 else -> null
             }
         }
@@ -92,7 +92,7 @@ object WheelJson {
         val arr = JSONArray()
         for (s in list) {
             val o = JSONObject().put("a", s.action.encode())
-            if (!s.isEmpty) o.put("i", s.icon.encode()).put("c", s.icon.color).put("n", s.name)
+            if (!s.isEmpty) o.put("i", s.icon.encode()).put("n", s.name)
             arr.put(o)
         }
         return arr
@@ -119,8 +119,8 @@ object WheelJson {
             out += if (o == null || action == Action.None || action == Action.Menu) {
                 WheelSlot.EMPTY
             } else {
-                val color = o.optInt("c", SlotIcon.WHITE)
-                val icon = SlotIcon.decode(o.optString("i"), color) ?: Wheels.defaultIcon(action).copy(color = color)
+                // El color que guardaba Dopler 1.3.0 («c») ya no se usa.
+                val icon = SlotIcon.decode(o.optString("i")) ?: Wheels.defaultIcon(action)
                 WheelSlot(action, icon, o.optString("n").trim().take(40))
             }
         }

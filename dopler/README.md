@@ -13,8 +13,8 @@ puede mostrar la pantalla de la PC, para dibujar viendo el lienzo bajo el lápiz
   rueda de herramientas**. Puedes cambiar lo que hace cada uno.
 - **Rueda de herramientas:** se abre donde tocaste con los 4 dedos, con dos anillos de
   iconos; tocas uno (o deslizas hasta él y sueltas) para cambiar de herramienta o mandar
-  un atajo. Manteniendo presionado un icono eliges qué hace y cómo se ve: 200
-  iconos en 4 estilos, emoji o texto, en 16 colores.
+  un atajo. Manteniendo presionado un icono eliges qué hace y cómo se ve: 198
+  iconos en 4 estilos, un emoji o un texto corto.
 - **Menú de botones personalizable:** botones con herramientas y atajos (pincel, borrador,
   zoom, capas, guardar…). Incluye perfiles para Photoshop, Krita, Clip Studio Paint,
   MediBang y GIMP, que también arman la rueda.
@@ -164,10 +164,10 @@ rueda la cierra. La rueda se corre sola para caber entera en la pantalla.
 - **Cambiar un icono:** mantenlo presionado (una ranura vacía, con «+», basta tocarla).
   En *Qué hace* eliges una herramienta del perfil de tu programa, un botón de tu menú,
   un atajo común, una función de Dopler (borrador, tacto, pantalla de la PC, monitor…)
-  o un atajo propio. En *Icono* eliges entre 200 iconos (dibujo, selección, capas,
+  o un atajo propio. En *Icono* eliges entre 198 iconos (dibujo, selección, capas,
   vista, edición, color, teclado, formas y símbolos; con buscador) en cuatro estilos
-  (redondeado, relleno, contorno o dos tonos), un emoji o hasta 4 letras (como `F5`), y
-  su color.
+  (redondeado, relleno, contorno o dos tonos), un emoji o hasta 4 letras (como `F5`).
+  Los iconos y las letras van en blanco: la rueda no tiene paletas de colores.
 - **Rueda de 4 dedos** (pantalla de inicio, o *Editar rueda* en el menú de botones):
   cuántas ranuras tiene cada anillo (interior de 1 a 6, exterior de 4 a 12), el tamaño,
   el estilo de los iconos, la animación de abrir y cerrar, si se cierra al elegir, y

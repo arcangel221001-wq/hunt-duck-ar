@@ -147,8 +147,6 @@ internal val iconList: List<IconInfo> = listOf(
     IconInfo("settings", "Ajustes", IconCat.EDIT, "engrane configuracion opciones"),
     IconInfo("tune", "Niveles", IconCat.EDIT, "ajustes imagen controles curvas"),
     IconInfo("filter", "Filtros", IconCat.EDIT, "efecto"),
-    IconInfo("palette", "Paleta", IconCat.COLOR, "colores pintura"),
-    IconInfo("color_lens", "Colores", IconCat.COLOR, "paleta pintura"),
     IconInfo("swap_colors", "Intercambiar colores", IconCat.COLOR, "cambiar alternar"),
     IconInfo("swap_vertical", "Intercambiar (vertical)", IconCat.COLOR, "cambiar"),
     IconInfo("default_colors", "Colores por defecto", IconCat.COLOR, "blanco negro restablecer"),
@@ -350,8 +348,6 @@ internal fun materialIcon(id: String, s: IconStyle): ImageVector? = when (id) {
     "settings" -> when (s) { IconStyle.FILLED -> Icons.Filled.Settings; IconStyle.OUTLINED -> Icons.Outlined.Settings; IconStyle.ROUNDED -> Icons.Rounded.Settings; IconStyle.TWO_TONE -> Icons.TwoTone.Settings }
     "tune" -> when (s) { IconStyle.FILLED -> Icons.Filled.Tune; IconStyle.OUTLINED -> Icons.Outlined.Tune; IconStyle.ROUNDED -> Icons.Rounded.Tune; IconStyle.TWO_TONE -> Icons.TwoTone.Tune }
     "filter" -> when (s) { IconStyle.FILLED -> Icons.Filled.Filter; IconStyle.OUTLINED -> Icons.Outlined.Filter; IconStyle.ROUNDED -> Icons.Rounded.Filter; IconStyle.TWO_TONE -> Icons.TwoTone.Filter }
-    "palette" -> when (s) { IconStyle.FILLED -> Icons.Filled.Palette; IconStyle.OUTLINED -> Icons.Outlined.Palette; IconStyle.ROUNDED -> Icons.Rounded.Palette; IconStyle.TWO_TONE -> Icons.TwoTone.Palette }
-    "color_lens" -> when (s) { IconStyle.FILLED -> Icons.Filled.ColorLens; IconStyle.OUTLINED -> Icons.Outlined.ColorLens; IconStyle.ROUNDED -> Icons.Rounded.ColorLens; IconStyle.TWO_TONE -> Icons.TwoTone.ColorLens }
     "swap_colors" -> when (s) { IconStyle.FILLED -> Icons.Filled.SwapHoriz; IconStyle.OUTLINED -> Icons.Outlined.SwapHoriz; IconStyle.ROUNDED -> Icons.Rounded.SwapHoriz; IconStyle.TWO_TONE -> Icons.TwoTone.SwapHoriz }
     "swap_vertical" -> when (s) { IconStyle.FILLED -> Icons.Filled.SwapVert; IconStyle.OUTLINED -> Icons.Outlined.SwapVert; IconStyle.ROUNDED -> Icons.Rounded.SwapVert; IconStyle.TWO_TONE -> Icons.TwoTone.SwapVert }
     "default_colors" -> when (s) { IconStyle.FILLED -> Icons.Filled.FormatColorReset; IconStyle.OUTLINED -> Icons.Outlined.FormatColorReset; IconStyle.ROUNDED -> Icons.Rounded.FormatColorReset; IconStyle.TWO_TONE -> Icons.TwoTone.FormatColorReset }

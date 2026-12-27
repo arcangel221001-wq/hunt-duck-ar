@@ -113,8 +113,6 @@ search|Search|Buscar|EDIT|lupa
 settings|Settings|Ajustes|EDIT|engrane configuracion opciones
 tune|Tune|Niveles|EDIT|ajustes imagen controles curvas
 filter|Filter|Filtros|EDIT|efecto
-palette|Palette|Paleta|COLOR|colores pintura
-color_lens|ColorLens|Colores|COLOR|paleta pintura
 swap_colors|SwapHoriz|Intercambiar colores|COLOR|cambiar alternar
 swap_vertical|SwapVert|Intercambiar (vertical)|COLOR|cambiar
 default_colors|FormatColorReset|Colores por defecto|COLOR|blanco negro restablecer

@@ -123,8 +123,8 @@ class WheelScreenshotTest {
     @Test
     fun wheelOverADrawing() {
         val wheel = Wheels.forPreset(Presets.PHOTOSHOP)
-            .with(SlotRef(Ring.OUTER, 6), WheelSlot(Action.Keys("x"), SlotIcon(SlotIcon.Type.EMOJI, "🎨"), "Intercambiar colores"))
-            .with(SlotRef(Ring.OUTER, 7), WheelSlot(Action.Keys("f5"), SlotIcon(SlotIcon.Type.TEXT, "F5", 0xFF29B6F6.toInt()), "Pinceles"))
+            .with(SlotRef(Ring.OUTER, 6), WheelSlot(Action.Keys("x"), SlotIcon(SlotIcon.Type.EMOJI, "⭐"), "Favorito"))
+            .with(SlotRef(Ring.OUTER, 7), WheelSlot(Action.Keys("f5"), SlotIcon(SlotIcon.Type.TEXT, "F5"), "Pinceles"))
             .with(SlotRef(Ring.OUTER, 3), WheelSlot.EMPTY)
         val ctl = Robolectric.buildActivity(WheelEditorActivity::class.java).setup()
         try {
@@ -202,12 +202,13 @@ class WheelScreenshotTest {
             val a = ctl.get()
             idle(800)
             save(a.window.decorView, "4-pantalla-rueda.png")
-            val slot = Wheels.forPreset(Presets.PHOTOSHOP).inner[0]
+            val brush = Wheels.forPreset(Presets.PHOTOSHOP).inner[0]
+            var slot by mutableStateOf(brush)
             var icon by mutableStateOf(false)
             a.setContent {
                 DoplerTheme {
                     Box(Modifier.fillMaxSize().background(Color(0xFF12121A))) {
-                        key(icon) {
+                        key(icon, slot) {
                             SlotEditor(
                                 initial = slot,
                                 where = "Anillo interior · ranura 1",
@@ -230,6 +231,10 @@ class WheelScreenshotTest {
             icon = true
             idle(300)
             save(a.window.decorView, "6-editar-icono.png")
+            // Una ranura con emoji abre en la pestaña «Emoji» (sin muestras de colores).
+            slot = brush.copy(icon = SlotIcon(SlotIcon.Type.EMOJI, "⭐"))
+            idle(300)
+            save(a.window.decorView, "7-editar-emoji.png")
         } finally {
             ctl.pause().stop().destroy()
         }

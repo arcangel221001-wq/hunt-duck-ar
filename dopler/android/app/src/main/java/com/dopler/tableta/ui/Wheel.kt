@@ -371,7 +371,7 @@ private fun NamePill(
 /** Un icono de ranura: de la biblioteca, emoji o texto corto. */
 @Composable
 fun SlotGlyph(icon: SlotIcon, style: IconStyle, size: Dp, modifier: Modifier = Modifier, description: String? = null) {
-    val color = Color(icon.color)
+    val color = Color.White
     when (icon.type) {
         SlotIcon.Type.ICON -> {
             val v = WheelIcons.vector(icon.value, style)

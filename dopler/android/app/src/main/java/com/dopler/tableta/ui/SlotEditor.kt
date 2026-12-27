@@ -1,6 +1,5 @@
 package com.dopler.tableta.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -62,31 +60,14 @@ import com.dopler.tableta.settings.Wheels
 import com.dopler.tableta.ui.icons.IconCat
 import com.dopler.tableta.ui.icons.WheelIcons
 
-/** Colores para los iconos y textos de la rueda. */
-val WheelColors: List<Pair<String, Int>> = listOf(
-    "Blanco" to 0xFFFFFFFF.toInt(),
-    "Coral" to 0xFFFF8A65.toInt(),
-    "Rojo" to 0xFFEF5350.toInt(),
-    "Naranja" to 0xFFFFA726.toInt(),
-    "Ámbar" to 0xFFFFCA28.toInt(),
-    "Amarillo" to 0xFFFFEE58.toInt(),
-    "Lima" to 0xFFD4E157.toInt(),
-    "Verde" to 0xFF66BB6A.toInt(),
-    "Verde azulado" to 0xFF26A69A.toInt(),
-    "Cian" to 0xFF26C6DA.toInt(),
-    "Celeste" to 0xFF29B6F6.toInt(),
-    "Índigo" to 0xFF7986CB.toInt(),
-    "Morado" to 0xFFAB47BC.toInt(),
-    "Rosa" to 0xFFEC407A.toInt(),
-    "Café" to 0xFFA1887F.toInt(),
-    "Gris" to 0xFFBDBDBD.toInt(),
-)
-
-/** Emoji para las ranuras (además se puede escribir cualquier otro). */
+/**
+ * Emoji para las ranuras (además se puede escribir cualquier otro). Sin paletas
+ * ni muestras de colores (círculos, cuadros o corazones de colores).
+ */
 val WheelEmoji: List<String> = (
-    "🎨 🖌️ ✏️ 🖊️ 🖍️ ✒️ 📝 📐 📏 ✂️ 🧽 🪣 💧 🔍 🔎 🗑️ 💾 📁 📂 🖼️ 📷 🎞️ 🧩 🔒 🔓 ⚙️ 🛠️ 🔧 🔨 🧲 " +
-        "⭐ 🌟 ✨ ⚡ 🔥 💥 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🟥 🟦 🟩 🟨 ⬛ ⬜ " +
-        "🔺 🔻 🔶 🔷 ➕ ➖ ✖️ ✔️ ❌ ⭕ ❓ ❗ 💡 🌙 ☀️ ☁️ 🌈 🌸 🌿 🍀 🌊 🐱 🐶 🦊 🐼 🐸 🦋 👀 👆 ✋ " +
+    "🖌️ ✏️ 🖊️ 🖍️ ✒️ 📝 📐 📏 ✂️ 🧽 🪣 💧 🔍 🔎 🗑️ 💾 📁 📂 🖼️ 📷 🎞️ 🧩 🔒 🔓 ⚙️ 🛠️ 🔧 🔨 🧲 " +
+        "⭐ 🌟 ✨ ⚡ 🔥 💥 ❤️ " +
+        "🔺 🔻 🔶 🔷 ➕ ➖ ✖️ ✔️ ❌ ⭕ ❓ ❗ 💡 🌙 ☀️ ☁️ 🌸 🌿 🍀 🌊 🐱 🐶 🦊 🐼 🐸 🦋 👀 👆 ✋ " +
         "👌 👍 🙌 😀 😎 🤔 😴 🎯 🎲 🎵 🚀 💎 🏠 🔄 ↩️ ↪️ ⬆️ ⬇️ ⬅️ ➡️"
     ).split(' ').filter { it.isNotBlank() }
 
@@ -133,7 +114,7 @@ fun SlotEditor(
     fun choose(m: MenuItem) {
         action = m.action
         if (!nameTouched) name = m.label
-        if (!iconTouched) icon = (SlotIcon.decode(m.icon) ?: Wheels.defaultIcon(m.action)).copy(color = icon.color)
+        if (!iconTouched) icon = SlotIcon.decode(m.icon) ?: Wheels.defaultIcon(m.action)
     }
 
     Scrim(onClick = onCancel) {
@@ -178,7 +159,7 @@ fun SlotEditor(
                             ActionPicker(action, presetName, presetItems, menuItems, os, style, ::choose) { a, pretty ->
                                 action = a
                                 if (!nameTouched) name = pretty
-                                if (!iconTouched) icon = SlotIcon.icon("keyboard", icon.color)
+                                if (!iconTouched) icon = SlotIcon.icon("keyboard")
                             }
                         } else {
                             IconPicker(icon, style, onStyle) {
@@ -341,22 +322,6 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in IconTab.entries) FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) })
         }
-        if (tab != IconTab.EMOJI) {
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(WheelColors) { (label, argb) ->
-                    val selected = icon.color == argb
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .border(BorderStroke(if (selected) 3.dp else 1.dp, if (selected) Coral else Color(0x55FFFFFF)), CircleShape)
-                            .padding(5.dp)
-                            .background(Color(argb), CircleShape)
-                            .clickable(onClickLabel = label) { onIcon(icon.copy(color = argb)) },
-                    )
-                }
-            }
-        }
         Spacer(Modifier.height(8.dp))
         when (tab) {
             IconTab.ICONS -> {
@@ -386,19 +351,21 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
                 ) {
                     items(found, key = { it.id }) { info ->
                         val selected = icon.type == SlotIcon.Type.ICON && icon.value == info.id
-                        Choice(selected, onClick = { onIcon(SlotIcon(SlotIcon.Type.ICON, info.id, icon.color)) }) {
-                            SlotGlyph(SlotIcon(SlotIcon.Type.ICON, info.id, icon.color), style, 28.dp, description = info.name)
+                        Choice(selected, onClick = { onIcon(SlotIcon(SlotIcon.Type.ICON, info.id)) }) {
+                            SlotGlyph(SlotIcon(SlotIcon.Type.ICON, info.id), style, 28.dp, description = info.name)
                         }
                     }
                 }
             }
             IconTab.EMOJI -> {
+                // Solo los que la letra de esta tableta sabe dibujar (los nuevos faltan en Android viejos).
+                val emoji = remember { android.graphics.Paint().let { paint -> WheelEmoji.filter { paint.hasGlyph(it) } } }
                 var other by remember { mutableStateOf(if (icon.type == SlotIcon.Type.EMOJI && icon.value !in WheelEmoji) icon.value else "") }
                 OutlinedTextField(
                     value = other,
                     onValueChange = {
                         other = firstGrapheme(it)
-                        if (other.isNotEmpty()) onIcon(SlotIcon(SlotIcon.Type.EMOJI, other, icon.color))
+                        if (other.isNotEmpty()) onIcon(SlotIcon(SlotIcon.Type.EMOJI, other))
                     },
                     label = { Text("Otro emoji (escríbelo o pégalo)") },
                     singleLine = true,
@@ -410,8 +377,8 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(WheelEmoji) { e ->
-                        Choice(icon.type == SlotIcon.Type.EMOJI && icon.value == e, onClick = { onIcon(SlotIcon(SlotIcon.Type.EMOJI, e, icon.color)) }) {
+                    items(emoji) { e ->
+                        Choice(icon.type == SlotIcon.Type.EMOJI && icon.value == e, onClick = { onIcon(SlotIcon(SlotIcon.Type.EMOJI, e)) }) {
                             SlotGlyph(SlotIcon(SlotIcon.Type.EMOJI, e), style, 30.dp)
                         }
                     }
@@ -423,7 +390,7 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
                     value = text,
                     onValueChange = {
                         text = it.replace("\n", "").take(SlotIcon.MAX_TEXT)
-                        if (text.isNotBlank()) onIcon(SlotIcon(SlotIcon.Type.TEXT, text.trim(), icon.color))
+                        if (text.isNotBlank()) onIcon(SlotIcon(SlotIcon.Type.TEXT, text.trim()))
                     },
                     label = { Text("Texto (hasta ${SlotIcon.MAX_TEXT} letras: Esc, F5, 1:1…)") },
                     singleLine = true,
@@ -434,7 +401,7 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
                     for (t in listOf("Esc", "F5", "1:1", "Tab", "Supr", "A", "B", "1", "2", "3", "+", "−", "?", "!")) {
                         FilterChip(selected = icon.type == SlotIcon.Type.TEXT && icon.value == t, onClick = {
                             text = t
-                            onIcon(SlotIcon(SlotIcon.Type.TEXT, t, icon.color))
+                            onIcon(SlotIcon(SlotIcon.Type.TEXT, t))
                         }, label = { Text(t) })
                     }
                 }

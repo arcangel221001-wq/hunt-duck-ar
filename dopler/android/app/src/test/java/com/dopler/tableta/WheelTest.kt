@@ -17,7 +17,6 @@ import com.dopler.tableta.settings.WheelSize
 import com.dopler.tableta.settings.WheelSlot
 import com.dopler.tableta.settings.Wheels
 import com.dopler.tableta.ui.WheelGeometry
-import com.dopler.tableta.ui.WheelColors
 import com.dopler.tableta.ui.WheelEmoji
 import com.dopler.tableta.ui.firstGrapheme
 import com.dopler.tableta.ui.icons.IconCat
@@ -48,11 +47,11 @@ class WheelTest {
     private val sample = WheelConfig(
         inner = listOf(
             WheelSlot(Action.Keys("b"), SlotIcon.icon("brush"), "Pincel"),
-            WheelSlot(Action.Hold("espacio"), SlotIcon(SlotIcon.Type.EMOJI, "✋", SlotIcon.WHITE), "Mano"),
-            WheelSlot(Action.EraserToggle, SlotIcon.icon("eraser", 0xFFEF5350.toInt()), "Borrador"),
+            WheelSlot(Action.Hold("espacio"), SlotIcon(SlotIcon.Type.EMOJI, "✋"), "Mano"),
+            WheelSlot(Action.EraserToggle, SlotIcon.icon("eraser"), "Borrador"),
         ),
         outer = listOf(
-            WheelSlot(Action.Keys("mod+shift+alt+n"), SlotIcon(SlotIcon.Type.TEXT, "Capa", 0xFF29B6F6.toInt()), "Nueva capa"),
+            WheelSlot(Action.Keys("mod+shift+alt+n"), SlotIcon(SlotIcon.Type.TEXT, "Capa"), "Nueva capa"),
             WheelSlot.EMPTY,
             WheelSlot(Action.Undo, SlotIcon.icon("undo"), "Deshacer"),
             WheelSlot(Action.Grid, SlotIcon.icon("grid_menu"), "Menú"),
@@ -97,7 +96,7 @@ class WheelTest {
     @Test
     fun slotIconCodes() {
         assertEquals("icon:brush", SlotIcon.icon("brush").encode())
-        assertEquals(SlotIcon(SlotIcon.Type.EMOJI, "🎨"), SlotIcon.decode("emoji:🎨"))
+        assertEquals(SlotIcon(SlotIcon.Type.EMOJI, "⭐"), SlotIcon.decode("emoji:⭐"))
         assertEquals(SlotIcon(SlotIcon.Type.TEXT, "1:1"), SlotIcon.decode("text:1:1"))
         assertNull(SlotIcon.decode("icon:"))
         assertNull(SlotIcon.decode("brush"))
@@ -184,11 +183,22 @@ class WheelTest {
     }
 
     @Test
-    fun colorsAndEmoji() {
-        assertEquals(16, WheelColors.size)
-        assertEquals(SlotIcon.WHITE, WheelColors[0].second)
-        assertEquals(WheelColors.size, WheelColors.map { it.second }.toSet().size)
-        assertTrue(WheelEmoji.size >= 90)
+    fun noColorPalettes() {
+        // La rueda no tiene paletas de colores: ni iconos de paleta ni muestras de color entre los emoji.
+        for (id in listOf("palette", "color_lens")) assertNull("icono de paleta: $id", WheelIcons.info(id))
+        assertTrue(WheelIcons.search("paleta").isEmpty())
+        for (e in "🎨 🌈 🔴 🟠 🟡 🟢 🔵 🟣 ⚫ ⚪ 🟤 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ 🧡 💛 💚 💙 💜 🖤 🤍 🤎".split(' ')) {
+            assertFalse("emoji de color: $e", e in WheelEmoji)
+        }
+        // Una rueda guardada con colores (Dopler 1.3.0) se lee igual, sin ellos: todo en blanco.
+        val old = WheelJson.decode("""{"v":1,"inner":[{"a":"keys:b","i":"icon:brush","c":-1092784,"n":"Pincel"}],"outer":[]}""")!!
+        assertEquals(WheelSlot(Action.Keys("b"), SlotIcon.icon("brush"), "Pincel"), old.inner[0])
+        assertFalse("\"c\"" in WheelJson.encode(old))
+    }
+
+    @Test
+    fun emoji() {
+        assertTrue(WheelEmoji.size >= 80)
         assertEquals(WheelEmoji.size, WheelEmoji.toSet().size)
         for (e in WheelEmoji) assertEquals(e, firstGrapheme(e))
         assertEquals("👍🏽", firstGrapheme(" 👍🏽 y más"))
