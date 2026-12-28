@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/asn1"
@@ -251,17 +252,66 @@ func TestTLVLongLengths(t *testing.T) {
 	}
 }
 
-func TestCatalogMembers(t *testing.T) {
-	n, err := catalogMembers(fakeCatalog(t))
-	if err != nil || n != 1 {
-		t.Fatalf("miembros: %d, %v", n, err)
+// fakeCatalogWith arma un catálogo sin firmar con un miembro por resumen,
+// como los de Windows: cada miembro lleva su DigestInfo dentro del atributo
+// SPC_INDIRECT_DATA.
+func fakeCatalogWith(t *testing.T, digests ...[]byte) []byte {
+	t.Helper()
+	var members [][]byte
+	for _, d := range digests {
+		alg := oidSHA256
+		if len(d) == 20 {
+			alg = oidSHA1
+		}
+		indirect := tlv(0x30,
+			tlv(0x30, mustOID(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 2, 1, 25}), tlv(0xA2, tlv(0x80, []byte("x")))),
+			tlv(0x30, tlv(0x30, mustOID(alg), []byte{0x05, 0x00}), tlv(0x04, d)),
+		)
+		members = append(members, tlv(0x30,
+			tlv(0x04, []byte("tag")),
+			tlv(0x31, attribute(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 2, 1, 4}, indirect)),
+		))
 	}
+	utc, _ := asn1.Marshal(time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC))
+	ctl := tlv(0x30,
+		tlv(0x30, mustOID(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 12, 1, 1})),
+		tlv(0x04, bytes.Repeat([]byte{1}, 16)),
+		utc,
+		tlv(0x30, mustOID(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 311, 12, 1, 2}), []byte{0x05, 0x00}),
+		tlv(0x30, members...),
+	)
+	sd := tlv(0x30, []byte{0x02, 0x01, 0x01}, tlv(0x31), tlv(0x30, mustOID(oidCTL), tlv(0xA0, ctl)), tlv(0x31))
+	return tlv(0x30, mustOID(oidSignedData), tlv(0xA0, sd))
+}
+
+func TestCheckCatalogOnly(t *testing.T) {
+	inf := INF()
+	s256 := sha256.Sum256(inf)
+	s1 := sha1.Sum(inf)
+	other := sha256.Sum256([]byte("otro archivo"))
+
+	if err := checkCatalogOnly(fakeCatalogWith(t, s256[:]), inf); err != nil {
+		t.Fatalf("solo el INF: %v", err)
+	}
+	if err := checkCatalogOnly(fakeCatalogWith(t, s1[:], s256[:]), inf); err != nil {
+		t.Fatalf("INF con SHA-1 y SHA-256: %v", err)
+	}
+	if err := checkCatalogOnly(fakeCatalogWith(t, s256[:], other[:]), inf); err == nil {
+		t.Fatal("se aceptó un catálogo con otro archivo")
+	}
+	if err := checkCatalogOnly(fakeCatalogWith(t, s1[:]), inf); err == nil {
+		t.Fatal("se aceptó un catálogo sin el SHA-256 del INF")
+	}
+	if err := checkCatalogOnly(fakeCatalogWith(t), inf); err == nil {
+		t.Fatal("se aceptó un catálogo vacío")
+	}
+	// Firmado sigue igual.
 	s := newTestSigner(t)
-	signed, err := s.SignCatalog(fakeCatalog(t))
+	signed, err := s.SignCatalog(fakeCatalogWith(t, s256[:]))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := catalogMembers(signed); err != nil || n != 1 {
-		t.Fatalf("firmado: %d, %v", n, err)
+	if err := checkCatalogOnly(signed, inf); err != nil {
+		t.Fatalf("firmado: %v", err)
 	}
 }

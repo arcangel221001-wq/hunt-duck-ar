@@ -5,6 +5,7 @@ package usbdriver
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,11 +102,12 @@ func buildSignedPackage(t *testing.T, dir string) (catPath string, s *Signer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := catalogMembers(cat)
+	digests, err := catalogDigests(cat)
 	sum := sha256.Sum256(inf)
-	t.Logf("catálogo de Windows: %d bytes, %d archivo(s), con el resumen del INF: %v", len(cat), n, bytes.Contains(cat, sum[:]))
-	if err != nil || n != 1 || !bytes.Contains(cat, sum[:]) {
-		t.Fatalf("catálogo inesperado: %d archivos, %v", n, err)
+	t.Logf("catálogo de Windows: %d bytes, resúmenes %x, con el SHA-256 del INF: %v", len(cat), digests, bytes.Contains(cat, sum[:]))
+	t.Logf("catálogo (base64): %s", base64.StdEncoding.EncodeToString(cat))
+	if err := checkCatalogOnly(cat, inf); err != nil {
+		t.Fatalf("catálogo inesperado: %v", err)
 	}
 	s, err = NewSigner(time.Now())
 	if err != nil {

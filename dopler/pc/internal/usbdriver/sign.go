@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -230,40 +231,102 @@ func tlv(tag byte, parts ...[]byte) []byte {
 	return out
 }
 
-// catalogMembers cuenta los archivos de un catálogo (los «sujetos de
-// confianza» de su lista). Así se comprueba que el catálogo que se va a
-// firmar tiene solo el INF de Dopler y nada que alguien haya agregado.
-func catalogMembers(cat []byte) (int, error) {
+var oidSHA1 = asn1.ObjectIdentifier{1, 3, 14, 3, 2, 26}
+
+// catalogDigests devuelve todos los resúmenes de archivos que hay en la lista
+// del catálogo (cada DigestInfo: SEQUENCE { algoritmo SHA-1 o SHA-256, OCTET
+// STRING }), estén donde estén. Así se comprueba que el catálogo que se va a
+// firmar no da por buenos otros archivos además del INF de Dopler.
+func catalogDigests(cat []byte) ([][]byte, error) {
 	_, digested, err := catalogContent(cat)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	// CTL ::= SEQUENCE { version INTEGER OPTIONAL, subjectUsage SEQUENCE,
-	//   listIdentifier OCTET STRING OPTIONAL, sequenceNumber INTEGER OPTIONAL,
-	//   thisUpdate Time, nextUpdate Time OPTIONAL, subjectAlgorithm SEQUENCE,
-	//   trustedSubjects SEQUENCE OF TrustedSubject OPTIONAL, [0] extensions }
-	seqs := 0
-	for rest := digested; len(rest) > 0; {
-		var el asn1.RawValue
-		var err error
-		if rest, err = asn1.Unmarshal(rest, &el); err != nil {
-			return 0, fmt.Errorf("lista del catálogo ilegible: %w", err)
+	var out [][]byte
+	var walk func(b []byte, depth int) error
+	walk = func(b []byte, depth int) error {
+		if depth > 32 {
+			return errors.New("lista del catálogo demasiado anidada")
 		}
-		if el.Class != asn1.ClassUniversal || el.Tag != asn1.TagSequence {
-			continue
-		}
-		seqs++
-		if seqs < 3 {
-			continue // subjectUsage y subjectAlgorithm
-		}
-		n := 0
-		for subj := el.Bytes; len(subj) > 0; n++ {
-			var s asn1.RawValue
-			if subj, err = asn1.Unmarshal(subj, &s); err != nil {
-				return 0, fmt.Errorf("miembro del catálogo ilegible: %w", err)
+		for len(b) > 0 {
+			var el asn1.RawValue
+			var err error
+			if b, err = asn1.Unmarshal(b, &el); err != nil {
+				return fmt.Errorf("lista del catálogo ilegible: %w", err)
+			}
+			if !el.IsCompound {
+				// Un OCTET STRING puede llevar una estructura adentro: se
+				// revisa si se lee entera (si no, son datos y no importa).
+				if el.Class == asn1.ClassUniversal && el.Tag == asn1.TagOctetString && len(el.Bytes) > 0 && el.Bytes[0] == 0x30 {
+					saved := len(out)
+					if walk(el.Bytes, depth+1) != nil {
+						out = out[:saved]
+					}
+				}
+				continue
+			}
+			if d, ok := digestInfo(el); ok {
+				out = append(out, d)
+				continue
+			}
+			// Los valores de los atributos van dentro de SET, SEQUENCE o
+			// etiquetas de contexto.
+			if err := walk(el.Bytes, depth+1); err != nil {
+				return err
 			}
 		}
-		return n, nil
+		return nil
 	}
-	return 0, nil
+	if err := walk(digested, 0); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// digestInfo reconoce un DigestInfo de SHA-1 o SHA-256.
+func digestInfo(el asn1.RawValue) ([]byte, bool) {
+	if el.Class != asn1.ClassUniversal || el.Tag != asn1.TagSequence {
+		return nil, false
+	}
+	var di struct {
+		Alg struct {
+			Algorithm  asn1.ObjectIdentifier
+			Parameters asn1.RawValue `asn1:"optional"`
+		}
+		Digest []byte
+	}
+	if rest, err := asn1.Unmarshal(el.FullBytes, &di); err != nil || len(rest) != 0 {
+		return nil, false
+	}
+	switch {
+	case di.Alg.Algorithm.Equal(oidSHA256) && len(di.Digest) == 32,
+		di.Alg.Algorithm.Equal(oidSHA1) && len(di.Digest) == 20:
+		return di.Digest, true
+	}
+	return nil, false
+}
+
+// checkCatalogOnly comprueba que el catálogo solo da por bueno el archivo
+// data (con su resumen SHA-256, y si está, también con el SHA-1).
+func checkCatalogOnly(cat, data []byte) error {
+	digests, err := catalogDigests(cat)
+	if err != nil {
+		return err
+	}
+	s256 := sha256.Sum256(data)
+	s1 := sha1.Sum(data)
+	found := false
+	for _, d := range digests {
+		switch {
+		case bytes.Equal(d, s256[:]):
+			found = true
+		case bytes.Equal(d, s1[:]):
+		default:
+			return fmt.Errorf("el catálogo trae otro archivo (resumen %x)", d)
+		}
+	}
+	if !found {
+		return fmt.Errorf("el catálogo no trae el INF de Dopler (%d resúmenes)", len(digests))
+	}
+	return nil
 }

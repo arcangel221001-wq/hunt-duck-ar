@@ -3,9 +3,7 @@
 package usbdriver
 
 import (
-	"bytes"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
@@ -259,11 +257,10 @@ func adminInstall() error {
 	if err != nil {
 		return step(exitCatalog, err)
 	}
-	// El catálogo debe tener solo el INF de Dopler (y no otra cosa que se
-	// pudiera colar antes de firmar).
-	sum := sha256.Sum256(inf)
-	if n, err := catalogMembers(cat); err != nil || n != 1 || !bytes.Contains(cat, sum[:]) {
-		return step(exitCatalog, fmt.Errorf("el catálogo no es el esperado (%d archivos, %v)", n, err))
+	// El catálogo debe dar por bueno solo el INF de Dopler (y no otra cosa
+	// que se pudiera colar antes de firmar).
+	if err := checkCatalogOnly(cat, inf); err != nil {
+		return step(exitCatalog, err)
 	}
 
 	signer, err := NewSigner(time.Now())
