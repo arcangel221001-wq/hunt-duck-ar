@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.os.SystemClock
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.arcangel221001wq.trazo.engine.DocInfo
+import java.io.File
 import java.util.concurrent.Future
 import kotlin.math.roundToInt
 
@@ -20,7 +21,8 @@ internal class Documents(private val m: AppModel) {
     /** Hay un dibujo abierto en el lienzo. */
     private var inside = false
     /** Se está guardando para salir. */
-    private var leaving = false
+    var leaving = false
+        private set
     /** Se está abriendo otro. */
     private var opening = false
     /** Cuenta los cambios del dibujo abierto: así se sabe si lo que se guardó es lo último. */
@@ -140,8 +142,8 @@ internal class Documents(private val m: AppModel) {
 
     // ---------- entrar en un dibujo ----------
 
-    /** Sale del de ahora y abre otro con [run]. [fresh]: todavía no está en el disco. */
-    private fun enter(label: String?, failed: String, fresh: Boolean, run: () -> List<String>) {
+    /** Sale del de ahora y abre otro con [run]. */
+    private fun enter(label: String?, failed: String, run: () -> Store.Entry) {
         // sin OpenGL no se puede abrir nada: la pantalla ya dice por qué
         if (m.rt.failed != null) { m.busy = null; return }
         val from = m.doc?.id?.takeIf { inside }
@@ -152,7 +154,7 @@ internal class Documents(private val m: AppModel) {
             m.onDisk(run) { r ->
                 opening = false
                 m.busy = null
-                r.fold({ entered(fresh, it) }) { err ->
+                r.fold(::entered) { err ->
                     m.say(explain(err, failed))
                     if (from == null) gallery() else back(from)
                 }
@@ -160,26 +162,37 @@ internal class Documents(private val m: AppModel) {
         }
     }
 
-    private fun entered(fresh: Boolean, damaged: List<String>) {
+    private fun entered(e: Store.Entry) {
         inside = true
         m.screen = Screen.CANVAS
         if (m.pref(RESTORING, "").isNotEmpty()) m.setPref(RESTORING, "")
-        m.saved = !fresh
-        if (fresh) { edits++; unsavedSince = now(); plan(800) }
+        m.saved = !e.fresh
+        if (e.fresh) { edits++; unsavedSince = now(); plan(800) }
+        val damaged = e.damaged
         if (damaged.isNotEmpty()) m.tell("Hay partes que no se pudieron leer",
             (if (damaged.size == 1) "La capa «${damaged[0]}» estaba dañada" else "Las capas «${damaged.joinToString("», «")}» estaban dañadas") +
                 ": se abrió con lo que se pudo leer. Lo demás del dibujo está completo.")
+        if (e.apart != null) m.tell("Quedaron dos dibujos",
+            "Este dibujo también había cambiado aquí desde la última vez que lo pasaste. Se abrió el que traes de la versión completa, y " +
+                "el que estaba aquí quedó en la galería como «${e.apart}».")
     }
 
+    private fun stored(id: String) = Store.Entry(store.open(id), false)
+
     /** No se pudo abrir lo otro: de vuelta al dibujo en que se estaba. */
-    private fun back(id: String) = m.onDisk({ store.open(id) }) { r -> r.fold({ entered(false, it) }) { gallery() } }
+    private fun back(id: String) = m.onDisk({ stored(id) }) { r -> r.fold(::entered) { gallery() } }
 
     fun create(w: Int, h: Int, dpi: Float, paper: Int, name: String) =
-        enter(null, "No se pudo crear el dibujo", true) { store.create(w, h, dpi, paper, name); emptyList() }
+        enter(null, "No se pudo crear el dibujo") { store.create(w, h, dpi, paper, name); Store.Entry(emptyList(), true) }
 
-    fun open(id: String) = enter("Abriendo…", "No se pudo abrir el dibujo", false) { store.open(id) }
+    fun open(id: String) = enter("Abriendo…", "No se pudo abrir el dibujo") { stored(id) }
 
-    fun import(label: String, run: () -> List<String>) = enter(label, "No se pudo abrir ese archivo", true, run)
+    fun import(label: String, run: () -> List<String>) = enter(label, "No se pudo abrir ese archivo") { Store.Entry(run(), true) }
+
+    /** Sigue aquí el dibujo que llega de la versión completa ([f], que se borra). */
+    fun arrive(f: File) = enter("Abriendo tu dibujo…", "No se pudo abrir aquí tu dibujo. Sigue guardado en la versión completa.") {
+        try { store.arrive(f) } finally { f.delete(); f.parentFile?.delete() }
+    }
 
     /** Android cerró la app en segundo plano: al volver, sigue el dibujo que estaba abierto. */
     fun restore(id: String) {
@@ -197,9 +210,9 @@ internal class Documents(private val m: AppModel) {
         closed()
         if (id == null) { gallery(); m.say(lost); return }
         m.busy = "Recuperando el dibujo…"
-        m.onDisk({ store.open(id) }) { r ->
+        m.onDisk({ stored(id) }) { r ->
             m.busy = null
-            r.fold({ entered(false, it); m.say("La tableta reinició la GPU. Se recuperó lo último guardado.") }) { gallery(); m.say(lost) }
+            r.fold({ entered(it); m.say("La tableta reinició la GPU. Se recuperó lo último guardado.") }) { gallery(); m.say(lost) }
         }
     }
 

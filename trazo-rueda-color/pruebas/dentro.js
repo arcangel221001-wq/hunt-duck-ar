@@ -100,10 +100,10 @@
     );
   /* puente «TrazoAndroid» falso: guarda lo que recibe */
   window.__puente = () => {
-    const P = (window.__AND = { log: [], files: {}, done: [] });
+    const P = (window.__AND = { log: [], files: {}, done: [], tablet: {} });
     let n = 0;
     window.TrazoAndroid = {
-      version: () => '2.7',
+      version: () => '2.9',
       setImmersive: v => {
         P.log.push('imm ' + v);
       },
@@ -115,6 +115,12 @@
       },
       modo: m => {
         P.log.push('modo ' + m);
+      },
+      /* la versión tablet tiene los dibujos de P.tablet: {id: marcas} */
+      volver: (id, k) => {
+        const si = !!(P.tablet[id] && P.tablet[id].includes(k));
+        P.log.push('volver ' + si);
+        return si;
       },
       begin: (fn, ty, mode) => {
         const id = String(++n);

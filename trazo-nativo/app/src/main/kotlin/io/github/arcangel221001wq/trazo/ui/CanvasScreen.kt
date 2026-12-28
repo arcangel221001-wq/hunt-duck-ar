@@ -68,6 +68,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -109,7 +111,7 @@ interface Actions {
     /** Agregar un pincel desde un archivo .trazopincel. */
     fun importBrush()
     fun shareBrush(id: String)
-    /** Pasa a la versión completa (la de la web, dentro de la misma app); con [carry], el dibujo abierto pasa con ella. */
+    /** Pasa a la versión completa (la de la web, dentro de la misma app); con [carry], sigue allá con el dibujo abierto. */
     fun openFull(carry: Boolean) {}
     /** La versión completa está a la vista, encima de esta. */
     val fullShown: Boolean get() = false
@@ -292,8 +294,14 @@ private fun BottomBars(m: AppModel, left: Dp, right: Dp, modifier: Modifier = Mo
 fun TopBar(m: AppModel, act: Actions) {
     val s = m.studio
     val t = m.tool
-    // en un tercio de la pantalla los íconos se juntan un poco para que se vean todos
-    val size = if (s.areaW > 0f) ((s.areaW - 52f - 46f * LocalDensity.current.fontScale) / 9f).coerceIn(32f, 42f).dp else 42.dp
+    // lo que queda para los diez íconos, sin «Galería» ni los márgenes: en un tercio de la pantalla se juntan un poco, para que se vean todos
+    val font = LocalDensity.current.fontScale
+    val room = if (s.areaW > 0f) s.areaW - 54f - 46f * font else 1000f
+    val icons = (room / 10f).coerceIn(28f, 42f)
+    val size = icons.dp
+    // en el centro, si hay lugar: cómo se llama la otra versión y el nombre del dibujo
+    val named = room - 420f > 160f + 62f * font
+    val free = room - icons * 10f - if (named) 22f + 62f * font else 0f
     @Composable fun TopIcon(icon: String, on: Boolean, onClick: () -> Unit) =
         Box(Modifier.size(size, 42.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent).tap(onClick = onClick),
             contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
@@ -306,9 +314,10 @@ fun TopBar(m: AppModel, act: Actions) {
         TopIcon("wand", adjusting || s.pop == "adjust") { if (adjusting) m.selectTool("paint") else s.toggle("adjust") }
         TopIcon("lasso", t == "select") { s.pop = null; m.selectTool(if (t == "select") "paint" else "select") }
         TopIcon("cursor", t == "transform") { s.pop = null; m.selectTool(if (t == "transform") "paint" else "transform") }
+        JumpButton(if (named) null else size) { s.pop = null; act.openFull(true) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val d = m.doc
-            if (d != null && s.areaW !in 1f..520f) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (d != null && free > 72f) Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt(d.name, size = 12.5.sp, color = Th.mu)
                 // un punto mientras hay cambios sin guardar (se guarda solo)
                 if (!m.saved) Box(Modifier.size(5.dp).clip(CircleShape).background(Th.mu.copy(alpha = .8f)))
@@ -321,6 +330,19 @@ fun TopBar(m: AppModel, act: Actions) {
         ColorDot(m, Modifier.size(size, 42.dp))
     }
 }
+
+/** Pasa a la versión completa con este mismo dibujo. Con [width], solo el ícono; si no, también el nombre. */
+@Composable
+private fun JumpButton(width: Dp?, onClick: () -> Unit) =
+    Box(Modifier.testTag("jump").semantics(mergeDescendants = true) { contentDescription = "Seguir este dibujo en la versión completa" }
+        .then(if (width != null) Modifier.width(width) else Modifier.padding(start = 8.dp)).height(34.dp).clip(RoundedCornerShape(10.dp))
+        .background(Th.hi.copy(alpha = .7f)).tap(onClick = onClick), contentAlignment = Alignment.Center) {
+        if (width != null) Icon("swap", size = 21.dp)
+        else Row(Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon("swap", size = 19.dp)
+            Txt("Completa", size = 13.5.sp, weight = FontWeight.SemiBold)
+        }
+    }
 
 /** El círculo del color: tocar abre los colores; arrastrarlo al lienzo rellena (sostener y deslizar cambia el umbral). */
 @Composable

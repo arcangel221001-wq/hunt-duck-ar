@@ -48,6 +48,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #docName:hover,#docName:focus{border-color:var(--ln);background:var(--pn)}
 #status{color:var(--mu);font-size:13px;white-space:nowrap;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
 .sp{flex:1}
+#bTab{background:var(--pn);font-weight:600;font-size:14px;padding:0 12px 0 10px;margin:0 6px 0 0;flex:none}#bTab[hidden]{display:none}#bTab:hover{background:var(--hi)}
 #bInstall{background:var(--ac);color:#fff;font-weight:600;min-height:36px;margin-right:4px}#bInstall[hidden]{display:none}
 #obar{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--ln);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap}
 #obar::-webkit-scrollbar{display:none}
@@ -269,6 +270,12 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .hst{width:100%;height:90px;display:block;border-radius:8px;background:var(--st);margin:4px 0 8px}
 .fxs{border-top:1px solid var(--ln);padding:8px 0 4px}
 .fxs>label{font-weight:700;font-size:15px}
+/* tapa la página mientras un dibujo pasa de una versión a la otra */
+#wait{position:fixed;inset:0;z-index:18;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px;touch-action:none}
+#wait[hidden]{display:none}
+#wait div{display:flex;align-items:center;gap:12px;background:var(--pn);border-radius:12px;padding:14px 18px;box-shadow:0 14px 44px rgba(0,0,0,.45)}
+#wait i{width:22px;height:22px;border-radius:50%;border:3px solid var(--ac);border-top-color:transparent;animation:gira 1s linear infinite;flex:none}
+@keyframes gira{to{transform:rotate(1turn)}}
 #toast{position:fixed;left:50%;top:100px;transform:translateX(-50%);background:#0e0e10;color:#fff;padding:10px 18px;border-radius:12px;z-index:30;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 32px);text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4)}
 #toast.on{opacity:1}
 #toast.act{pointer-events:auto}
@@ -294,6 +301,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
 }
 @media (max-width:640px){#docName,#bFull{display:none}}
 @media (max-width:560px){#status{display:none}.wm span{display:none}}
+@media (max-width:480px){#bTab span{display:none}#bTab{padding:0;margin:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* ---------- inicio ---------- */
 #home{position:fixed;inset:0;z-index:9;background:var(--bg);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -434,6 +442,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
 <header id="mbar">
  <button id="bHome" data-i="home" type="button" title="Inicio: nuevo dibujo, abrir y recientes" aria-label="Inicio"></button>
  <span class="wm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 16.5c2.6-5.2 5.4-7.6 8.3-4.6 2.6 2.7 5.2.6 8.7-5"/></svg><span>Trazo</span></span>
+ <button id="bTab" data-i="swap" type="button" hidden title="Seguir este dibujo en la versión tablet" aria-label="Seguir este dibujo en la versión tablet"><span>Tablet</span></button>
  <button id="bMenu" data-i="menu" aria-expanded="false" aria-haspopup="true">Menú</button>
  <nav id="menus" aria-label="Menú principal"></nav>
  <input id="docName" type="text" aria-label="Nombre del dibujo" value="Sin título" maxlength="60" spellcheck="false">
@@ -557,6 +566,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
  <div id="cards"></div>
 </div>
 <div id="dlg" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="dT"><h2 id="dT"></h2><div id="dB"></div><div class="acts" id="dA"></div></div></div>
+<div id="wait" hidden role="status"><div><i></i><span id="waitT"></span></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <input id="fImp" type="file" accept="image/*" hidden>
 <input id="fOpen" type="file" accept="image/*" hidden>
@@ -799,7 +809,7 @@ function exifDpi(dv,t,end){if(t+8>end)return 0;const le=dv.getUint16(t)===0x4949
  for(let k=0,n=g16(i0);k<n;k++){const e=i0+2+k*12;if(e+12>end)break;const tag=g16(e);
   if(tag===0x011A){const o=t+g32(e+8);if(o+8<=end){const a=g32(o),b=g32(o+4);if(b)x=a/b}}else if(tag===0x0128)un=g16(e+8)}
  return x?un===3?x*2.54:un===2?x:0:0}
-function blankDoc(w,h){return{id:nid(),name:'Sin título',w,h,dpi:dpiDef(),paper:'#ffffff',paperOn:true,layers:[mkLayer('Capa 1',w,h)],cur:0,created:Date.now(),mv:1,msv:0,saved:false,touched:false,thumb:null,own:new Map()}}
+function blankDoc(w,h){return{id:nid(),name:'Sin título',w,h,dpi:dpiDef(),paper:'#ffffff',paperOn:true,layers:[mkLayer('Capa 1',w,h)],cur:0,created:Date.now(),mv:1,msv:0,saved:false,touched:false,thumb:null,own:new Map(),ps:null,pv:null}}
 const curL=()=>S.doc.layers[S.doc.cur];
 function touch(s){s.ver++;if(S.doc)S.doc.touched=true}
 function meta(){S.doc.mv++;S.doc.touched=true}
@@ -2021,7 +2031,8 @@ function helpDlg(){const f=mk('div');
  <li><b>Rueda de color:</b> toca un color para elegirlo; mantenlo presionado para dejarlo como color secundario. El anillo de herramientas, entre el centro y los colores, cambia de herramienta con un toque (con el S Pen encima ves su nombre). Gírala con el dedo y pellízcala con dos dedos para cambiar su tamaño. El tamaño, la separación y las herramientas del anillo se ajustan en Archivo › Ajustes de gestos.</li>
  <li><b>Menú radial:</b> herramientas, pinceles, colores, paletas y comandos a mano. Toca un espacio, o desliza el dedo o el lápiz hasta él y suelta. El centro lo configura.</li>
  <li><b>La mano:</b> con el S Pen en uso, la palma y los toques junto al lápiz no pintan ni mueven la vista. Ajústalo y pruébalo en Archivo › Ajustes del S Pen.</li>
- <li><b>Herramientas:</b> las que tienen un triángulo esconden más; mantenlas presionadas o tócalas otra vez.</li>
+ <li><b>Herramientas:</b> las que tienen un triángulo esconden más; mantenlas presionadas o tócalas otra vez.</li>${HOST?`
+ <li><b>Las dos versiones de Trazo:</b> «Tablet», arriba, junto al logotipo (en una ventana angosta, solo las dos flechas), sigue este mismo dibujo en la versión tablet, y allá «Completa» lo trae de vuelta: es el mismo en las dos galerías, no quedan copias. Si lo cambias en las dos sin pasarlo, se conservan los dos. En el inicio, «Tablet» y «Completa» pasan de una versión a la otra sin llevar nada.</li>`:''}
  <li><b>Formas rápidas:</b> al terminar un trazo, deja el lápiz quieto un momento y se vuelve una línea, un arco, una polilínea, una elipse, un triángulo, un rectángulo, un cuadrilátero o un polígono. Sin soltar, mueve el lápiz para girarla o cambiar su tamaño. Apoya un dedo en la pantalla (o aprieta Mayús) para la versión perfecta: círculo, cuadrado, triángulo equilátero o polígono regular; las líneas quedan en ángulos de 15°. Mientras el dedo sigue apoyado, gira de 15° en 15°. La espera se cambia en Archivo › Ajustes de gestos; se desactivan con «Formas» en la barra de arriba.</li>
  <li><b>Editar una forma:</b> al soltar aparece arriba «Elipse creada · Editar forma». Si sigues dibujando, queda así; si tocas «Editar forma», aparecen sus puntos azules y, junto a la forma, una barra con los tipos a los que puede pasar (Elipse o Círculo; Cuadrilátero, Rectángulo o Cuadrado; Línea, Arco o Polilínea…) y sus acciones. Arrastra un punto para ajustarla, el borde para escalarla o el interior para moverla; mientras arrastras se ve el largo y el ángulo, o el tamaño. Con un dedo apoyado (o con «15°» encendido) los ángulos van de 15° en 15°. En las formas de vértices, el «+» de cada lado añade un vértice; toca un vértice para elegirlo y «Quitar punto» (o Supr) lo quita; «Curva» une los vértices con una curva suave y «Cerrar» o «Abrir» unen o separan el último con el primero. «Listo», Intro o tocar fuera la dejan; Esc, la papelera o deshacer la descartan y «Trazo libre» vuelve a tu trazo original. Las herramientas de forma (U) también quedan editables.</li><li><b>Vértices (U):</b> toca el lienzo para poner un vértice tras otro; se unen con rectas (o con una curva, si «Curva» está encendida). Toca el primero para cerrar la forma, o toca dos veces el último (o «Terminar») para dejarla abierta. Deshacer quita el último vértice y con un dedo apoyado los lados van de 15° en 15°. Pinta con el último pincel que usaste, en la capa actual, o como forma con relleno y contorno en una capa nueva; al terminar queda para editarla.</li>
  <li><b>Dibujo 3D:</b> en Capa › Nueva capa 3D dibujas en el espacio. Con el S Pen: un dedo gira la vista y dos dedos la mueven y acercan; si dibujas con el dedo, dos dedos giran y tres mueven. Elige el plano (pantalla, frente, lado o piso) y su profundidad; con «Imán», el trazo nuevo empieza sobre uno que ya existe. Listo pasa la vista a la capa; el botón 3D de la capa la vuelve a abrir. En 3D: B dibujar · E borrar · R girar · H mover · 1 a 4 vistas · F centrar.</li>
@@ -2308,7 +2319,7 @@ function insertLayer(L,i,label){const d=S.doc;d.layers.splice(i,0,L);d.cur=i;pus
 function aboveGroup(){const Ls=S.doc.layers;let i=S.doc.cur+1;while(i<Ls.length&&Ls[i].clip)i++;return i}
 /* la capa a la que se recorta la capa i, o null si no se recorta */
 function clipBase(i){const Ls=S.doc.layers;if(!i||!Ls[i].clip)return null;while(i>0&&Ls[i].clip)i--;return Ls[i]}
-const LNAME=40;
+const LNAME=60;
 /* «Capa 4»: el número que sigue al más alto que haya */
 function lname(base='Capa'){let n=0;for(const L of S.doc.layers){const t=L.name;if(t.startsWith(base+' ')&&/^\d+$/.test(t.slice(base.length+1)))n=Math.max(n,+t.slice(base.length+1))}return base+' '+(n+1)}
 /* dentro de un grupo de recorte, la capa nueva también se recorta */
@@ -4573,7 +4584,7 @@ const IDB={p:null,open(){return this.p||(this.p=new Promise((res,rej)=>{const r=
  put(v,st){return this.run('readwrite',s=>s.put(v),st)},get(id,st){return this.run('readonly',s=>s.get(id),st)},all(st){return this.run('readonly',s=>s.getAll(),st)},del(id,st){return this.run('readwrite',s=>s.delete(id),st)}};
 const col=()=>Store.db.collection('data/users/'+Store.uid);
 /* lo que trae el dibujo o una capa y esta versión no usa (d.ex y L.ex) se guarda y se exporta tal cual, para que otra versión no lo pierda */
-const KDOC=new Set(['id','tb','v','app','name','w','h','dpi','paper','paperOn','cur','thumb','created','updated','layers','_x']),
+const KDOC=new Set(['id','tb','v','app','name','w','h','dpi','paper','paperOn','cur','thumb','created','updated','layers','_x','passes','passSame']),
  KLAY=new Set(['id','name','a','b','png','op','vis','blend','lock','clip','em','text','fx','d3','d3a','mask','_x']);
 function extras(o,K){if(typeof o._x==='string')try{const r=JSON.parse(o._x);return r&&typeof r==='object'?r:null}catch(e){return null}
  const k=Object.keys(o).filter(k=>!K.has(k));return k.length?Object.fromEntries(k.map(i=>[i,o[i]])):null}
@@ -4590,8 +4601,19 @@ async function pack(d){for(let n=0;;n++){const mv=d.mv,Ls=[...d.layers],Ms=Ls.ma
   if(d.mv!==mv||d.layers.length!==Ls.length||Ls.some((L,i)=>d.layers[i]!==L||L.mask!==Ms[i])){if(n<12)continue;throw new Error('el dibujo no deja de cambiar')}
   if(n<3&&all.some(s=>s.bv!==s.ver))continue;
   return{mv,Ls,Ms,all:all.map(s=>({s,v:s.bv,b:s.blob}))}}}
+/* El mismo dibujo en las dos versiones (dentro de Trazo 2; la versión tablet hace lo mismo, en Pass.kt). Un dibujo que pasa de una a la
+   otra tiene el mismo id en las dos galerías: al volver se actualiza el que ya estaba, en vez de quedar una copia más. Cada vez que
+   pasa con cambios lleva una marca nueva, y cada copia recuerda las suyas: así se sabe si la de aquí es la de antes (se reemplaza), la
+   misma (se abre esa) o una que cambió por su lado (se conservan las dos).
+   d.ps={ms,k}: sus marcas (la última, al final) y qué tenía el dibujo en la última (docKey). d.pv: las que ya están guardadas */
+const verKey=(mv,Ls,vs)=>mv+'|'+Ls.map(L=>L.id).join()+'|'+vs.join();
+const docKey=d=>verKey(d.mv,d.layers,[...d.layers,...d.layers.map(L=>L.mask).filter(Boolean)].map(s=>s.ver));
+const packKey=p=>verKey(p.mv,p.Ls,p.all.map(x=>x.v));
+const passTxt=(id,ms)=>id+':'+ms.join();
+function passOf(t){const m=/^([0-9a-z]{6,40}):([0-9a-z,]+)$/.exec(typeof t==='string'?t:''),ms=m?m[2].split(','):[];
+ return m&&ms.every(x=>/^[0-9a-z]{6,40}$/.test(x))?{id:m[1],ms:ms.slice(-30)}:null}
 /* gone: se borró, o se cerró sabiendo que no se guardaba */
-const dirtyDoc=d=>d.touched&&!d.gone&&(!d.saved||d.mv!==d.msv||d.layers.some(L=>L.ver!==L.sv||(L.mask&&L.mask.ver!==L.mask.sv)));
+const dirtyDoc=d=>d.touched&&!d.gone&&(!d.saved||d.mv!==d.msv||d.ps!==d.pv||d.layers.some(L=>L.ver!==L.sv||(L.mask&&L.mask.ver!==L.mask.sv)));
 const savedText=()=>Store.mode==='cloud'?'Guardado en tu cuenta':'Guardado en este dispositivo';
 /* cola de guardado; PEND: los dibujos que no se pudieron guardar, que se reintentan aunque ya no estén abiertos */
 let chain=Promise.resolve(),svT=0,rtT=0,persisted=false;const PEND=new Set();
@@ -4618,9 +4640,10 @@ async function saveCloud(d){const p=await pack(d),m=metaOf(d),tc=thumbCanvas(d);
  await col().doc(d.id).set(m);stored(d,p);
  const keep=new Set([m.thumb]);for(const l of m.layers){keep.add(l.a);if(l.mask)keep.add(l.mask.a);if(l.d3a)keep.add(l.d3a)}
  for(const[id,o]of[...d.own]){if(keep.has(id))continue;d.own.delete(id);if(o&&o.aid===id){o.aid=null;o.av=0}if(o&&o.d3aid===id){o.d3aid=null;o.d3s=null}try{await Store.as.delete(id)}catch(e){/* queda suelta: no estorba */}}}
-async function saveLocal(d){const p=await pack(d),o=metaOf(d),tc=thumbCanvas(d);
+async function saveLocal(d){const p=await pack(d),o=metaOf(d),tc=thumbCanvas(d),ps=d.ps;
+ if(ps){o.passes=passTxt(d.id,ps.ms);o.passSame=ps.k===packKey(p)}
  o.layers.forEach((l,i)=>{l.b=p.Ls[i].blob;if(l.mask)l.mask.b=p.Ms[i].blob});o.id=d.id;o.tb=await toBlob(tc);
- if(d.gone)return;await IDB.put(o);stored(d,p);
+ if(d.gone)return;await IDB.put(o);stored(d,p);d.pv=ps;
  if(!persisted){persisted=true;try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){/* no hace falta */}}}
 const validText=t=>t&&typeof t==='object'&&typeof t.s==='string'?{s:t.s.slice(0,5000),font:FONTS.includes(t.font)?t.font:'Figtree',size:clamp(Math.round(+t.size)||48,1,2000),bold:!!t.bold,ital:!!t.ital,
  align:['left','center','right'].includes(t.align)?t.align:'left',color:HEX.test(t.color)?t.color:'#000000',x:+t.x||0,y:+t.y||0}:null;
@@ -4636,7 +4659,7 @@ async function drawSrc(s,u,k){if(!u)return false;let i=null,ok=true;
  catch(e){console.warn(e);return false}finally{if(u.startsWith('blob:'))URL.revokeObjectURL(u)}}
 /* Arma el dibujo guardado en m. src da la dirección de la imagen de cada capa (null: no tiene). d.bad: lo que no se pudo leer */
 async function buildDoc(id,m,src){const W=Math.max(1,Math.round(+m.w)||2048),H=Math.max(1,Math.round(+m.h)||2048),k=Math.min(1,PXMAX/Math.max(W,H)),w=Math.max(1,Math.round(W*k)),h=Math.max(1,Math.round(H*k)),d=blankDoc(w,h);
- Object.assign(d,{id,name:String(m.name||'Sin título').slice(0,60),dpi:dpiOk(+m.dpi)?dpiR(+m.dpi):72,paper:HEX.test(m.paper)?m.paper:'#ffffff',paperOn:m.paperOn!==false,created:+m.created||Date.now(),saved:true,touched:true,msv:1,thumb:typeof m.thumb==='string'?m.thumb:null,layers:[],ex:extras(m,KDOC),bad:[]});
+ Object.assign(d,{id,name:String(m.name||'Sin título').slice(0,60),dpi:dpiOk(+m.dpi)?dpiR(+m.dpi):72,paper:HEX.test(m.paper)?m.paper:'#ffffff',paperOn:m.paperOn!==false,created:+m.created||Date.now(),saved:true,touched:true,msv:1,thumb:typeof m.thumb==='string'?m.thumb:null,layers:[],ex:extras(m,KDOC),bad:[],red:k<1});
  if(d.thumb)d.own.set(d.thumb,null);
  for(const l of Array.isArray(m.layers)?m.layers:[]){if(!l||typeof l!=='object')continue;const L=mkLayer(String(l.name||'Capa').slice(0,LNAME),w,h),op=l.op==null?1:+l.op;
   Object.assign(L,{op:isFinite(op)?clamp(op,0,1):1,vis:l.vis!==false,blend:BLENDS[l.blend]?l.blend:'source-over',lock:!!l.lock,clip:!!l.clip,sv:1,text:k<1?null:validText(l.text),fx:validFx(l.fx),d3:k<1?null:validD3(l.d3),ex:extras(l,KLAY)});
@@ -4647,11 +4670,12 @@ async function buildDoc(id,m,src){const W=Math.max(1,Math.round(+m.w)||2048),H=M
    if(!await drawSrc(M,mu,k)){M.sv=0;M.x.fillStyle='#fff';M.x.fillRect(0,0,w,h);if(mu!==null)d.bad.push('la máscara de «'+L.name+'»')}L.mask=M;L.em=!!l.em}
   d.layers.push(L)}
  if(!d.layers.length)d.layers.push(mkLayer('Capa 1',w,h));
- d.cur=clamp(Math.round(+m.cur)||0,0,d.layers.length-1);return d}
+ d.cur=clamp(Math.round(+m.cur)||0,0,d.layers.length-1);
+ const q=src===localSrc?passOf(m.passes):null;if(q&&q.id===id)d.ps=d.pv={ms:q.ms,k:m.passSame===true?docKey(d):''};return d}
 const cloudSrc=(l,L,d)=>{if(typeof l.a!=='string'||!/^[\w-]+$/.test(l.a))return null;L.aid=l.a;L.av=1;d.own.set(l.a,L);return'/_blob/'+l.a};
 const localSrc=(l,L)=>{if(!(l.b instanceof Blob))return null;L.blob=l.b;L.bv=1;return URL.createObjectURL(l.b)};
 /* d pasa a ser un dibujo nuevo, que no comparte nada con el que está guardado */
-function asNew(d,touched){Object.assign(d,{id:nid(),saved:false,touched,msv:0,thumb:null,own:new Map(),created:Date.now()});
+function asNew(d,touched){Object.assign(d,{id:nid(),saved:false,touched,msv:0,thumb:null,own:new Map(),created:Date.now(),ps:null,pv:null});
  for(const L of d.layers){L.d3aid=L.d3s=null;for(const s of[L,L.mask])if(s)Object.assign(s,{sv:0,aid:null,av:0})}}
 const listTxt=a=>a.length<2?a.join(''):a.length>4?a.slice(0,3).join(', ')+' y '+(a.length-3)+' más':a.slice(0,-1).join(', ')+' y '+a[a.length-1];
 /* pone d como dibujo abierto. El anterior termina de guardarse solo, salvo con drop (ya se avisó de que se pierde) */
@@ -4676,14 +4700,14 @@ async function openDrawing(id,quiet){const tok=++opTok;if(S.doc&&S.doc.id===id){
  const hold=quiet?S.modal={m:'Espera: se está abriendo tu dibujo'}:null,free=()=>{if(hold&&S.modal===hold)S.modal=false};
  try{let d;if(Store.mode==='cloud'){const s=await withTO(col().doc(id).get(),15000);if(!s.exists)throw new Error('missing');d=await buildDoc(id,s.data(),cloudSrc)}
   else{const m=await IDB.get(id);if(!m)throw new Error('missing');d=await buildDoc(id,m,localSrc)}
-  if(tok!==opTok)return;
+  if(tok!==opTok){free();return}
   if(d.bad.length){
    /* abrirlo así y volver a guardarlo borraría lo que no se pudo leer: se abre una copia y el original no se toca */
    const ok=await dialog('Falta una parte de este dibujo',`No se pudo leer ${listTxt(d.bad)}. Puedes abrir una copia con todo lo demás: el dibujo original queda como está.${Store.mode==='cloud'?' Si es por la conexión, vuelve a intentarlo en un momento.':''}`,[{t:'Cancelar',v:false},{t:'Abrir una copia',c:'pri',v:true}]);
-   if(tok!==opTok)return;if(!ok){free();statusNow();return}
+   if(tok!==opTok||!ok){free();if(tok===opTok)statusNow();return}
    asNew(d,false);d.name=d.name.slice(0,47)+' (recuperado)'}
   free();setDoc(d,go==='drop');toEditor();LS.set('last',id);statusNow()}
- catch(e){console.warn(e);if(tok!==opTok)return;free();if(!quiet)toast('No se pudo abrir ese dibujo');statusNow()}}
+ catch(e){console.warn(e);free();if(tok!==opTok)return;if(!quiet)toast('No se pudo abrir ese dibujo');statusNow()}}
 async function initStore(){
  const use=async n=>{try{return await window.claude.use(n)}catch(e){return null}};
  if(IN_CLAUDE){use('downloads').then(d=>{Store.dl=d});
@@ -4808,7 +4832,9 @@ async function exportDlg(){settle();const d=S.doc,f=mk('div');
   await deliver(b,fn,v.f)}
  catch(e){console.warn(e);statusNow();toast('No se pudo crear la imagen')}}
 /* El .trazo se arma por partes, capa por capa: un dibujo grande no tiene que caber en un solo texto */
-async function projectBlob(d){const p=await pack(d),m=metaOf(d,true),ls=m.layers,imgs=p.Ls.map((L,i)=>[L.blob,p.Ms[i]&&p.Ms[i].blob]),url=async b=>'data:image/png;base64,'+await b64(b);
+const sheet=async d=>{const p=await pack(d);return{p,m:metaOf(d,true)}};
+const projectBlob=async d=>trazoBlob(await sheet(d));
+async function trazoBlob({p,m}){const ls=m.layers,imgs=p.Ls.map((L,i)=>[L.blob,p.Ms[i]&&p.Ms[i].blob]),url=async b=>'data:image/png;base64,'+await b64(b);
  m.app='trazo';delete m.thumb;delete m.layers;let out=new Blob([JSON.stringify(m).slice(0,-1)+',"layers":[']);
  for(let i=0;i<ls.length;i++){const{mask,...o}=ls[i],parts=[(i?',':'')+JSON.stringify(o).slice(0,-1)+',"png":"',await url(imgs[i][0]),'"'];
   if(mask)parts.push(',"mask":{"on":'+(mask.on!==false)+',"png":"',await url(imgs[i][1]),'"}}');else parts.push(',"mask":null}');
@@ -4858,32 +4884,73 @@ async function readProject(f,CH=8388608){
  const m=JSON.parse(outside.join(''));if(!m||m.app!=='trazo'||!Array.isArray(m.layers))throw new Error('formato');m.layers=layers;return m}
  catch(e){freeImgs(layers);throw e}}
 const freeImgs=ls=>{for(const l of ls)for(const u of[l.png,l.mask&&l.mask.png])if(typeof u==='string'&&u.startsWith('blob:'))URL.revokeObjectURL(u)};
-async function openProject(f){const tok=++opTok;setStatus('Abriendo el proyecto…');let m;
+/* La copia de aquí del dibujo id: la que está abierta o la guardada (null: no hay). same: no cambió desde la última vez que pasó */
+async function copyHere(id){await chain;const d=S.doc;if(d.id===id)return{ms:d.ps?d.ps.ms:[],same:!!d.ps&&d.ps.k===docKey(d),t:d.created};
+ /* ya no está abierto y sus últimos cambios todavía no se pudieron guardar: no se toca */
+ if([...PEND].some(o=>o.id===id))throw new Error('falta guardarlo');
+ const o=Store.mode==='local'?await IDB.get(id):null,q=o?passOf(o.passes):null;
+ return o?{ms:q&&q.id===id?q.ms:[],same:o.passSame===true,t:+o.created}:null}
+/* La copia guardada del dibujo id pasa a ser un dibujo aparte (el que llega va a ocupar su lugar). Devuelve cómo se llama ahora */
+async function setApart(id){let n='';const A=' (completa)';
+ await IDB.run('readwrite',s=>{const r=s.get(id);r.onsuccess=()=>{if(!r.result)return;const c={...r.result,id:nid()};
+  n=String(c.name||'Sin título');c.name=n=(n.endsWith(A)?n.slice(0,-A.length):n).slice(0,60-A.length)+A;
+  delete c.passes;delete c.passSame;s.put(c)};return r});return n}
+/* pasa: llega de la versión tablet; si ese dibujo ya está aquí, sigue siendo el mismo */
+async function openProject(f,pasa){const tok=++opTok;setStatus('Abriendo el proyecto…');let m;
  try{m=await readProject(f)}
  catch(e){console.warn(e);statusNow();toast(e.name==='NotReadableError'||e.name==='NotFoundError'?'No se pudo leer el proyecto completo: prueba a elegirlo otra vez':'Ese archivo no es un proyecto de Trazo válido');return}
- settle();const go=tok===opTok&&await leaveOk();if(!go||tok!==opTok){freeImgs(m.layers);statusNow();return}
+ settle();let P=pasa?passOf(m.passes):null,X=null;
+ if(P)try{X=await copyHere(P.id)}catch(e){console.warn(e);P=null}
+ /* la de aquí es la misma, o se siguió dibujando desde ella */
+ if(X&&tok===opTok&&X.ms.includes(P.ms[P.ms.length-1])){freeImgs(m.layers);statusNow();return openDrawing(P.id)}
+ /* before: la de aquí es la de antes, y la que llega la reemplaza; si es la que está abierta, no hay nada que guardar */
+ const before=!!X&&X.same&&P.ms.includes(X.ms[X.ms.length-1]),mine=!!P&&S.doc.id===P.id,go=tok===opTok&&(before&&mine||await leaveOk());
+ if(!go||tok!==opTok){freeImgs(m.layers);statusNow();return}
  try{const d=await buildDoc('',m,l=>typeof l.png==='string'?/^(blob:|data:image\/png)/.test(l.png)?l.png:'':null);if(tok!==opTok)return;
-  asNew(d,true);setDoc(d,go==='drop');toEditor();flush();toast(d.bad.length?`Proyecto abierto, pero no se pudo leer ${listTxt(d.bad)}`:'Proyecto abierto')}
+  asNew(d,true);let apart='';
+  /* si no se pudo leer entero, queda como un dibujo aparte: no reemplaza a ninguno */
+  if(P&&(d.bad.length||d.red))P=null;
+  if(P&&X&&!before){try{apart=await setApart(P.id)}catch(e){console.warn(e);P=null}if(tok!==opTok)return}
+  if(P){d.id=P.id;d.created=X&&X.t||+m.created||d.created;d.ps={ms:P.ms,k:docKey(d)}}
+  /* al volver al dibujo que estaba abierto, se sigue en el mismo lugar del lienzo */
+  const o=S.doc,v=o.id===d.id&&o.w===d.w&&o.h===d.h&&!S.fitted?{...S.v}:null;
+  setDoc(d,go==='drop'||o.id===d.id);if(v){Object.assign(S.v,v);S.fitted=false}toEditor();flush();
+  if(apart)dialog('Quedaron dos dibujos',`Este dibujo también había cambiado aquí desde la última vez que lo pasaste. Se abrió el que traes de la versión tablet, y el que estaba aquí quedó en «Mis dibujos» como «${apart}».`,[{t:'Entendido',c:'pri',v:true}]);
+  else if(d.bad.length)toast(`Proyecto abierto, pero no se pudo leer ${listTxt(d.bad)}`);else if(!P)toast('Proyecto abierto')}
  catch(e){console.warn(e);statusNow();toast('No se pudo abrir ese proyecto')}}
 $('#fProj').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)openProject(f)});
 
 /* ---------- dentro de Trazo 2: la versión completa (esta) y la versión tablet, en la misma app ---------- */
 const HOST=!!(AND&&typeof AND.modo==='function');
-/* pasa a la versión tablet; con «llevar», el dibujo abierto pasa con ella (la app abre el .trazo allá) */
-async function toTablet(llevar){settle();
- if(!llevar||!S.doc){if(!await leaveOk())return;try{AND.modo('tablet')}catch(e){console.warn(e)}return}
- await flush();setStatus('Pasando el dibujo a la versión tablet…');
- try{await andSave(await projectBlob(S.doc),fileName('trazo'),'application/json','tablet')}
- catch(e){console.warn(e);toast('No se pudo pasar el dibujo a la versión tablet')}statusNow()}
+$('#bTab').hidden=!HOST;
+/* tapa la página mientras un dibujo pasa de una versión a la otra, y dice qué está pasando. Devuelve cómo sacarlo */
+let waitTok=null;
+function waitOn(t){const tok=waitTok={m:'Espera un momento'};$('#waitT').textContent=t;$('#wait').hidden=false;if(!S.modal)S.modal=tok;
+ return()=>{if(S.modal===tok)S.modal=false;if(waitTok===tok){waitTok=null;$('#wait').hidden=true}}}
+/* pasa a la versión tablet; con «llevar», se sigue allá con el dibujo abierto (la app abre el .trazo) */
+async function toTablet(llevar){if(waitTok||llevar&&busyM())return;settle();
+ if(!llevar){if(!await leaveOk())return;try{AND.modo('tablet')}catch(e){console.warn(e)}return}
+ const d=S.doc,fn=fileName('trazo'),done=waitOn('Pasando el dibujo a la versión tablet…');
+ try{const s=await sheet(d),k=packKey(s.p),same=!!d.ps&&d.ps.k===k;if(!same)d.ps={ms:[...(d.ps?d.ps.ms:[]),nid()].slice(-30),k};
+  const ms=d.ps.ms;await flush();
+  /* sin cambios desde la última vez: si la versión tablet lo tiene, basta con volver a él */
+  if(same&&AND.volver&&AND.volver(d.id,ms[ms.length-1]))return;
+  s.m.passes=passTxt(d.id,ms);await andSave(await trazoBlob(s),fn,'application/json','tablet')}
+ catch(e){console.warn(e);toast('No se pudo pasar el dibujo a la versión tablet')}
+ finally{done();statusNow()}}
+$('#bTab').onclick=()=>toTablet(true);
+/* la app pregunta antes de pasar un dibujo sin cambios: si está abierto aquí, con todo lo de la marca k, basta con mostrarlo */
+window.trazoSeguir=(id,k)=>{const d=S.doc;if(!d||d.id!==id||!d.ps||!d.ps.ms.includes(k))return false;opTok++;toEditor();statusNow();return true};
 /* la app pasa un archivo: un dibujo de la versión tablet, pinceles o una imagen que se abrió con Trazo */
 let STI=null;
-window.trazoRecibir=async(u,name)=>{try{await STI}catch(e){}
+window.trazoRecibir=async(u,name)=>{const done=/\.trazo$/i.test(name)?waitOn('Abriendo tu dibujo…'):()=>{};try{await recibir(u,name)}finally{done()}};
+async function recibir(u,name){try{await STI}catch(e){}
  let f;try{const r=await fetch(u);if(!r.ok)throw new Error('http '+r.status);f=new File([await r.blob()],String(name||'archivo'));try{AND&&AND.soltar&&AND.soltar(u)}catch(e){/* la app lo borra después */}}
  catch(e){console.warn(e);toast('No se pudo abrir el archivo');return}
  const k=fileKind(new Uint8Array(await f.slice(0,64).arrayBuffer()),f.name);
  if(k==='abr'||k==='zip'){abrImport([f]);return}
  if(k==='image'){openImageFile(f);return}
- openProject(f)};
+ await openProject(f,true)}
 
 /* ---------- app instalable y sin conexión ---------- */
 let BIP=null;
@@ -4928,6 +4995,7 @@ function park(){inputReset();d3Lost();optNow();lsNow();brNow();if(S.d3)d3Commit(
 document.addEventListener('visibilitychange',()=>{if(document.hidden)park()});
 /* botón «atrás» de Android: cierra lo que esté abierto, luego vuelve al inicio; desde el inicio, la app se va al fondo */
 window.trazoBack=()=>{try{
+ if(waitTok)return true;
  if(!$('#cw').hidden){cwClose();return true}
  if(!$('#rad').hidden){radBack();return true}
  if(!$('#menu').hidden||!$('#fly').hidden||!$('#bpop').hidden){hideMenus();return true}

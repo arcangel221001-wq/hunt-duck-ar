@@ -173,12 +173,14 @@ class ActividadTest {
         // al leerlo, la página avisa y la copia se borra
         a.studio!!.let { (shadowOf(it.web!!).getJavascriptInterface("TrazoAndroid") as FullStudio.Bridge).soltar(url.toString()) }
         assertEquals(404, a.studio!!.serve(url)!!.statusCode)
-        // y de vuelta, como lo entrega la página
-        val f = File(File(app.cacheDir, "web/abc").also { it.mkdirs() }, "vuelta.trazo").also { it.writeText(j.put("name", "De vuelta").toString()) }
+        // y de vuelta, como lo entrega la página si allá cambió: es el mismo dibujo
+        val f = File(File(app.cacheDir, "web/abc").also { it.mkdirs() }, "vuelta.trazo").also {
+            it.writeText(j.put("name", "De vuelta").put("passes", j.getString("passes") + ",completa1").toString())
+        }
         a.showTablet(f); m.canvas()
         assertFalse(a.isFull); assertEquals("De vuelta", m.doc!!.name); assertEquals(listOf(0x7F7F7F), m.colors())
         assertFalse(f.exists()); assertFalse(f.parentFile!!.exists())
-        assertEquals(2, m.store.list().size + if (m.saved) 0 else 1)
+        m.onStop(); m.settle(); assertEquals(listOf("De vuelta"), m.store.list().map { it.name })
     }
 
     /** Con una WebView sin actualizar, a la página le faltan cosas del navegador y quedaría rota: se dice qué pasa y se sigue aquí. */

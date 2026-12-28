@@ -89,7 +89,7 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         try {
             if (!to.mkdirs()) throw IOException("no se pudo crear $to")
             for (n in filesOf(j) + THUMB) File(from, n).takeIf { it.exists() }?.copyTo(File(to, n))
-            writeDoc(to, j.put("name", j.optString("name", "Sin título") + " copia").put("updated", System.currentTimeMillis()))
+            writeDoc(to, unlinked(j).put("name", j.optString("name", "Sin título") + " copia").put("updated", System.currentTimeMillis()))
         } catch (t: Throwable) { to.deleteRecursively(); throw t }
         return copy
     }
@@ -100,7 +100,14 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
     private class Stored(val file: String, val version: Long)
     private class LayerFiles(var px: Stored? = null, var mask: Stored? = null)
     /** Lo que ya está en el disco del documento abierto, por capa. Solo lo toca el hilo del disco. */
-    private class OnDisk(val doc: Doc) { val layers = HashMap<Int, LayerFiles>() }
+    private class OnDisk(val doc: Doc) {
+        val layers = HashMap<Int, LayerFiles>()
+        /** Las marcas del dibujo, si ya pasó de una versión a la otra, y qué tenía en la última ([contentSum]; "": otra cosa). */
+        var pass: Pass? = null
+        var passSum = ""
+        /** Recién llegado de la otra versión, sin guardar todavía: el dibujo ([Snapshot.content]) tal como llegó. */
+        var arrived: String? = null
+    }
     private var opened: OnDisk? = null
 
     /** La lista de capas cambió mientras se leían: lo leído no va con lo que falta leer. */
@@ -179,7 +186,10 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         val thumb = runCatching { thumb(s, gentle) }.getOrNull()
         // 2) doc.json, que desde ahora nombra a los nuevos
         s.json.put("updated", System.currentTimeMillis()).put("layers", JSONArray(s.layers.map { it.json }))
+        if (on.arrived != null) on.passSum = if (on.arrived == s.content) contentSum(s.json) else ""
+        on.pass?.let { s.json.put(Pass.KEY, it.toString()).put(Pass.SUM, on.passSum) }
         writeDoc(dir, s.json)
+        on.arrived = null
         // 3) ya está guardado: lo que sigue puede fallar sin que se pierda nada
         if (thumb != null) runCatching { disk.replace(File(dir, THUMB)) { thumb.compress(Bitmap.CompressFormat.PNG, 100, it) }; thumb.recycle() }
         val keep = filesOf(s.json) + DOC + THUMB
@@ -283,14 +293,18 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
                 on.layers[l.first] = LayerFiles(f.px?.let { Stored(it.file, l.second) }, f.mask?.let { Stored(it.file, l.third) })
                 if (!whole) damaged += name
             }
-            val v = j.optJSONObject("view")?.let { o ->
-                View.Saved(o.optDouble("s", 1.0).toFloat(), o.optDouble("r", 0.0).toFloat(), o.optDouble("f", 1.0).toFloat(),
-                    o.optDouble("cx", w / 2.0).toFloat(), o.optDouble("cy", h / 2.0).toFloat(), o.optBoolean("fit", true))
-            }
+            val v = viewOf(j)
             rt.get { e -> e.finishDoc(j.optInt("cur", 0)); if (v != null) e.restoreView(v) }
+            passOf(id, j)?.let { on.pass = it; on.passSum = j.optString(Pass.SUM) }
             opened = on
         }
         return damaged
+    }
+
+    /** La vista con que se dejó el dibujo. */
+    private fun viewOf(j: JSONObject): View.Saved? = j.optJSONObject("view")?.let { o ->
+        View.Saved(o.optDouble("s", 1.0).toFloat(), o.optDouble("r", 0.0).toFloat(), o.optDouble("f", 1.0).toFloat(),
+            o.optDouble("cx", j.optInt("w") / 2.0).toFloat(), o.optDouble("cy", j.optInt("h") / 2.0).toFloat(), o.optBoolean("fit", true))
     }
 
     /** Abrir algo: si falla a la mitad, se cierra lo que se alcanzó a abrir (no queda un dibujo incompleto en el lienzo). */
@@ -300,10 +314,94 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
     /** Cierra el documento abierto (al volver a la galería: la GPU queda libre y nada lo puede volver a guardar). */
     fun close() { opened = null; rt.get { it.closeDoc() } }
 
+    // ---------- el mismo dibujo en las dos versiones (ver [Pass]) ----------
+
+    /** Las marcas del dibujo [id], si ya pasó de una versión a la otra ([j]: su doc.json). */
+    private fun passOf(id: String, j: JSONObject): Pass? = Pass.of(j.optString(Pass.KEY))?.takeIf { it.id == id }
+    /** Un dibujo aparte: no es el mismo que está en la otra versión. */
+    private fun unlinked(j: JSONObject) = j.apply { remove(Pass.KEY); remove(Pass.SUM) }
+
+    /** El dibujo abierto, listo para pasar. [same]: no cambió desde la última vez. */
+    internal class Ready(val pass: Pass?, val same: Boolean, internal val content: String)
+
+    /**
+     * Guarda el dibujo abierto y le pone su marca para pasar a la otra versión: una nueva, si cambió desde la última vez. Lo que
+     * estuviera a medias se aplica antes: a la otra versión pasan las capas como son.
+     */
+    internal fun mark(gentle: Boolean = false): Ready {
+        rt.get { it.finishPending() }
+        val s = saved(gentle)
+        val on = opened
+        check(s != null && on != null) { "no hay un dibujo abierto" }
+        val sum = contentSum(s.json)
+        val old = on.pass
+        if (old != null && on.passSum == sum) return Ready(old, true, s.content)
+        val now = old?.next(newId()) ?: Pass.first(s.doc.id, newId()) ?: return Ready(null, false, s.content)
+        writeDoc(dir(s.doc.id), s.json.put(Pass.KEY, now.toString()).put(Pass.SUM, sum))
+        on.pass = now; on.passSum = sum
+        return Ready(now, false, s.content)
+    }
+
+    /** El dibujo abierto sigue como cuando se marcó. */
+    internal fun still(r: Ready) = rt.get { e -> e.ready && Snapshot(e).content == r.content }
+
+    /** ¿Está en la galería el dibujo [id], con todo lo de la marca [mark]? (Solo lee: se puede preguntar desde cualquier hilo.) */
+    internal fun has(id: String, mark: String): Boolean =
+        runCatching { readDoc(dir(id))?.let { passOf(id, it) }?.marks?.contains(mark) }.getOrNull() == true
+
+    /**
+     * Cómo quedó un dibujo recién abierto: las capas que no se pudieron leer, si todavía no está en el disco y, si hubo que apartar al
+     * que ya estaba, cómo se llama ahora ese.
+     */
+    internal class Entry(val damaged: List<String>, val fresh: Boolean, val apart: String? = null)
+
+    /**
+     * Abre un dibujo que llega de la versión completa: [f], un .trazo con sus marcas. Si es uno de la galería, sigue siendo ese (se
+     * reemplaza al guardar, no antes). Si el de aquí también cambió por su lado, los dos se conservan.
+     */
+    internal fun arrive(f: File): Entry {
+        val head = trazoHead(f)
+        val p = Pass.of(head.optString(Pass.KEY)) ?: return Entry(readTrazo(f, head).damaged, true)
+        val there = dir(p.id).exists()
+        val old = if (there) readDoc(dir(p.id)) else null
+        val here = old?.let { passOf(p.id, it) }
+        // el de aquí es el mismo, o se siguió dibujando desde él
+        if (here != null && p.last in here.marks) return Entry(open(p.id), false)
+        val t = readTrazo(f, head)
+        // si no se pudo leer entero, queda como un dibujo aparte: no reemplaza a ninguno
+        if (t.damaged.isNotEmpty() || t.reduced) return Entry(t.damaged, true)
+        val before = here != null && here.last in p.marks && old.optString(Pass.SUM) == contentSum(old)
+        return loading {
+            val apart = if (there && !before) setApart(p.id) else null
+            opened = rt.get { e ->
+                val d = e.doc
+                d.id = p.id
+                d.created = (old ?: head).optLong("created", d.created)
+                // se vuelve al mismo lugar del lienzo
+                if (old != null && old.optInt("w") == d.w && old.optInt("h") == d.h) viewOf(old)?.let(e::restoreView)
+                e.publish()
+                OnDisk(d).also { it.pass = p; it.arrived = Snapshot(e).content }
+            }
+            Entry(emptyList(), true, apart)
+        }
+    }
+
+    /** El dibujo [id] de la galería le deja su lugar al que llega y sigue como uno aparte. Devuelve cómo se llama ahora. */
+    private fun setApart(id: String): String? {
+        val own = newId()
+        if (!dir(id).renameTo(dir(own))) throw IOException("no se pudo mover $id")
+        val j = readDoc(dir(own)) ?: return null
+        val old = j.optString("name", "Sin título")
+        val name = old.removeSuffix(APART).take(60 - APART.length) + APART
+        // (si no se pudiera escribir, queda con su nombre de antes: ya es otro dibujo, porque su carpeta es otra)
+        return try { writeDoc(dir(own), unlinked(j).put("name", name)); name } catch (e: IOException) { Log.w("Trazo", "apartar $id", e); old }
+    }
+
     companion object {
         private const val DOC = "doc.json"
         private const val THUMB = "thumb.png"
         private const val THUMB_SIDE = 360
+        private const val APART = " (tablet)"
 
         /** Los datos del documento que van igual en doc.json y en un .trazo. */
         internal fun headOf(d: Doc): JSONObject = JSONObject().put("app", "trazo").put("v", 2).put("name", d.name).put("w", d.w).put("h", d.h)

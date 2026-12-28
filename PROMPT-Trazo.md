@@ -1,9 +1,9 @@
-# Prompt de Trazo 2.8: la app completa y todas sus funciones
+# Prompt de Trazo 2.9: la app completa y todas sus funciones
 
 > **Cómo usarlo.** Copia todo desde «Tu papel» hasta el final y pégalo en una conversación nueva con una IA.
 > En la última sección, «Lo que necesito», escribe tu pedido: seguir programando la app, escribir el manual o la
 > ficha de la tienda, preparar un tutorial, planear pruebas en la tableta, etc.
-> El texto describe la app tal como está en la versión 2.8 (diciembre de 2026), con sus dos versiones.
+> El texto describe la app tal como está en la versión 2.9 (diciembre de 2026), con sus dos versiones.
 
 ---
 
@@ -21,11 +21,11 @@ Eres un experto en apps de dibujo para tabletas Android y conoces a fondo Trazo,
 Trazo es una app para dibujar, pintar y editar imágenes en tabletas Android con lápiz, pensada para una tableta
 Samsung con S Pen. Se instala como **Trazo 2**:
 
-- paquete `io.github.arcangel221001wq.trazo2`, versión 2.8 (código de versión 12);
+- paquete `io.github.arcangel221001wq.trazo2`, versión 2.9 (código de versión 13);
 - Android 10 o más nuevo;
 - funciona sin conexión, sin anuncios, sin analítica y sin cuentas.
 
-Trae **dos versiones en la misma app**, que se alternan con un botón:
+Trae **dos versiones en la misma app**, que se alternan con un botón, también desde el lienzo y con el mismo dibujo:
 
 | | Versión tablet | Versión completa |
 |---|---|---|
@@ -33,7 +33,8 @@ Trae **dos versiones en la misma app**, que se alternan con un botón:
 | Cómo dibuja | Con la GPU (OpenGL ES 3). | Con Canvas 2D, y WebGL 2 para el 3D, dentro de una WebView. |
 | Galería | La suya. | La suya. |
 
-Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de una a la otra con todas sus capas.
+Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de una a la otra con todas sus capas, y sigue siendo
+el mismo en las dos galerías.
 
 ## 2. Identidad y reglas de marca
 
@@ -63,20 +64,20 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
     con máscara, dedo, 16 modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas,
     selección, transformar, licuar, ajustes, guías, cambio de tamaño del lienzo, PSD y el lector de .abr.
   - `app/`: la app. Hilo de OpenGL, lápiz y dedos, gestos, guardado, formas y vértices, la interfaz (galería,
-    barras, paneles, acciones, diálogos, rueda de color), la versión completa (`FullStudio.kt`) y el formato .trazo
-    (`TrazoFile.kt`).
+    barras, paneles, acciones, diálogos, rueda de color), la versión completa (`FullStudio.kt`), el formato .trazo
+    (`TrazoFile.kt`) y el paso de un dibujo de una versión a la otra (`Pass.kt`).
 - Pruebas:
   - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
     que se corrigió y otras con acciones al azar.
   - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
-    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 169 pruebas.
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 191 pruebas.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
 
 ### Versión completa (web)
 
-- Un solo archivo, `trazo-rueda-color/index.html` (unos 490 KB), con todo el estudio en JavaScript, y sus tipografías
+- Un solo archivo, `trazo-rueda-color/index.html` (unos 510 KB), con todo el estudio en JavaScript, y sus tipografías
   con sus licencias en `trazo-rueda-color/fonts/`. Al compilar, Gradle copia los dos dentro de la app.
-- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 96 pruebas, 332 escenas y acciones al azar.
+- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 118 pruebas, 332 escenas y acciones al azar.
 - Dentro de Trazo 2 corre en una WebView. La página se sirve desde la propia app
   (`https://appassets.androidplatform.net/web/index.html`), sin Internet.
 - El puente de JavaScript **«TrazoAndroid»** le da a la página:
@@ -84,24 +85,34 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
   - compartir con otras apps;
   - pantalla completa;
   - pasar archivos a la versión tablet y recibirlos de ella, por partes y de cualquier tamaño;
+  - volver a un dibujo que la versión tablet ya tiene, sin pasarlo otra vez;
   - saber la versión de la app y si quedó un dibujo abierto.
 - Si Android cierra la página para liberar memoria, la app la vuelve a abrir con lo último guardado y avisa
   («El lienzo se reinició…»).
 - La misma página funciona sola en un navegador y ahí se puede instalar como app web. En el navegador no aparecen el
-  cambio de versión ni «Abrir en la versión tablet».
+  cambio de versión, el botón «Tablet» del lienzo ni «Abrir en la versión tablet».
 - La app anterior de esta versión («Trazo» 1.3, paquete `io.github.arcangel221001wq.trazo`) y Trazo 2 están
   firmadas con el mismo certificado.
 
 ## 4. Una app, dos versiones
 
-- **Cambiar de versión:** el botón «Tablet | Completa».
+- **Desde el lienzo, con el dibujo:** un botón en la barra de arriba.
+  - En la versión tablet es «Completa», después de Transformar. En la versión completa es «Tablet», junto al logotipo.
+    En una ventana angosta queda solo el ícono (dos flechas).
+  - Sigue en la otra versión el dibujo que está abierto; el mismo botón, allá, vuelve.
+- **Desde la galería o el inicio, sin llevar nada:** el botón «Tablet | Completa».
   - En la versión tablet está arriba en la galería, junto al logotipo.
   - En la versión completa está en el inicio.
   - La app se abre en la última versión que usaste.
-- **Llevar el dibujo abierto.** Pasa entero como .trazo: capas, nombres, opacidad, visibilidad, modo de fusión,
-  máscaras, tamaño y resolución.
-  - De tablet a completa: Acciones › Compartir › «Abrir este dibujo en la versión completa».
-  - De completa a tablet: Archivo › «Abrir en la versión tablet».
+- **Es el mismo dibujo en las dos.** Pasa entero, como .trazo: capas, nombres, opacidad, visibilidad, modo de fusión, máscaras,
+  tamaño y resolución. Tiene el mismo id en las dos galerías: al volver se actualiza el que ya estaba, sin dejar copias, y se
+  sigue en el mismo lugar del lienzo. Deshacer empieza de nuevo, como al cerrar y abrir un dibujo.
+  - Sin cambios desde la última vez, se abre el que ya está del otro lado, sin copiarlo otra vez.
+  - Si cambió en las dos versiones sin pasarlo, se conservan los dos: al que estaba se le agrega «(tablet)» o «(completa)» al
+    nombre, y un aviso lo dice («Quedaron dos dibujos»).
+  - El que estaba se reemplaza recién cuando el que llega queda guardado entero. Uno que no se puede leer entero queda aparte.
+  - Hacen lo mismo Acciones › Compartir › «Abrir este dibujo en la versión completa» y, en la completa, Archivo › «Abrir en la
+    versión tablet». Un .trazo que se abre a mano es siempre un dibujo nuevo.
 - **Archivos de otras apps** (abrirlos desde la app de archivos o compartirlos con Trazo 2) van a la versión que
   está abierta. Un pincel .trazopincel se abre siempre en la versión tablet.
 - **Atrás**, en la versión completa, primero cierra lo que esté abierto en la página (un menú, un diálogo). Si no
@@ -129,8 +140,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 ### 5.2 Pantalla de dibujo
 
 - **Barra de arriba:**
-  - a la izquierda: Galería, **Acciones** (llave), **Ajustes** (varita), **Selección** (lazo) y **Transformar**
-    (flecha);
+  - a la izquierda: Galería, **Acciones** (llave), **Ajustes** (varita), **Selección** (lazo), **Transformar**
+    (flecha) y **«Completa»**, que sigue el dibujo en la versión completa;
   - a la derecha: **Pincel**, **Difuminar**, **Borrador**, **Capas** y el círculo de **Color**;
   - tocar otra vez Pincel, Difuminar o Borrador abre la biblioteca de pinceles. Difuminar y Borrar pueden usar
     cualquier pincel («Difuminar con…», «Borrar con…»).
@@ -431,7 +442,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 
 ### 6.2 Pantalla de trabajo
 
-- **Arriba:** Inicio, el logotipo, los menús (Archivo, Edición, Imagen, Capa, Selección, Filtro, Vista, Ayuda; en
+- **Arriba:** Inicio, el logotipo, «Tablet» (sigue el dibujo en la versión tablet), los menús (Archivo, Edición, Imagen, Capa, Selección, Filtro, Vista, Ayuda; en
   pantallas angostas, dentro del botón «Menú»), el nombre del dibujo (se cambia ahí mismo), si está guardado,
   deshacer, rehacer, pantalla completa y el botón del panel de color, capas e historia.
 - **Barra de opciones,** debajo: los ajustes de la herramienta elegida. Con los pinceles y el borrador trae también
@@ -676,6 +687,9 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - El .trazo guarda nombre, ancho, alto, resolución y cada capa (nombre, opacidad, visibilidad, modo, máscara). Los
   datos que la versión tablet no usa (estilos de capa, 3D, texto editable) se conservan al abrir y guardar, para no
   perderlos.
+- Al pasar de una versión a la otra lleva además un campo `passes`, «id:marca,marca…», una marca por cada vez que pasó con
+  cambios: con ellas cada versión sabe si el que llega es el que ya tiene, uno más nuevo o uno que cambió por su lado. Los .trazo
+  que se exportan no lo llevan, y al abrir uno a mano se ignora.
 
 ## 8. Sin límites al importar
 
@@ -706,7 +720,7 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
   se editan en la versión completa) e histograma en Curvas.
 - Importar pinceles .brush o .brushset de otras apps (sí .abr y .trazopincel).
 - Abrir archivos PSD (la versión tablet solo los exporta).
-- Una galería común: cada versión tiene la suya.
+- Una galería común: cada versión tiene la suya (un dibujo que pasa de una a la otra es el mismo en las dos).
 - No se probó en una tableta real ni con pinceles reales de Photoshop. Las pruebas son automáticas, y la app se usó en tabletas
   virtuales: con Android 10 (las dos versiones) y con Android 14 (la versión tablet).
 
@@ -719,8 +733,8 @@ Las dos leen y escriben el mismo proyecto **.trazo**, así que un dibujo pasa de
 - El .trazo debe seguir sirviendo en las dos direcciones. Conserva los datos que una versión no use, para que la otra
   no los pierda.
 - La versión completa es `trazo-rueda-color/index.html`, y la compilación la copia a la app. No cambies los nombres
-  de los métodos del puente «TrazoAndroid» (`version`, `setImmersive`, `setEditor`, `soltar`, `modo`, `begin`,
-  `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
+  de los métodos del puente «TrazoAndroid» (`version`, `setImmersive`, `setEditor`, `soltar`, `modo`, `volver`,
+  `begin`, `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
 - Corre las pruebas del motor, de la app y de la versión completa antes de entregar, y mira las capturas de
   `app/build/ui-shots`. Cada error corregido tiene su prueba: si cambias algo y una falla, el error volvió.
 - Respeta las reglas de marca de la sección 2 y escribe la interfaz en español.

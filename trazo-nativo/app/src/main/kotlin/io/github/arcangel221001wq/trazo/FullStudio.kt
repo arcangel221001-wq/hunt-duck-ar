@@ -51,6 +51,10 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         fun webImmersive(on: Boolean)
         /** Vuelve a la versión tablet; con [project] (un .trazo), lo abre allá. */
         fun showTablet(project: File?)
+        /** ¿La versión tablet tiene el dibujo [id], con todo lo de la marca [mark]? (Se llama desde el hilo del puente. Ver [Pass].) */
+        fun hasDrawing(id: String, mark: String): Boolean = false
+        /** Vuelve a la versión tablet, al dibujo [id], que ya tiene. */
+        fun showDrawing(id: String) {}
         /** El selector de archivos del sistema, para un `<input type=file>` de la página. */
         fun pickForWeb(mimes: Array<String>, multiple: Boolean, done: (Array<Uri>?) -> Unit)
         /** Abre un enlace fuera de la app (en el navegador). */
@@ -240,6 +244,20 @@ class FullStudio(private val ctx: Context, private val host: Host) {
 
     // ---------- pasarle archivos ----------
 
+    /**
+     * ¿La página tiene abierto el dibujo [p], con todo lo de su última marca? Si es así, lo deja a la vista y no hace falta pasarlo.
+     * [then] llega siempre.
+     */
+    internal fun follow(p: Pass, then: (Boolean) -> Unit) {
+        val w = web
+        if (w == null || !ready) return then(false)
+        var told = false
+        fun tell(yes: Boolean) { if (!told) { told = true; then(yes) } }
+        w.evaluateJavascript("!!(window.trazoSeguir&&trazoSeguir(${JSONObject.quote(p.id)},${JSONObject.quote(p.last)}))") { r -> tell(r == "true") }
+        // una página que se está cerrando no contesta: se le pasa el dibujo, como si no lo tuviera
+        main.postDelayed({ tell(false) }, 1500)
+    }
+
     /** Donde quedan los archivos que se le pasan, cada uno en su carpeta, hasta que los lee. */
     private val inbox get() = File(ctx.cacheDir, "llevar")
 
@@ -329,6 +347,13 @@ class FullStudio(private val ctx: Context, private val host: Host) {
 
         /** Pasa a la otra versión, sin llevar nada. */
         @JavascriptInterface fun modo(m: String?) { if (m == "tablet") main.post { host.showTablet(null) } }
+
+        /** Vuelve al dibujo [id] en la versión tablet, si allá está con la marca [mark] (sin cambios, no hace falta pasarlo otra vez). */
+        @JavascriptInterface fun volver(id: String?, mark: String?): Boolean {
+            if (id == null || mark == null || !host.hasDrawing(id, mark)) return false
+            main.post { host.showDrawing(id) }
+            return true
+        }
 
         /** Un archivo que la página entrega por partes: [mode] «save» (a Imágenes o Descargas), «share» o «tablet». */
         @JavascriptInterface fun begin(fn: String?, type: String?, mode: String?): String = try {

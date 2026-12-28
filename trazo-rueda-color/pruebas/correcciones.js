@@ -26,6 +26,7 @@ const UTIL = `(() => {
   window.texto = (s, X, Y) => { E("setTool('texto')"); __tap(X, Y); const T = document.querySelector('#txEd'); T.value = s; T.dispatchEvent(new Event('input', { bubbles: true })) };
   window.guardado = async () => { await E('flush()'); await espera(() => !E('dirtyDoc(S.doc)')) };
   window.registro = id => E('IDB.get(' + JSON.stringify(id) + ')');
+  window.registros = () => E('IDB.all()');
   window.vacio = (w = 200, h = 150) => { __base('simple', w, h); E('(()=>{const L=S.doc.layers[0];L.x.clearRect(0,0,S.doc.w,S.doc.h);touch(L);U.s=[];U.r=[];U.b=0;after()})()') };
 })()`;
 const P = {},
@@ -36,6 +37,7 @@ module.exports = { P, T };
 require('./casos.js');
 require('./casos2.js');
 require('./casos3.js');
+require('./casos4.js');
 if (require.main === module)
   (async () => {
     const t0 = Date.now(),

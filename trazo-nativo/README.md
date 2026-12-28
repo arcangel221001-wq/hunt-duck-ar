@@ -2,14 +2,14 @@
 
 Trazo reescrito como app nativa de Android, para que dibujar sea fluido en la tableta con S Pen. Desde la 2.7 trae
 **dos versiones en la misma app**: la **versión tablet** (la nativa) y la **versión completa** (la de fotos, 3D,
-texto, filtros y selecciones), y se pasa de una a otra sin salir.
+texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde el lienzo y con el mismo dibujo.
 
 - **Kotlin**, con el lienzo dibujado en la **GPU (OpenGL ES 3)** en su propio hilo, sincronizado con la pantalla.
 - El S Pen llega con **todas sus muestras intermedias**, sin esperar al cuadro, y con la **predicción de movimiento** del sistema.
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2». La app «Trazo» de antes (la web sola) ya no hace
   falta: su versión completa viene dentro (ver abajo cómo pasar los dibujos).
-- La 2.8 se instala **encima de la 2.7 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
+- La 2.9 se instala **encima de la 2.8 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
   dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora y en dos tabletas Android **virtuales**. No se probó en
@@ -18,11 +18,13 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
 >   control que detiene la prueba si se usa mal OpenGL;
-> - **la app, 169 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+> - **la app, 191 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
-> - **la versión completa, 96 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
+> - **la versión completa, 118 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
 >   (`../trazo-rueda-color/pruebas/LEEME.md`);
+> - **ir y volver de una versión a la otra,** desde los dos lados: con cambios, sin cambios, cambiado en las dos, borrado en una,
+>   dañado, sin espacio, tocando el botón dos veces o «Atrás» mientras pasa;
 > - **contra la 2.7:** 882 imágenes del motor (853 idénticas; las demás son errores corregidos o redondeos de 1 a 3 niveles) y
 >   86 capturas de la interfaz;
 > - la lectura de pinceles de Photoshop (.abr), comparada campo por campo y píxel por píxel con otro lector de código
@@ -37,10 +39,30 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir.
 > - **Android 10 virtual,** con la app reducida como se entrega: dibujar con lápiz, licuar, girar, instalarla encima sin perder
 >   dibujos, que Android la cierre a mitad de algo y volver; foto (de un archivo y de la cámara), PNG, PSD, compartir, guardar y
 >   abrir .trazo; la tableta en vertical, una ventana de media pantalla, la letra grande y «Atrás»; y la versión completa
->   (WebView 113): dibujar, texto con el teclado, 3D, abrir una foto, importar pinceles, exportar, y pasar el dibujo de una
->   versión a la otra;
+>   (WebView 113): dibujar, texto con el teclado, 3D, abrir una foto, importar pinceles y exportar; y el botón del lienzo, para
+>   ir y volver de una versión a la otra con cambios, sin cambios y con el dibujo cambiado en las dos, también en un tercio de la
+>   pantalla;
 > - **Android 14 virtual:** la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y volver). La
 >   versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
+
+## Novedades de la 2.9: un botón en el lienzo para pasar de una versión a la otra
+
+- **Dónde está:** en la barra de arriba, mientras dibujas. En la versión tablet es **«Completa»**, después de Transformar (la
+  flecha); en la versión completa es **«Tablet»**, junto al logotipo. En una ventana angosta queda solo el ícono, dos
+  flechas.
+- **Qué hace:** sigue en la otra versión el dibujo que tienes abierto, y en el mismo botón, allá, vuelves.
+- **Es el mismo dibujo.** Antes, cada vez que un dibujo pasaba quedaba una copia nueva en la otra galería. Ahora es el mismo en
+  las dos: al volver se actualiza el que ya estaba, y sigues en el mismo lugar del lienzo (zoom y giro).
+- **Si no cambiaste nada,** pasa en seguida: se abre el que ya está del otro lado, sin copiarlo otra vez.
+- **Nada se pierde al ir y volver:**
+  - si cambiaste el dibujo en las dos versiones sin pasarlo, se conservan los dos: un aviso dice cómo se llama el otro
+    («Gato (tablet)» o «Gato (completa)»);
+  - el que estaba se reemplaza recién cuando el que llega queda guardado entero;
+  - si el que llega no se puede leer entero, se abre aparte y no toca al otro;
+  - si no se puede pasar (por ejemplo, no queda espacio), avisa por qué y sigues con el dibujo abierto.
+- **Deshacer** empieza de nuevo al pasar, igual que cuando sales de un dibujo y lo vuelves a abrir.
+- Siguen estando «Abrir este dibujo en la versión completa» (Acciones → Compartir) y «Abrir en la versión tablet» (Archivo), que
+  ahora hacen lo mismo que el botón. Lo que abres a mano con «Importar» o «Abrir proyecto (.trazo)» es siempre un dibujo nuevo.
 
 ## Novedades de la 2.8: licuar, y todo el código rehecho
 
@@ -124,10 +146,10 @@ vuelva.
   la app y funciona sin conexión.
 - **Cambiar de versión:** arriba en la galería, «Tablet | Completa»; en la versión completa, el mismo cambio está en su
   inicio. La app abre en la versión que usaste por última vez.
-- **Llevar el dibujo abierto:**
+- **Llevar el dibujo abierto:** con el botón del lienzo (ver la 2.9), o:
   - de la versión tablet a la completa: Acciones → Compartir → «Abrir este dibujo en la versión completa»;
   - de la completa a la versión tablet: Archivo → «Abrir en la versión tablet».
-  El dibujo pasa entero (capas, máscaras, opacidad y modos de fusión) como .trazo y se abre como dibujo nuevo.
+  El dibujo pasa entero (capas, máscaras, opacidad y modos de fusión), como .trazo.
 - **Cada versión tiene su galería.** Los dibujos de la app «Trazo» de antes no se pueden leer desde otra app: para
   traerlos, ábrelos allá y usa Archivo → «Guardar proyecto (.trazo)»; después, en «Completa», Archivo → «Abrir
   proyecto (.trazo)» (o ábrelo desde la app de archivos). Cuando los tengas, puedes desinstalar la app de antes.
@@ -376,6 +398,7 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 | `app/` | La app de Android: hilo de OpenGL, entrada del lápiz y de los dedos, gestos, guardado, formas y vértices, interfaz (galería, barras, paneles, acciones, diálogos, rueda de color de 4 dedos). |
 | `app/…/FullStudio.kt` | La versión completa: la WebView con la página de `../trazo-rueda-color/index.html` (se copia dentro de la app al compilar) y el puente «TrazoAndroid» (guardar, compartir, pantalla completa, pasar archivos). |
 | `app/…/TrazoFile.kt` | El formato .trazo (el mismo en las dos versiones), leído y escrito por partes. |
+| `app/…/Pass.kt` | El mismo dibujo en las dos versiones: las marcas con que cada una sabe si el que llega es el que ya tiene, uno más nuevo o uno que cambió por su lado. |
 | `app/…/Store.kt` | Los dibujos en la tableta. Una capa que cambió va siempre a un archivo nuevo, y `doc.json` se reemplaza al final: un guardado a medias nunca rompe el anterior. |
 | `../trazo-rueda-color/` | La versión completa (`index.html`), sus tipografías con sus licencias (`fonts/`) y sus pruebas (`pruebas/`). |
 

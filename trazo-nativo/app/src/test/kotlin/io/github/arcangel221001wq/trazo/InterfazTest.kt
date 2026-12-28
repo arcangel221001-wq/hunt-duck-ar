@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -69,7 +70,10 @@ class InterfazTest {
         override fun importTip(brushId: String, invert: Boolean) {}
         override fun importBrush() {}
         override fun shareBrush(id: String) {}
+        override fun openFull(carry: Boolean) { full += carry }
     }
+    /** Las veces que se pidió la versión completa, y si era con el dibujo. */
+    private val full = ArrayList<Boolean>()
 
     private val disk = object : Disk() {
         @Volatile var full = false
@@ -535,6 +539,30 @@ class InterfazTest {
         val value = box(rule.onAllNodesWithText("%", substring = true).onFirst())
         assertTrue("al deslizador le quedan ${value.left - row.right} px", value.left - row.right > 80 * m.dp)
     }
+
+    /** El botón del lienzo que sigue el dibujo en la versión completa: siempre a la vista, entero y sin pisar a los demás. */
+    private fun jumpButton(named: Boolean) {
+        canvas(); m.rt.get { it.rename("Un dibujo con un nombre bastante largo para esta barra") }; rest()
+        val b = whole(tag("jump"), "el botón")
+        assertTrue("$b", b.width >= 28 * m.dp && b.height >= 32 * m.dp)
+        assertEquals(listOf("Seguir este dibujo en la versión completa"), tag("jump").fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+        rule.onAllNodesWithText("Completa", useUnmergedTree = true).assertCountEquals(if (named) 1 else 0)
+        // los demás de la barra
+        val others = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes().filter { it.boundsInRoot.bottom < 52 * m.dp && it.id != tag("jump").fetchSemanticsNode().id }
+        assertEquals("«Galería» y cuatro a cada lado", 9, others.size)
+        for (o in others + tag("color").fetchSemanticsNode()) {
+            val r = o.boundsInRoot
+            assertFalse("${o.config} $r pisa $b", r.overlaps(b)); assertEquals("cortado: ${o.config}", o.size.width.toFloat(), r.width, 1f)
+        }
+        // con un panel abierto, como los demás botones: el primer toque lo cierra
+        m.studio.pop = "layers"; rest()
+        tag("jump").performClick(); rest(); assertNull(m.studio.pop); assertTrue(full.isEmpty())
+        tag("jump").performClick(); rest(); assertEquals("con el dibujo", listOf(true), full)
+    }
+    @Test fun elBotonParaPasarALaCompleta() = jumpButton(true)
+    @Test @Config(qualifiers = "w753dp-h1205dp-port-xhdpi") fun elBotonParaPasarEnVertical() = jumpButton(true)
+    @Test @Config(qualifiers = "w597dp-h753dp-port-xhdpi") fun elBotonParaPasarEnMediaPantalla() = jumpButton(false)
+    @Test @Config(qualifiers = "w400dp-h753dp-port-xhdpi", fontScale = 1.3f) fun elBotonParaPasarEnUnTercioConLetraGrande() = jumpButton(false)
 
     /** Con la letra del sistema grande, los nombres se achican o usan dos renglones, sin «…». */
     @Test @Config(fontScale = 1.3f) fun laLetraGrande() {

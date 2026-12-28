@@ -37,7 +37,6 @@ import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.Th
 import io.github.arcangel221001wq.trazo.ui.warmWheel
 import java.io.File
-import java.io.FileInputStream
 import java.io.OutputStream
 import java.util.concurrent.Future
 
@@ -100,6 +99,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
             // atrás: cierra lo que esté abierto (la rueda, un panel, la forma, la herramienta en uso) o, si no hay nada, vuelve a la galería
             BackHandler(enabled = !fullShown && (m.screen == Screen.CANVAS || m.wheelAt != null)) {
                 when {
+                    // el dibujo está pasando a la otra versión
+                    passing -> {}
                     m.wheelAt != null -> m.wheelAt = null
                     m.studio.pop != null -> m.studio.pop = null
                     m.shapes.geo != null -> m.shapes.commit()
@@ -207,6 +208,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
 
     /** Muestra la versión completa; [carry] es un archivo (y su nombre) que se le pasa al abrirse. */
     private fun showFull(carry: Pair<File, String>?) {
+        // (Android recreó la actividad mientras se guardaba el dibujo, que queda en la galería)
+        if (isDestroyed) { carry?.first?.delete(); return }
         val st = studio ?: openStudio()
         if (st == null) {
             carry?.first?.delete()
@@ -259,7 +262,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         (st.root.parent as? ViewGroup)?.removeView(st.root)
     }
 
-    /** Vuelve a la versión tablet; con [project] (un .trazo que llega de la versión completa), lo abre como dibujo nuevo. */
+    /** Vuelve a la versión tablet; con [project] (un .trazo que llega de la versión completa), sigue con ese dibujo. */
     override fun showTablet(project: File?) {
         studio?.hide()
         fullShown = false
@@ -268,31 +271,49 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         m.setPref("modo", "tablet")
         applyFullscreen(m.fullscreen)
         nativeView?.requestFocus()
-        if (project == null) return
-        m.importDoc("Abriendo el dibujo…") {
-            // la copia que dejó la versión completa se borra
-            try { m.store.importTrazo(FileInputStream(project)) } finally { project.delete(); project.parentFile?.delete() }
-        }
+        if (project != null) m.docs.arrive(project)
     }
 
-    /** Pasa a la versión completa; con [carry], el dibujo abierto pasa con ella (como .trazo). */
+    // si se vuelve sin haber cambiado nada, el dibujo ya está de este lado
+    override fun hasDrawing(id: String, mark: String) = m.store.has(id, mark)
+    override fun showDrawing(id: String) { showTablet(null); m.openDrawing(id) }
+
+    /** El dibujo abierto está pasando a la versión completa. */
+    private var passing = false
+
+    /** Pasa a la versión completa; con [carry], el dibujo abierto pasa con ella. */
     override fun openFull(carry: Boolean) {
+        if (passing || m.docs.leaving) return
         // si no se va a poder, mejor saberlo antes de cerrar el dibujo
         if (studio == null && !canOpenFull()) return
         val d = m.doc
         when {
             m.screen != Screen.CANVAS -> showFull(null)
-            !carry || d == null -> m.goHome { showFull(null) }
-            else -> {
-                m.finish()
-                m.busy = "Pasando el dibujo a la versión completa…"
-                val f = File(File(cacheDir, "llevar"), "dibujo-${System.nanoTime()}.trazo")
-                m.onDisk({ f.parentFile?.mkdirs(); try { m.store.writeTrazo(f) } catch (t: Throwable) { f.delete(); throw t } }) { r ->
-                    m.busy = null
-                    r.onSuccess { m.goHome { showFull(f to Store.safeName(d.name) + ".trazo") } }
-                        .onFailure { m.say(explain(it, "No se pudo pasar el dibujo a la versión completa")) }
-                }
-            }
+            carry && d != null -> passToFull(Store.safeName(d.name) + ".trazo")
+            else -> m.goHome { showFull(null) }
+        }
+    }
+
+    /**
+     * El dibujo abierto sigue en la versión completa: es el mismo en las dos (ver [Pass]). Si no cambió desde la última vez que pasó
+     * y la página lo tiene abierto, basta con mostrarla; si no, va como .trazo, que ella abre como [name].
+     */
+    private fun passToFull(name: String) {
+        m.finish()
+        passing = true
+        m.busy = "Pasando el dibujo a la versión completa…"
+        fun failed(t: Throwable) { passing = false; m.busy = null; m.say(explain(t, "No se pudo pasar el dibujo a la versión completa")) }
+        fun go(file: File?) { passing = false; m.goHome { m.busy = null; showFull(file?.let { it to name }) } }
+        fun send(d: Store.Ready) {
+            val f = File(File(cacheDir, "llevar"), "dibujo-${System.nanoTime()}.trazo")
+            m.onDisk({ f.parentFile?.mkdirs(); try { m.store.writeTrazo(f, d) } catch (t: Throwable) { f.delete(); throw t } }) { r -> r.fold({ go(f) }, ::failed) }
+        }
+        val gentle = m.hwAccel
+        m.onDisk({ m.store.mark(gentle) }) { r ->
+            r.fold({ d ->
+                val st = studio
+                if (st == null || !d.same || d.pass == null) send(d) else st.follow(d.pass) { open -> if (open) go(null) else send(d) }
+            }, ::failed)
         }
     }
 

@@ -32,46 +32,59 @@ internal val Store.importDir get() = File(ctx.cacheDir, "importar")
 // ---------- entrar ----------
 
 /**
- * Lee un .trazo (de esta app o de la versión completa) y lo abre como dibujo nuevo. Se lee por partes, capa por capa, desde una
- * copia en la tableta: el tamaño del archivo y la cantidad de capas no tienen tope. Devuelve los nombres de las capas cuya imagen
- * no se pudo leer (quedan vacías).
+ * Lee un .trazo (de esta app o de la versión completa) y lo abre como dibujo nuevo. Devuelve los nombres de las capas que no se
+ * pudieron leer enteras.
  */
 fun Store.importTrazo(input: InputStream): List<String> {
     val f = try { input.use { ImportFiles.copyTo(it, importDir) } }
         catch (x: IOException) { throw Problem("No se pudo leer el proyecto completo: prueba a elegirlo otra vez", x) }
         ?: throw Problem("No hay espacio en la tableta para abrir ese proyecto")
-    try {
-        val head = try { TrazoFile.head(f) } catch (x: Exception) { throw Problem(NOT_A_PROJECT, x) } ?: throw Problem(NOT_A_PROJECT)
-        val w0 = head.optInt("w", 2048).coerceAtLeast(1); val h0 = head.optInt("h", 2048).coerceAtLeast(1)
-        // si es más grande que lo que se puede abrir, se achica entero (los dos lados por igual)
-        val k = min(1f, rt.get { it.maxSide }.toFloat() / max(w0, h0))
-        val w = max(1, (w0 * k).roundToInt()); val h = max(1, (h0 * k).roundToInt())
-        val damaged = ArrayList<String>()
-        loading {
-            rt.get { e ->
-                e.beginDoc(w, h, head.optDouble("dpi", 72.0).toFloat(), Store.parseHex(head.optString("paper"), 0xFFFFFF), head.optBoolean("paperOn", true),
-                    head.optString("name", "Sin título").take(60), newId())
-            }
-            try {
-                TrazoFile.layers(f) { o ->
-                    // cada imagen se lee y pasa a la GPU antes de leer la siguiente
-                    fun pixels(url: String?) = TrazoFile.decodeDataUrl(url, w, h)?.let { bm -> Images.pixels(bm, w, h).also { bm.recycle() } }
-                    val name = o.optString("name", "Capa").take(40)
-                    val px = pixels(o.optString("png"))
-                    if (px == null) damaged += name
-                    val m = o.optJSONObject("mask")
-                    val (source, extra) = Web.split(o)
-                    val ll = LoadedLayer(name, o.optDouble("op", 1.0).toFloat(), o.optBoolean("vis", true), Blend.of(o.optString("blend")), o.optBoolean("lock"),
-                        o.optBoolean("clip"), px, m?.let { pixels(it.optString("png")) ?: Images.solid(w, h) }, m?.optBoolean("on", true) ?: true,
-                        // achicado, el texto y la escena 3D ya no coinciden con sus medidas
-                        extra, o.optBoolean("locked"), source.takeIf { k == 1f })
-                    rt.get { e -> e.appendLayer(ll) }
-                }
-            } catch (x: IOException) { throw Problem(NOT_A_PROJECT, x) } catch (x: IllegalStateException) { throw Problem(NOT_A_PROJECT, x) }
-            rt.get { e -> e.finishDoc(head.optInt("cur", 0)) }
+    try { return readTrazo(f, trazoHead(f)).damaged } finally { f.delete() }
+}
+
+/** Los datos de un .trazo, sin sus capas. */
+internal fun trazoHead(f: File): JSONObject =
+    try { TrazoFile.head(f) } catch (x: Exception) { throw Problem(NOT_A_PROJECT, x) } ?: throw Problem(NOT_A_PROJECT)
+
+/** Cómo se leyó un .trazo: las capas cuya imagen o máscara no se pudo leer (quedan vacías) y si hubo que achicarlo. */
+internal class FromFile(val damaged: List<String>, val reduced: Boolean)
+
+/**
+ * Lee el .trazo [f] y lo deja abierto, como dibujo nuevo y sin guardar. Se lee por partes, capa por capa, desde un archivo de la
+ * tableta: el tamaño y la cantidad de capas no tienen tope.
+ */
+internal fun Store.readTrazo(f: File, head: JSONObject): FromFile {
+    val w0 = head.optInt("w", 2048).coerceAtLeast(1); val h0 = head.optInt("h", 2048).coerceAtLeast(1)
+    // si es más grande que lo que se puede abrir, se achica entero (los dos lados por igual)
+    val k = min(1f, rt.get { it.maxSide }.toFloat() / max(w0, h0))
+    val w = max(1, (w0 * k).roundToInt()); val h = max(1, (h0 * k).roundToInt())
+    val damaged = LinkedHashSet<String>()
+    loading {
+        rt.get { e ->
+            e.beginDoc(w, h, head.optDouble("dpi", 72.0).toFloat(), Store.parseHex(head.optString("paper"), 0xFFFFFF), head.optBoolean("paperOn", true),
+                head.optString("name", "Sin título").take(60), newId())
         }
-        return damaged
-    } finally { f.delete() }
+        try {
+            TrazoFile.layers(f) { o ->
+                // cada imagen se lee y pasa a la GPU antes de leer la siguiente
+                fun pixels(url: String?) = TrazoFile.decodeDataUrl(url, w, h)?.let { bm -> Images.pixels(bm, w, h).also { bm.recycle() } }
+                val name = o.optString("name", "Capa").take(60)
+                val px = pixels(o.optString("png"))
+                if (px == null) damaged += name
+                val m = o.optJSONObject("mask")
+                val mask = m?.let { pixels(it.optString("png")) }
+                if (m != null && mask == null && !m.isNull("png")) damaged += name
+                val (source, extra) = Web.split(o)
+                val ll = LoadedLayer(name, o.optDouble("op", 1.0).toFloat(), o.optBoolean("vis", true), Blend.of(o.optString("blend")), o.optBoolean("lock"),
+                    o.optBoolean("clip"), px, if (m != null) mask ?: Images.solid(w, h) else null, m?.optBoolean("on", true) ?: true,
+                    // achicado, el texto y la escena 3D ya no coinciden con sus medidas
+                    extra, o.optBoolean("locked"), source.takeIf { k == 1f })
+                rt.get { e -> e.appendLayer(ll) }
+            }
+        } catch (x: IOException) { throw Problem(NOT_A_PROJECT, x) } catch (x: IllegalStateException) { throw Problem(NOT_A_PROJECT, x) }
+        rt.get { e -> e.finishDoc(head.optInt("cur", 0)) }
+    }
+    return FromFile(damaged.toList(), k < 1f)
 }
 
 private const val NOT_A_PROJECT = "Ese archivo no es un proyecto de Trazo válido"
@@ -169,8 +182,17 @@ private fun Store.deliver(name: String, out: () -> OutputStream, make: (File) ->
  */
 fun Store.exportTrazo(out: () -> OutputStream) = deliver("proyecto.tmp", out) { f -> writeTrazo(f) }
 
-fun Store.writeTrazo(f: File) {
+fun Store.writeTrazo(f: File) = write(f, rt.get { Sheet(it) })
+
+/** Lo mismo para pasar a la otra versión: con las marcas de [r], para que allá se sepa qué dibujo es. */
+internal fun Store.writeTrazo(f: File, r: Store.Ready) {
     val s = rt.get { Sheet(it) }
+    r.pass?.let { s.head.put(Pass.KEY, it.toString()) }
+    write(f, s)
+    if (!still(r)) throw Problem("El dibujo cambió mientras se pasaba: vuelve a intentarlo")
+}
+
+private fun Store.write(f: File, s: Sheet) {
     TrazoFile.write(FileOutputStream(f), s.head, s.layers.size, s.w, s.h) { i ->
         val o = s.layers[i]
         rt.get { e -> val l = s.layer(e, o); TrazoFile.Layer(o.json, l.tex.read(), l.mask?.read()) }
