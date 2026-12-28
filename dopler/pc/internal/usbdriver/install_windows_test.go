@@ -159,10 +159,33 @@ func TestMakeCatalogAndSign(t *testing.T) {
 	}
 }
 
-// Prueba real (runner de GitHub, con permiso de administrador): instala el
-// controlador, crea un dispositivo de software con el identificador de la
-// depuración USB de Android y comprueba que Windows le pone el controlador
-// de Dopler sin preguntar nada; después lo quita todo.
+// waitDriver espera a que Windows termine de elegir el controlador de un
+// dispositivo (o a que sea el que se espera).
+func waitDriver(instanceID, want string, within time.Duration) (inf string, status, problem uint32) {
+	deadline := time.Now().Add(within)
+	settled := 0
+	for time.Now().Before(deadline) {
+		inf, status, problem = swdevice.DriverOf(instanceID)
+		if want != "" && strings.EqualFold(inf, want) {
+			return
+		}
+		// Sin un controlador esperado: listo cuando ya tiene uno o Windows
+		// dice que no encontró ninguno (problema 28), varias veces seguidas.
+		if want == "" && (inf != "" || problem == 28) {
+			if settled++; settled >= 6 {
+				return
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return
+}
+
+// Prueba real (runner de GitHub, con permiso de administrador): con una
+// «tableta» de software ya conectada (con los identificadores de una tableta
+// Samsung de verdad), instala el controlador y comprueba que Windows se lo
+// pone a la tableta sin preguntar nada, en lugar de lo que tuviera (nada, o
+// el WinUSB genérico de Windows); después lo quita todo.
 func TestRealDriverInstall(t *testing.T) {
 	if os.Getenv("DOPLER_REAL_DRIVER") == "" {
 		t.Skip("prueba real: DOPLER_REAL_DRIVER=1 (instala un controlador en esta PC)")
@@ -173,6 +196,23 @@ func TestRealDriverInstall(t *testing.T) {
 	if err := adminUninstall(); err != nil {
 		t.Fatalf("limpieza previa: %v", err)
 	}
+	if !swdevice.Supported() {
+		t.Skip("sin SwDeviceCreate")
+	}
+	for _, line := range swdevice.INFLines("winusb.inf", "class_ff", "f72fe0d4", "adb", "DriverVer") {
+		t.Logf("winusb.inf de Windows: %s", line)
+	}
+	dev, err := swdevice.Create("DoplerPrueba", "0001", "Tableta de prueba de Dopler",
+		[]string{`USB\VID_04E8&PID_6860&REV_0400&MI_01`, `USB\VID_04E8&PID_6860&MI_01`},
+		[]string{ADBCompatibleID, `USB\Class_ff&SubClass_42`, `USB\Class_ff`}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	t.Logf("dispositivo de prueba: %s", dev.InstanceID)
+	before, status, problem := waitDriver(dev.InstanceID, "", time.Minute)
+	t.Logf("antes de instalar, Windows le puso: %q (elegido por %q) · estado 0x%X · problema %d", before, swdevice.MatchingID(dev.InstanceID), status, problem)
+
 	if err := adminInstall(); err != nil {
 		t.Fatalf("instalar: %v (código 0x%08X)", err, ExitCode(err))
 	}
@@ -193,29 +233,25 @@ func TestRealDriverInstall(t *testing.T) {
 		t.Errorf("la firma del paquete instalado no es válida: %s (%s)", status, msg)
 	}
 
-	// Una «tableta» de software con la interfaz de depuración USB.
-	if !swdevice.Supported() {
-		t.Skip("sin SwDeviceCreate")
+	// La tableta que ya estaba conectada pasa al controlador de Dopler.
+	inf, status, problem := waitDriver(dev.InstanceID, st.Where, 2*time.Minute)
+	t.Logf("después de instalar: %q (elegido por %q) · estado 0x%X · problema %d (WinUSB no arranca en un dispositivo que no es USB: es normal)", inf, swdevice.MatchingID(dev.InstanceID), status, problem)
+	if !strings.EqualFold(inf, st.Where) {
+		t.Errorf("Windows no le puso el controlador de Dopler (%s) a la tableta conectada", st.Where)
 	}
-	dev, err := swdevice.Create("DoplerPrueba", "0001", "Tableta de prueba de Dopler", []string{`DOPLER\PRUEBA_ADB`}, []string{ADBCompatibleID}, true)
+	dev.Close()
+
+	// Y una tableta que se conecta después también lo recibe.
+	dev2, err := swdevice.Create("DoplerPrueba", "0002", "Otra tableta de prueba de Dopler",
+		[]string{`USB\VID_2717&PID_FF48&MI_01`}, []string{ADBCompatibleID, `USB\Class_ff&SubClass_42`, `USB\Class_ff`}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("dispositivo de prueba: %s", dev.InstanceID)
-	deadline := time.Now().Add(2 * time.Minute)
-	var inf string
-	var status, problem uint32
-	for time.Now().Before(deadline) {
-		inf, status, problem = swdevice.DriverOf(dev.InstanceID)
-		if strings.EqualFold(inf, st.Where) {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	t.Logf("controlador del dispositivo: %q · estado 0x%X · problema %d (WinUSB no arranca en un dispositivo que no es USB: es normal)", inf, status, problem)
-	dev.Close()
+	inf, status, problem = waitDriver(dev2.InstanceID, st.Where, 2*time.Minute)
+	t.Logf("tableta conectada después: %q · estado 0x%X · problema %d", inf, status, problem)
+	dev2.Close()
 	if !strings.EqualFold(inf, st.Where) {
-		t.Errorf("Windows no le puso el controlador de Dopler (%s) al dispositivo", st.Where)
+		t.Errorf("Windows no le puso el controlador de Dopler (%s) a la tableta nueva", st.Where)
 	}
 
 	if err := adminUninstall(); err != nil {

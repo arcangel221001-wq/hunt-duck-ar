@@ -25,6 +25,7 @@ var (
 	procCMGetDeviceIDW                    = cfgmgr32.NewProc("CM_Get_Device_IDW")
 	procCMGetParent                       = cfgmgr32.NewProc("CM_Get_Parent")
 	procCMGetDevNodeStatus                = cfgmgr32.NewProc("CM_Get_DevNode_Status")
+	procCMGetDeviceInterfaceListSizeW     = cfgmgr32.NewProc("CM_Get_Device_Interface_List_SizeW")
 	procCMRegisterNotification            = cfgmgr32.NewProc("CM_Register_Notification")
 	procCMUnregisterNotification          = cfgmgr32.NewProc("CM_Unregister_Notification")
 )
@@ -59,6 +60,17 @@ var keyBusReportedDesc = devPropKey{
 	fmtid: syscall.GUID{Data1: 0x540b947e, Data2: 0x8b40, Data3: 0x45bc, Data4: [8]byte{0xa8, 0xa2, 0x6a, 0x0b, 0x89, 0x4c, 0xbd, 0xa2}},
 	pid:   4,
 }
+
+// DEVPKEY_Device_DriverInfPath: el archivo INF del controlador instalado.
+var keyDriverInfPath = devPropKey{
+	fmtid: syscall.GUID{Data1: 0xa8b865dd, Data2: 0x2e3d, Data3: 0x4094, Data4: [8]byte{0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6}},
+	pid:   5,
+}
+
+// adbInterface es la clase de interfaz con la que adb busca las tabletas en
+// Windows (ANDROID_USB_CLASS_ID): la registran los controladores de
+// depuración USB (el de Dopler, el de Google y los de cada marca).
+var adbInterface = syscall.GUID{Data1: 0xF72FE0D4, Data2: 0xCBCB, Data3: 0x407D, Data4: [8]byte{0x88, 0x14, 0x9E, 0xD6, 0x73, 0xD0, 0xDD, 0x6B}}
 
 // enumerator es el bus que se revisa: USB (las pruebas usan dispositivos de
 // software, «SWD»).
@@ -102,18 +114,35 @@ func regProperty(h uintptr, data *spDevinfoData, prop uint32) []uint16 {
 	return buf[:n]
 }
 
-func busReportedName(h uintptr, data *spDevinfoData) string {
+// stringProperty lee una propiedad de texto del dispositivo.
+func stringProperty(h uintptr, data *spDevinfoData, key *devPropKey) string {
 	if procSetupDiGetDevicePropertyW.Find() != nil {
 		return ""
 	}
-	buf := make([]uint16, 256)
+	buf := make([]uint16, 260)
 	var typ, need uint32
-	r, _, _ := procSetupDiGetDevicePropertyW.Call(h, uintptr(unsafe.Pointer(data)), uintptr(unsafe.Pointer(&keyBusReportedDesc)),
+	r, _, _ := procSetupDiGetDevicePropertyW.Call(h, uintptr(unsafe.Pointer(data)), uintptr(unsafe.Pointer(key)),
 		uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)*2), uintptr(unsafe.Pointer(&need)), 0)
 	if r == 0 {
 		return ""
 	}
 	return syscall.UTF16ToString(buf)
+}
+
+func busReportedName(h uintptr, data *spDevinfoData) string {
+	return stringProperty(h, data, &keyBusReportedDesc)
+}
+
+// hasADBInterface dice si el dispositivo tiene activa la interfaz con la que
+// adb lo encuentra.
+func hasADBInterface(id string) bool {
+	p, err := syscall.UTF16PtrFromString(id)
+	if err != nil || procCMGetDeviceInterfaceListSizeW.Find() != nil {
+		return false
+	}
+	var n uint32 // en caracteres; una lista vacía mide 1
+	r, _, _ := procCMGetDeviceInterfaceListSizeW.Call(uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&adbInterface)), uintptr(unsafe.Pointer(p)), 0)
+	return r == 0 && n > 1
 }
 
 // stateOf dice cómo está una interfaz según el Administrador de dispositivos.
@@ -194,6 +223,8 @@ func Scan() ([]Device, error) {
 			d.ADB = true
 			d.State, d.Problem = stateOf(data.devInst)
 			d.Service = strings.Join(multiSZ(regProperty(h, &data, spdrpService)), "")
+			d.Driver = stringProperty(h, &data, &keyDriverInfPath)
+			d.State = genericState(d.State, d.Driver, hasADBInterface(id))
 		case hasID(compat, idMTP) || hasID(compat, idStillImg):
 			d.MTP = true
 		}

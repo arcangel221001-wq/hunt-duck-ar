@@ -35,6 +35,7 @@ func TestNoticeFor(t *testing.T) {
 		{Device{VID: 0x04E8, ADB: true, State: StateInstalling}, NoticeNone},
 		{Device{VID: 0x04E8, ADB: true, State: StateNoDriver}, NeedsDriver},
 		{Device{VID: 0x1234, ADB: true, State: StateNoDriver}, NeedsDriver},
+		{Device{VID: 0x04E8, ADB: true, State: StateGenericDriver}, NeedsDriver},
 		{Device{VID: 0x04E8, ADB: true, State: StateNoAccess}, NeedsAccess},
 		{Device{VID: 0x04E8, ADB: true, State: StateProblem, Problem: 10}, HasProblem},
 		{Device{VID: 0x04E8, MTP: true}, NeedsDebugging},
@@ -47,6 +48,32 @@ func TestNoticeFor(t *testing.T) {
 	}
 	if (Device{VID: 0x04A9, MTP: true}).Android() || !(Device{VID: 0x1234, ADB: true}).Android() {
 		t.Fatal("Android() no distingue")
+	}
+}
+
+func TestGenericState(t *testing.T) {
+	for _, c := range []struct {
+		st     State
+		driver string
+		iface  bool
+		want   State
+	}{
+		// El WinUSB genérico de Windows, sin la interfaz de adb.
+		{StateReady, "winusb.inf", false, StateGenericDriver},
+		{StateReady, "WinUSB.INF", false, StateGenericDriver},
+		{StateProblem, "winusb.inf", false, StateGenericDriver},
+		// Con la interfaz de adb (Windows la registró), funciona.
+		{StateReady, "winusb.inf", true, StateReady},
+		// El de Dopler, el de Google o el de la marca.
+		{StateReady, "oem12.inf", false, StateReady},
+		{StateProblem, "oem3.inf", false, StateProblem},
+		// Sin controlador o todavía instalándose: se queda igual.
+		{StateNoDriver, "", false, StateNoDriver},
+		{StateInstalling, "winusb.inf", false, StateInstalling},
+	} {
+		if got := genericState(c.st, c.driver, c.iface); got != c.want {
+			t.Errorf("genericState(%d, %q, %v) = %d, se esperaba %d", c.st, c.driver, c.iface, got, c.want)
+		}
 	}
 }
 

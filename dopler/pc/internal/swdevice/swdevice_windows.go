@@ -8,9 +8,13 @@ package swdevice
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -152,6 +156,53 @@ func (d *Device) Close() {
 
 // DriverOf devuelve el INF que Windows le puso a un dispositivo y su estado
 // en el Administrador de dispositivos.
+// MatchingID es el identificador del dispositivo con el que Windows eligió su
+// controlador (DEVPKEY_Device_MatchingDeviceId).
+func MatchingID(instanceID string) string {
+	id, _ := syscall.UTF16PtrFromString(instanceID)
+	var inst uint32
+	if r, _, _ := procCMLocateDevNodeW.Call(uintptr(unsafe.Pointer(&inst)), uintptr(unsafe.Pointer(id)), 0); r != 0 {
+		return ""
+	}
+	key := devPropKey{fmtid: syscall.GUID{Data1: 0xa8b865dd, Data2: 0x2e3d, Data3: 0x4094, Data4: [8]byte{0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6}}, pid: 8}
+	buf := make([]uint16, 400)
+	size := uint32(len(buf) * 2)
+	var typ uint32
+	if r, _, _ := procCMGetDevNodePropertyW.Call(uintptr(inst), uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&typ)),
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0); r != 0 {
+		return ""
+	}
+	return syscall.UTF16ToString(buf)
+}
+
+// INFLines devuelve las líneas de un INF de Windows (%SystemRoot%\INF) que
+// contienen alguno de los textos (sin distinguir mayúsculas).
+func INFLines(name string, contains ...string) []string {
+	b, err := os.ReadFile(filepath.Join(os.Getenv("SystemRoot"), "INF", name))
+	if err != nil {
+		return []string{err.Error()}
+	}
+	text := string(b)
+	if len(b) >= 2 && b[0] == 0xFF && b[1] == 0xFE {
+		u := make([]uint16, (len(b)-2)/2)
+		for i := range u {
+			u[i] = uint16(b[2+2*i]) | uint16(b[3+2*i])<<8
+		}
+		text = string(utf16.Decode(u))
+	}
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		low := strings.ToLower(line)
+		for _, c := range contains {
+			if strings.Contains(low, strings.ToLower(c)) {
+				out = append(out, strings.TrimSpace(line))
+				break
+			}
+		}
+	}
+	return out
+}
+
 func DriverOf(instanceID string) (inf string, status, problem uint32) {
 	id, _ := syscall.UTF16PtrFromString(instanceID)
 	var inst uint32

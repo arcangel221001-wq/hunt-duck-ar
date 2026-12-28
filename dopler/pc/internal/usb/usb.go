@@ -19,6 +19,10 @@ const (
 	StateNoDriver                // Windows no tiene controlador para ella
 	StateNoAccess                // Linux: no hay permiso para usarla
 	StateProblem                 // otro problema (ver Problem)
+	// StateGenericDriver: Windows le puso su controlador WinUSB genérico,
+	// sin la interfaz con la que adb busca las tabletas: el cable no
+	// funciona hasta instalar un controlador de depuración USB.
+	StateGenericDriver
 )
 
 // Device es un dispositivo USB que parece una tableta o un teléfono Android.
@@ -32,6 +36,20 @@ type Device struct {
 	State   State  // de la interfaz de depuración
 	Problem uint32 // Windows: código del Administrador de dispositivos
 	Service string // Windows: controlador que usa la interfaz de depuración
+	Driver  string // Windows: archivo INF de ese controlador
+}
+
+// genericWinUSB es el INF de Windows con el WinUSB genérico.
+const genericWinUSB = "winusb.inf"
+
+// genericState corrige el estado de una interfaz de depuración que tiene el
+// WinUSB genérico de Windows: sin la interfaz de adb, el cable no funciona
+// (los controladores de depuración USB sí la registran).
+func genericState(st State, driver string, hasInterface bool) State {
+	if st == StateNoDriver || st == StateInstalling || !strings.EqualFold(driver, genericWinUSB) || hasInterface {
+		return st
+	}
+	return StateGenericDriver
 }
 
 // vendors son marcas de tabletas y teléfonos Android, por su número USB.
@@ -93,7 +111,11 @@ func (d Device) Name() string {
 }
 
 func (d Device) String() string {
-	return fmt.Sprintf("%s (%04X:%04X, adb=%v, mtp=%v, estado=%d, problema=%d)", d.Name(), d.VID, d.PID, d.ADB, d.MTP, d.State, d.Problem)
+	s := fmt.Sprintf("%s (%04X:%04X, adb=%v, mtp=%v, estado=%d, problema=%d", d.Name(), d.VID, d.PID, d.ADB, d.MTP, d.State, d.Problem)
+	if d.Driver != "" {
+		s += ", controlador=" + d.Driver
+	}
+	return s + ")"
 }
 
 // Notice es lo que hay que decirle a la persona sobre un dispositivo.
@@ -110,7 +132,7 @@ const (
 // NoticeFor dice qué avisar de un dispositivo.
 func NoticeFor(d Device) Notice {
 	switch {
-	case d.ADB && d.State == StateNoDriver:
+	case d.ADB && (d.State == StateNoDriver || d.State == StateGenericDriver):
 		return NeedsDriver
 	case d.ADB && d.State == StateNoAccess:
 		return NeedsAccess

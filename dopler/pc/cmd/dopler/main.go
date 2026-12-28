@@ -530,6 +530,10 @@ func autoStartFirstRun(con *console, cfg *config.Config, h *helper) {
 func usbMessage(con *console, d usb.Device, n usb.Notice) {
 	switch n {
 	case usb.NeedsDriver:
+		if d.State == usb.StateGenericDriver {
+			con.Logf("USB: Windows le puso a «%s» su controlador USB genérico, con el que el cable no funciona. Escribe U y pulsa Enter para instalar el controlador USB de Dopler (Windows pide permiso una vez).", d.Name())
+			return
+		}
 		con.Logf("USB: Windows no tiene el controlador de la depuración USB de «%s», así que el cable no funciona todavía. Escribe U y pulsa Enter para instalar el controlador USB de Dopler (Windows pide permiso una vez).", d.Name())
 	case usb.NeedsDebugging:
 		con.Logf("USB: «%s» está conectada por cable, pero con la «Depuración USB» apagada. Actívala en la tableta: Ajustes → Opciones de desarrollador → Depuración USB (si no ves «Opciones de desarrollador»: Ajustes → Acerca de la tableta → Información de software → toca 7 veces «Número de compilación»).", d.Name())

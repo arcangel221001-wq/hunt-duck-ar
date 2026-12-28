@@ -173,7 +173,11 @@ func (b *bg) installDriver() {
 func (b *bg) usbNotice(d usb.Device, n usb.Notice) {
 	switch n {
 	case usb.NeedsDriver:
-		b.notify("Falta el controlador USB", fmt.Sprintf("Windows no reconoce la depuración USB de «%s». Haz clic aquí para instalar el controlador de Dopler.", d.Name()), b.installDriver)
+		what := "Windows no reconoce la depuración USB de «%s»."
+		if d.State == usb.StateGenericDriver {
+			what = "Windows le puso a «%s» un controlador genérico con el que el cable no funciona."
+		}
+		b.notify("Falta el controlador USB", fmt.Sprintf(what+" Haz clic aquí para instalar el controlador de Dopler.", d.Name()), b.installDriver)
 	case usb.NeedsDebugging:
 		b.notify("Activa la depuración USB", fmt.Sprintf("«%s» está conectada, pero con la «Depuración USB» apagada: actívala en Ajustes → Opciones de desarrollador.", d.Name()), b.openWindow)
 	case usb.HasProblem:

@@ -5,6 +5,7 @@ package usb
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -132,9 +133,16 @@ func TestRealNoDriverTablet(t *testing.T) {
 	if !tab.ADB || tab.Name() != "tableta Samsung" {
 		t.Errorf("tableta mal leída: %+v", tab)
 	}
-	if tab.State != StateNoDriver || NoticeFor(tab) != NeedsDriver {
-		inf, status, problem := swdevice.DriverOf(dev.InstanceID)
-		t.Errorf("debía verse sin controlador: estado %d, problema %d (Windows: %q, 0x%X, %d)", tab.State, tab.Problem, inf, status, problem)
+	// Según la versión de Windows, la tableta queda sin controlador o con el
+	// WinUSB genérico de Windows (sin la interfaz de adb): en los dos casos
+	// el cable no funciona y Dopler ofrece su controlador.
+	inf, status, problem := swdevice.DriverOf(dev.InstanceID)
+	t.Logf("Windows le puso: %q (elegido por %q) · estado 0x%X · problema %d", inf, swdevice.MatchingID(dev.InstanceID), status, problem)
+	if (tab.State != StateNoDriver && tab.State != StateGenericDriver) || NoticeFor(tab) != NeedsDriver {
+		t.Errorf("debía verse sin un controlador que sirva: estado %d, problema %d", tab.State, tab.Problem)
+	}
+	if tab.State == StateGenericDriver && !strings.EqualFold(tab.Driver, "winusb.inf") {
+		t.Errorf("controlador genérico mal leído: %q", tab.Driver)
 	}
 
 	drain()

@@ -62,6 +62,9 @@ los artefactos de GitHub Actions (flujo **Dopler**). También puedes compilarlos
 protegió tu PC»: toca *Más información* → *Ejecutar de todas formas*. Si el firewall
 pregunta, permite el acceso en **redes privadas**. La presión requiere Windows 10
 versión 1809 o posterior; en versiones anteriores el lápiz funciona como mouse.
+Guarda el `.exe` en una carpeta fija (por ejemplo, *Documentos* o *Descargas*, no dentro
+de un ZIP): la primera vez que lo abres, Dopler queda **iniciándose con Windows** para
+reconocer la tableta en cuanto la conectes (ver [Detección automática](#detección-automática-al-conectar-la-tableta)).
 
 **Linux.** Dopler crea un lápiz, una pantalla táctil, un teclado y un mouse virtuales
 con `uinput`. Una sola vez:
@@ -114,12 +117,67 @@ Si desconectas el cable y lo vuelves a conectar, sigue donde ibas. Por cable no 
 - Si otro programa usa adb (Android Studio, scrcpy…), Dopler convive con él: no lo cierra
   ni pelea por la versión, y si ese programa reinicia adb, Dopler vuelve a preparar el
   cable solo.
-- En Windows, si la PC no detecta la tableta, instala el controlador USB del fabricante
-  (para Samsung, «Samsung Android USB Driver»).
+- Si la PC no puede usar la tableta por cable, Dopler lo avisa **en cuanto la conectas**
+  y dice qué falta (ver abajo).
 
 Si tu tableta ofrece **Anclaje a red por USB** (*Ajustes → Conexiones → Zona Wi-Fi y
 anclaje*), también puedes usarlo sin depuración USB: la PC aparece como si fuera por
 Wi-Fi, pero el tráfico va por el cable.
+
+### Detección automática al conectar la tableta
+
+Dopler se abre solo al iniciar sesión y espera sin ventana: en Windows, con su icono
+**junto al reloj**; en Linux y macOS, en segundo plano. Así, al **conectar el cable** la
+PC reconoce la tableta en el momento, prepara el cable, abre Dopler en la tableta y se
+conecta, sin abrir nada a mano. Al conectarse aparece el aviso «Tableta conectada».
+
+Si algo impide usar el cable, Dopler lo detecta directamente en el sistema (aunque las
+herramientas de Google todavía no vean la tableta) y avisa al momento:
+
+| Aviso | Qué hacer |
+|---|---|
+| **Falta el controlador USB** (Windows) | Haz clic en el aviso, o escribe `U` y Enter en la ventana de Dopler: se instala el [controlador USB de Dopler](#el-controlador-usb-de-dopler-windows). Windows pide permiso una sola vez. |
+| **Activa la depuración USB** | La tableta está conectada, pero con la depuración USB apagada: actívala (pasos 1 y 2 de arriba). |
+| **Pide permiso** | Toca *Permitir* en «¿Permitir depuración USB?» en la tableta (marca *Permitir siempre*). |
+| **No hay permiso para usar…** (Linux) | Escribe `U` y Enter en la ventana de Dopler: instala la regla USB (pide tu contraseña). |
+| **Problema con el cable** (Windows) | Desconecta y vuelve a conectar; si sigue, prueba otro cable o puerto. |
+
+Lo único que no se puede hacer desde la PC (por seguridad de Android) es activar la
+depuración USB y tocar *Permitir* en la tableta: se hace **una sola vez**.
+
+**El icono junto al reloj** (Windows): clic para abrir la ventana de Dopler; clic
+derecho para el menú: *Abrir la ventana*, *Ver el registro*, *Instalar (o quitar) el
+controlador USB de Dopler*, *Iniciar con Windows* y *Salir*. Si una tableta nueva se
+conecta por Wi-Fi, el PIN aparece en una ventanita encima de todo.
+
+- Al cerrar la ventana de Dopler (o con Ctrl+C), Dopler **sigue junto al reloj**. Para
+  cerrarlo del todo: `S` y Enter en la ventana, o *Salir* en el icono.
+- Para que no se abra solo: `A` y Enter en la ventana, *Iniciar con Windows* en el icono, o
+  `dopler --sin-inicio-automatico`. Para volver a activarlo: `A`, o `dopler --inicio-automatico`.
+- Solo hay un Dopler abierto a la vez: si abres el `.exe` mientras está junto al reloj, la
+  ventana toma su lugar; si ya hay una ventana, se muestra esa.
+- En segundo plano, la app solo se abre sola en la tableta al **conectar** el cable (no
+  en la que ya estaba conectada al encender la PC o al cerrar la ventana).
+- Lo que pasa queda en el registro `dopler.log`, en la carpeta de configuración.
+
+#### El controlador USB de Dopler (Windows)
+
+Windows no siempre trae controlador para la depuración USB de Android: entonces la
+tableta aparece con un signo de advertencia en el *Administrador de dispositivos* y el
+cable no funciona. El controlador de Dopler lo resuelve para cualquier marca:
+
+- No es un programa nuevo dentro de Windows: es un archivo de instalación (INF) que le
+  dice a Windows que use **WinUSB**, el controlador de Microsoft que Windows ya trae, para
+  la interfaz de depuración USB de Android. Es lo mismo que hace el controlador de Google.
+- Windows exige que esté firmado. Dopler crea en tu PC un certificado propio, firma el
+  paquete y **borra la clave en el mismo momento**: nadie (ni Dopler) puede firmar otra
+  cosa con ese certificado. El certificado queda en los almacenes de confianza de la PC
+  (*Entidades de certificación raíz* y *Editores de confianza*) para que Windows lo instale
+  sin advertencias. Es el método de herramientas conocidas como Zadig.
+- Si tienes el controlador del fabricante (por ejemplo, el de Samsung), Windows sigue
+  usando ese.
+- Para quitarlo (con su certificado): *Quitar el controlador USB de Dopler* en el icono, o
+  `dopler --quitar-controlador`.
 
 ### Por Wi-Fi
 
@@ -256,15 +314,28 @@ dopler [opciones]
   --sin-pantalla    no mostrar la pantalla de esta PC en la tableta
   --olvidar         borrar las tabletas emparejadas y salir
   --instalar-adb    descargar las herramientas USB oficiales de Google (adb) y salir
+  --segundo-plano   sin ventana: esperar a la tableta (así se abre al iniciar sesión)
+  --inicio-automatico      abrir Dopler al iniciar sesión (y salir)
+  --sin-inicio-automatico  no abrir Dopler al iniciar sesión (y salir)
+  --instalar-controlador   Windows: instalar el controlador USB de Dopler;
+                           Linux: la regla USB de Android (y salir)
+  --quitar-controlador     quitarlo (y salir)
   --cursor MODO     Windows: cursor del lápiz (normal, indirecto o ninguno)
   --pantalla AxB    Linux sin xrandr: tamaño del escritorio, p. ej. 2560x1440
   --config RUTA     archivo de configuración
   --version         mostrar la versión
 ```
 
-La configuración (nombre, tabletas emparejadas) se guarda en la carpeta de
-configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en Linux y
-`~/Library/Application Support/Dopler` en macOS.
+En la ventana de Dopler, escribe una letra y pulsa Enter: `U` instala el controlador USB
+(o la regla USB en Linux), `A` activa o quita el inicio automático, `F` agrega el permiso
+del firewall (Windows) y `S` cierra Dopler del todo.
+
+La configuración (nombre, tabletas emparejadas) y el registro (`dopler.log`) se guardan en
+la carpeta de configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler`
+en Linux y `~/Library/Application Support/Dopler` en macOS. El inicio automático está en
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` (Windows),
+`~/.config/autostart/dopler.desktop` (Linux) y `~/Library/LaunchAgents/com.dopler.pc.plist`
+(macOS).
 
 ## 6. Solución de problemas
 
@@ -292,9 +363,11 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
      en «¿Permitir depuración USB?» (marca *Permitir siempre*).
   3. En Samsung, apaga *Ajustes → Seguridad y privacidad → Bloqueador automático*: bloquea
      los comandos por USB.
-  4. Si la PC con Windows no muestra «USB: … listo» al conectar la tableta, instala el
-     [driver USB de Samsung](https://developer.samsung.com/android-usb-driver) y vuelve a
-     conectar.
+  4. Si Dopler avisa «Falta el controlador USB», haz clic en el aviso o escribe `U` en su
+     ventana (ver [El controlador USB de Dopler](#el-controlador-usb-de-dopler-windows)). También
+     sirve el controlador del fabricante (por ejemplo, el
+     [de Samsung](https://developer.samsung.com/android-usb-driver)).
+  5. En Linux, si dice «No hay permiso para usar…», escribe `U` en su ventana.
 - **«El cable USB está listo, pero el programa Dopler no está abierto en la PC»:** abre
   el programa en la PC (o espera a que diga «USB: … listo»).
 - **La PC dice «… no tiene la app Dopler»:** instala `dopler.apk` en la tableta.
@@ -322,10 +395,12 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
 cd dopler/pc
 go test ./...
 go build -o dopler ./cmd/dopler                                  # para tu sistema
-GOOS=windows GOARCH=amd64 go build -o dopler.exe ./cmd/dopler     # para Windows desde otro sistema
+GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui" -o dopler.exe ./cmd/dopler   # Windows
 ```
 
-En macOS hace falta cgo (Xcode Command Line Tools); en Windows y Linux, no.
+En Windows se compila como programa «de ventanas» (`-H windowsgui`) para que no abra una
+consola al iniciar sesión; la ventana de texto la crea Dopler cuando hace falta. En macOS
+hace falta cgo (Xcode Command Line Tools); en Windows y Linux, no.
 
 **App de Android** (JDK 17 o posterior y el SDK de Android 35):
 
@@ -352,8 +427,11 @@ abierta, con un dedo encima y los editores). Los iconos de la rueda salen de
 `tools/iconos/iconos.txt`: para agregar uno, escribe su renglón y corre
 `python3 tools/iconos/generar_iconos.py`, que comprueba que exista en los cuatro estilos.
 
-El flujo `.github/workflows/dopler.yml` hace todo esto en cada cambio. Además prueba la
-inyección real del lápiz y del táctil en una máquina con Windows y compila para macOS.
+El flujo `.github/workflows/dopler.yml` hace todo esto en cada cambio. Además, en una
+máquina con Windows, prueba la inyección real del lápiz y del táctil, la captura de
+pantalla, el firewall, el controlador USB (catálogo, firma e instalación real con una
+tableta de software), la detección al conectar, el icono junto al reloj y el paso entre la
+ventana y el segundo plano del programa ya compilado; también compila para macOS.
 Al subir una etiqueta `dopler-vX.Y.Z` publica una versión con los ejecutables y el APK.
 
 **Estructura:**
@@ -372,6 +450,10 @@ dopler/
   `--sin-adb` lo evita).
 - En Windows, la tecla `F` agrega en el firewall un permiso solo para Dopler y solo para
   equipos de la misma red (subred local); Windows pide confirmación antes.
+- El controlador USB de Dopler (tecla `U`) no agrega código a Windows: usa WinUSB, de
+  Microsoft. Su certificado se crea en tu PC y la clave se borra al firmar, así que no
+  sirve para firmar nada más. Se quita con `dopler --quitar-controlador`.
+- El inicio automático solo afecta a tu cuenta (no pide permiso de administrador).
 - Una tableta nueva solo puede conectarse por Wi-Fi si escribe el PIN que muestra la
   PC. Después se identifica con una clave propia (HMAC-SHA256), sin volver a pedirlo.
   `dopler --olvidar` borra los emparejamientos.
