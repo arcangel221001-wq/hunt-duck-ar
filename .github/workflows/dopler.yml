@@ -75,6 +75,10 @@ jobs:
         env:
           DOPLER_REAL_ADB: descargar
         run: go test -v -count=1 -timeout 5m -run TestRealADBProtocol ./internal/server
+      - name: Controlador USB (catálogo de Windows, firma e instalación real)
+        env:
+          DOPLER_REAL_DRIVER: '1'
+        run: go test -v -count=1 -timeout 10m -run 'TestINFParsesWithSetupAPI|TestMakeCatalogAndSign|TestRealDriverInstall|TestExitCodes' ./internal/usbdriver
       - run: go test -count=1 ./...
 
   pc-macos:
