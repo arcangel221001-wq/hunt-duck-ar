@@ -35,8 +35,14 @@ func closedWindow(s os.Signal) bool { return s == os.Interrupt || s == syscall.S
 // consoleGone: se cerró la terminal.
 func consoleGone(s os.Signal) bool { return s == syscall.SIGHUP }
 
-// watchConsoleEvents no hace falta fuera de Windows.
+// watchConsoleEvents no hace falta fuera de Windows (allí la terminal manda
+// señales).
 func watchConsoleEvents() {}
+
+// consoleClosing no recibe nada fuera de Windows.
+var consoleClosing chan uint32
+
+func closingWindow(uint32) bool { return false }
 
 // ignoreHangup deja seguir a Dopler en segundo plano aunque se cierre la
 // terminal desde la que se abrió.

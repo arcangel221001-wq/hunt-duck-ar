@@ -468,6 +468,14 @@ wait:
 				reason = quitWindowClosed
 			}
 			break wait
+		case ev := <-consoleClosing:
+			// Windows: ya no se puede escribir en la ventana.
+			con.Detach()
+			reason = quitFull
+			if closingWindow(ev) {
+				reason = quitWindowClosed
+			}
+			break wait
 		case r := <-quitCh:
 			reason = r
 			break wait

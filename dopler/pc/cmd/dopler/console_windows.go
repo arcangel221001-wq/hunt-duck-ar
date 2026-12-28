@@ -4,8 +4,8 @@ package main
 
 import (
 	"os"
-	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -159,38 +159,49 @@ func exitSignals() []os.Signal { return []os.Signal{os.Interrupt, syscall.SIGTER
 
 // Avisos de la consola (CTRL_…_EVENT).
 const (
+	ctrlCloseEvent    = 2
 	ctrlLogoffEvent   = 5
 	ctrlShutdownEvent = 6
 )
 
 var (
-	lastCtrl atomic.Uint32 // último aviso de la consola, más 1 (0: ninguno)
-	ctrlCB   uintptr
+	// consoleClosing recibe el aviso de Windows de que la ventana se cierra
+	// (o se cierra la sesión, o se apaga).
+	consoleClosing = make(chan uint32, 1)
+	ctrlCB         uintptr
 )
 
-// watchConsoleEvents anota qué aviso manda la consola: Go convierte cerrar la
-// ventana, cerrar sesión y apagar en la misma señal (SIGTERM).
+// watchConsoleEvents atiende los avisos de cierre de la consola. Windows
+// cierra el programa en cuanto el aviso se da por atendido (Go no espera lo
+// suficiente): Dopler lo retiene unos segundos, mientras se deja en segundo
+// plano y suelta el lápiz; al terminar, sale solo antes de ese plazo.
 func watchConsoleEvents() {
 	if ctrlCB != 0 {
 		return
 	}
 	ctrlCB = syscall.NewCallback(func(event uintptr) uintptr {
-		lastCtrl.Store(uint32(event) + 1)
-		return 0 // que lo atienda Go
+		switch event {
+		case ctrlCloseEvent, ctrlLogoffEvent, ctrlShutdownEvent:
+		default:
+			return 0 // Ctrl+C: lo atiende Go (os.Interrupt)
+		}
+		select {
+		case consoleClosing <- uint32(event):
+		default:
+		}
+		time.Sleep(4500 * time.Millisecond) // Windows da unos 5 s
+		return 1
 	})
 	procSetConsoleCtrlHandler.Call(ctrlCB, 1)
 }
 
-// closedWindow dice si la señal es de cerrar la ventana (o Ctrl+C): con el
-// inicio automático, Dopler sigue en segundo plano. Al cerrar sesión o apagar,
-// no.
-func closedWindow(os.Signal) bool {
-	switch lastCtrl.Load() {
-	case ctrlLogoffEvent + 1, ctrlShutdownEvent + 1:
-		return false
-	}
-	return true
-}
+// closingWindow dice si el aviso de cierre es de la ventana (y no de cerrar
+// sesión o apagar): con el inicio automático, Dopler sigue en segundo plano.
+func closingWindow(event uint32) bool { return event == ctrlCloseEvent }
+
+// closedWindow: Ctrl+C. Con el inicio automático, Dopler sigue en segundo
+// plano.
+func closedWindow(os.Signal) bool { return true }
 
 // consoleGone dice si la señal es porque la ventana se está cerrando: ya no
 // se puede escribir en ella (se trabaría).
