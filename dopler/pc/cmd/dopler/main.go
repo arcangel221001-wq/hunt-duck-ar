@@ -3,108 +3,167 @@
 package main
 
 import (
-	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
+	"dopler/internal/autostart"
 	"dopler/internal/config"
 	"dopler/internal/inject"
+	"dopler/internal/instance"
 	"dopler/internal/protocol"
 	"dopler/internal/screen"
 	"dopler/internal/server"
+	"dopler/internal/usb"
+	"dopler/internal/usbdriver"
 )
 
-const appVersion = "1.2.0"
-
-// console escribe mensajes sin romper la línea de estado.
-type console struct {
-	mu     sync.Mutex
-	status string
-	tty    bool
-}
-
-func (c *console) clearStatus() {
-	if c.tty && c.status != "" {
-		fmt.Print("\r" + strings.Repeat(" ", len([]rune(c.status))) + "\r")
-	}
-}
-
-func (c *console) Printf(format string, args ...any) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.clearStatus()
-	fmt.Printf(format, args...)
-	if c.tty && c.status != "" {
-		fmt.Print(c.status)
-	}
-}
-
-func (c *console) Logf(format string, args ...any) {
-	c.Printf("[%s] %s\n", time.Now().Format("15:04:05"), fmt.Sprintf(format, args...))
-}
-
-func (c *console) SetStatus(s string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.tty {
-		return
-	}
-	c.clearStatus()
-	c.status = s
-	fmt.Print(s)
-}
-
-func isTerminal(f *os.File) bool {
-	st, err := f.Stat()
-	return err == nil && st.Mode()&os.ModeCharDevice != 0
-}
+const appVersion = "1.3.0"
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:]))
 }
 
-func run() int {
-	port := flag.Int("puerto", protocol.DefaultPort, "puerto TCP/UDP de la sesión")
-	name := flag.String("nombre", "", "nombre con el que la tableta ve a esta PC (por defecto, el del equipo)")
-	simulate := flag.Bool("simular", false, "no mover nada en la PC: solo mostrar lo que llega (para probar)")
-	noUDP := flag.Bool("sin-udp", false, "enviar todo por TCP (si la red bloquea UDP)")
-	noADB := flag.Bool("sin-adb", false, "no preparar la conexión por cable USB")
-	noOpen := flag.Bool("sin-abrir-app", false, "no abrir la app en la tableta al conectar el cable USB")
-	forget := flag.Bool("olvidar", false, "borrar las tabletas emparejadas y salir")
-	installADB := flag.Bool("instalar-adb", false, "descargar las herramientas USB oficiales de Google (adb) y salir")
-	cursor := flag.String("cursor", "normal", "Windows: cursor del lápiz (normal, indirecto o ninguno)")
-	screenSize := flag.String("pantalla", "", "Linux sin xrandr: tamaño del escritorio, p. ej. 2560x1440")
-	noMirror := flag.Bool("sin-pantalla", false, "no mostrar la pantalla de esta PC en la tableta")
-	cfgPath := flag.String("config", config.DefaultPath(), "archivo de configuración")
-	showVersion := flag.Bool("version", false, "mostrar la versión y salir")
-	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Dopler %s — usa tu tableta como tableta de dibujo para esta PC.\n\nOpciones:\n", appVersion)
-		flag.PrintDefaults()
+// hiddenFlags no aparecen en la ayuda.
+var hiddenFlags = map[string]bool{"esperar": true}
+
+// quitReason dice por qué se cierra Dopler.
+type quitReason int
+
+const (
+	quitWindowClosed quitReason = iota // se cerró la ventana (o Ctrl+C)
+	quitFull                           // cerrar del todo
+)
+
+func run(args []string) int {
+	// Dopler ejecutándose a sí mismo como administrador para el controlador.
+	if len(args) > 0 && args[0] == usbdriver.AdminFlag {
+		return usbdriver.AdminMain(args[1:])
 	}
-	flag.Parse()
+	fs := flag.NewFlagSet("dopler", flag.ContinueOnError)
+	var flagOut bytes.Buffer
+	fs.SetOutput(&flagOut) // se escribe cuando ya hay ventana
+	port := fs.Int("puerto", protocol.DefaultPort, "puerto TCP/UDP de la sesión")
+	name := fs.String("nombre", "", "nombre con el que la tableta ve a esta PC (por defecto, el del equipo)")
+	simulate := fs.Bool("simular", false, "no mover nada en la PC: solo mostrar lo que llega (para probar)")
+	noUDP := fs.Bool("sin-udp", false, "enviar todo por TCP (si la red bloquea UDP)")
+	noADB := fs.Bool("sin-adb", false, "no preparar la conexión por cable USB")
+	noOpen := fs.Bool("sin-abrir-app", false, "no abrir la app en la tableta al conectar el cable USB")
+	forget := fs.Bool("olvidar", false, "borrar las tabletas emparejadas y salir")
+	installADB := fs.Bool("instalar-adb", false, "descargar las herramientas USB oficiales de Google (adb) y salir")
+	installDriver := fs.Bool("instalar-controlador", false, "Windows: instalar el controlador USB de Dopler; Linux: la regla USB (y salir)")
+	removeDriver := fs.Bool("quitar-controlador", false, "quitar el controlador USB (o la regla USB) de Dopler y salir")
+	autoOn := fs.Bool("inicio-automatico", false, "abrir Dopler en segundo plano al iniciar sesión (y salir)")
+	autoOff := fs.Bool("sin-inicio-automatico", false, "no abrir Dopler al iniciar sesión (y salir)")
+	background := fs.Bool("segundo-plano", false, "sin ventana: esperar a la tableta en segundo plano (así se abre al iniciar sesión)")
+	wait := fs.Bool("esperar", false, "esperar a que se cierre el otro Dopler abierto")
+	cursor := fs.String("cursor", "normal", "Windows: cursor del lápiz (normal, indirecto o ninguno)")
+	screenSize := fs.String("pantalla", "", "Linux sin xrandr: tamaño del escritorio, p. ej. 2560x1440")
+	noMirror := fs.Bool("sin-pantalla", false, "no mostrar la pantalla de esta PC en la tableta")
+	cfgPath := fs.String("config", config.DefaultPath(), "archivo de configuración")
+	showVersion := fs.Bool("version", false, "mostrar la versión y salir")
+	fs.Usage = func() {
+		out := fs.Output()
+		fmt.Fprintf(out, "Dopler %s — usa tu tableta como tableta de dibujo para esta PC.\n\nOpciones:\n", appVersion)
+		fs.VisitAll(func(f *flag.Flag) {
+			if hiddenFlags[f.Name] {
+				return
+			}
+			typ, usage := flag.UnquoteUsage(f)
+			if typ != "" {
+				typ = " " + typ
+			}
+			fmt.Fprintf(out, "  -%s%s\n    \t%s\n", f.Name, typ, usage)
+		})
+	}
+	parseErr := fs.Parse(args)
+
+	// Qué ventana de texto hace falta.
+	kind := consoleWindow
+	switch {
+	case *background && parseErr == nil:
+		kind = consoleNone
+	case parseErr != nil || *showVersion || *forget || *installADB || *installDriver || *removeDriver || *autoOn || *autoOff:
+		kind = consoleParent
+	}
+	// Si ya hay una ventana de Dopler, se muestra esa (sin abrir otra).
+	if kind == consoleWindow && instance.ShowExisting(filepath.Dir(*cfgPath)) {
+		return 0
+	}
+	ownConsole := setupConsole(kind)
+	pause := func() {
+		if ownConsole {
+			pauseConsole()
+		}
+	}
+	if flagOut.Len() > 0 {
+		os.Stderr.Write(flagOut.Bytes())
+	}
+	if parseErr != nil {
+		pause()
+		if errors.Is(parseErr, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 
 	prepareConsole()
-	con := &console{tty: isTerminal(os.Stdout)}
+	con := &console{tty: isTerminal(os.Stdout), out: os.Stdout}
+	if *background {
+		con.out, con.tty = nil, false
+	}
 	fail := func(format string, args ...any) int {
 		con.Printf("\nERROR: "+format+"\n", args...)
-		pauseOnWindows()
+		pause()
 		return 1
 	}
 
 	if *showVersion {
 		fmt.Println("Dopler", appVersion, runtime.GOOS+"/"+runtime.GOARCH)
+		pause()
 		return 0
 	}
+	exe, _ := os.Executable()
+	if p, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = p
+	}
+	defaultConfig := filepath.Clean(*cfgPath) == filepath.Clean(config.DefaultPath())
+	h := &helper{con: con, exe: exe, realCopy: exe != "" && !temporaryCopy(exe)}
+
+	// Opciones que hacen algo y terminan.
+	switch {
+	case *installDriver, *removeDriver:
+		ok := false
+		if *installDriver {
+			ok = h.installDriver(true)
+		} else {
+			ok = h.uninstallDriver(true)
+		}
+		pause()
+		if !ok {
+			return 1
+		}
+		return 0
+	case *autoOn, *autoOff:
+		ok := h.setAutoStart(*autoOn)
+		pause()
+		if !ok {
+			return 1
+		}
+		return 0
+	}
+
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
 		return fail("no se pudo leer la configuración (%s): %v", *cfgPath, err)
@@ -114,6 +173,7 @@ func run() int {
 			return fail("%v", err)
 		}
 		fmt.Println("Listo: se olvidaron todas las tabletas. La próxima conexión pedirá PIN.")
+		pause()
 		return 0
 	}
 	if *installADB {
@@ -122,7 +182,7 @@ func run() int {
 			return fail("no se pudo instalar adb: %v", err)
 		}
 		fmt.Println("adb instalado en", p)
-		pauseOnWindows()
+		pause()
 		return 0
 	}
 	if *screenSize != "" {
@@ -134,6 +194,50 @@ func run() int {
 	}
 	inject.PenFeedback = *cursor
 
+	// Registro (en segundo plano es lo único que queda de lo que pasa).
+	dir := filepath.Dir(cfg.Path())
+	logFile, logPath := openLog(dir)
+	if logFile != nil {
+		defer logFile.Close()
+		con.log = logFile
+		redirectCrashes(logFile, kind)
+	}
+
+	// Un solo Dopler abierto: la ventana toma el lugar del de segundo plano.
+	mode := instance.Window
+	if *background {
+		mode = instance.Background
+		ignoreHangup()
+	}
+	if mode == instance.Window && con.out != nil {
+		fmt.Fprintln(con.out, "Abriendo Dopler...")
+	}
+	lockOpts := instance.Options{Dir: dir, Mode: mode, TakeOver: mode == instance.Window}
+	if *wait {
+		lockOpts.Wait = 30 * time.Second
+	}
+	lock, err := instance.Acquire(lockOpts)
+	if err != nil {
+		var re *instance.RunningError
+		switch {
+		case errors.As(err, &re) && mode == instance.Background:
+			con.Logf("Dopler ya está abierto (%s): este no hace falta.", re.Other.Mode)
+			return 0
+		case errors.As(err, &re) && re.Shown:
+			return 0 // se mostró la ventana que ya estaba abierta
+		case errors.As(err, &re):
+			con.Printf("\nDopler ya está abierto en otra ventana (proceso %d): usa esa, o ciérrala y vuelve a abrir Dopler.\n", re.Other.PID)
+			pause()
+			return 0
+		}
+		return fail("%v", err)
+	}
+	defer lock.Release()
+	if *background && isTerminal(os.Stdout) {
+		fmt.Printf("Dopler sigue en segundo plano. Registro: %s\n", logPath)
+	}
+	con.Logf("Dopler %s (%s/%s) abierto %s.", appVersion, runtime.GOOS, runtime.GOARCH, map[instance.Mode]string{instance.Window: "en ventana", instance.Background: "en segundo plano"}[mode])
+
 	serverName := *name
 	if serverName == "" {
 		serverName = cfg.Name
@@ -143,6 +247,28 @@ func run() int {
 	}
 	if serverName == "" {
 		serverName = "Mi PC"
+	}
+
+	// Cómo se cierra: la ventana, Ctrl+C, el icono, otro Dopler o Windows.
+	quitCh := make(chan quitReason, 4)
+	requestQuit := func(r quitReason) {
+		select {
+		case quitCh <- r:
+		default:
+		}
+	}
+	cleaned := make(chan struct{})
+	var bgm *bg
+	if *background {
+		bgm = newBackground(con, h, logPath, func() {
+			requestQuit(quitFull)
+			// Si Windows está cerrando la sesión, espera a que Dopler suelte todo.
+			select {
+			case <-cleaned:
+			case <-time.After(4 * time.Second):
+			}
+		})
+		defer bgm.close()
 	}
 
 	factory := inject.NewNative
@@ -168,6 +294,9 @@ func run() int {
 	eng := inject.NewEngine(factory)
 	eng.OnError = func(err error) { con.Logf("Aviso de entrada: %v", err) }
 	if err := eng.Start(); err != nil {
+		if bgm != nil {
+			bgm.notify("Dopler no pudo abrirse", err.Error(), bgm.openWindow)
+		}
 		return fail("no se pudo preparar la entrada de esta PC:\n  %v\n\nPuedes probar la conexión sin mover nada con: dopler --simular", err)
 	}
 	defer eng.Stop()
@@ -177,7 +306,11 @@ func run() int {
 		Config: cfg, Engine: eng, Logf: con.Logf, Screen: mirror,
 		OnPIN: func(pin, dev string) {
 			con.Printf("\a\n  >>> «%s» quiere conectarse. Escribe este PIN en la tableta:  %s %s\n\n", dev, pin[:3], pin[3:])
-			callAttention()
+			if bgm != nil {
+				bgm.showPIN(dev, pin)
+			} else {
+				callAttention()
+			}
 		},
 		OnConnected: func(si server.SessionInfo) {
 			via := "Wi-Fi/red"
@@ -192,13 +325,24 @@ func run() int {
 				pen = "lápiz detectado"
 			}
 			con.Logf("Conectada «%s» por %s · pantalla de %.0f Hz · %s", si.Device, via, si.RefreshHz, pen)
+			if bgm != nil {
+				bgm.clearPIN("")
+				bgm.setStatus(fmt.Sprintf("«%s» conectada por %s", si.Device, via))
+				bgm.notify("Tableta conectada", fmt.Sprintf("«%s» por %s: lista para dibujar.", si.Device, via), nil)
+			}
 		},
 		OnDisconnected: func(si server.SessionInfo, reason string) {
 			con.SetStatus("")
 			con.Logf("Desconectada «%s»: %s", si.Device, reason)
+			if bgm != nil {
+				bgm.setStatus("Esperando a la tableta")
+			}
 		},
 	})
 	if err := srv.Start(protocol.DiscoveryPort); err != nil {
+		if bgm != nil {
+			bgm.notify("Dopler no pudo abrirse", err.Error(), bgm.openLog)
+		}
 		return fail("%v", err)
 	}
 	defer srv.Close()
@@ -212,8 +356,11 @@ func run() int {
 		dir := server.LocalADBDir(cfg.Path())
 		runADB := func(p string) {
 			a := &server.ADB{
-				Path: p, Port: srv.Port(), Logf: con.Logf, OpenApp: !*noOpen,
+				Path: p, Port: srv.Port(), Logf: con.Logf, OpenApp: !*noOpen, OpenOnlyNew: *background,
 				Busy: func() bool { _, ok := srv.Current(); return ok },
+			}
+			if bgm != nil {
+				a.OnAttention = func(text string) { bgm.notify("Dopler: tableta por cable", text, bgm.openWindow) }
 			}
 			a.Run(ctx)
 		}
@@ -242,31 +389,180 @@ func run() int {
 			}()
 		}
 		con.Printf("           Si por cable no aparece «USB: … listo»: usa un cable de datos (no solo de carga), activa\n" +
-			"           la depuración USB y toca «Permitir» en la tableta (en Samsung, apaga «Bloqueador automático»;\n" +
-			"           si Windows no la reconoce, instala el «controlador USB de Samsung para Android»).\n")
-	}
-	if runtime.GOOS == "windows" {
-		con.Printf("  • Si la tableta no encuentra esta PC por Wi-Fi, escribe F y pulsa Enter (permiso en el firewall).\n")
-	}
-	con.Printf("\nEsperando a la tableta... (Ctrl+C para salir)\n\n")
-
-	if runtime.GOOS == "windows" {
-		fw := &firewallFix{con: con}
-		go fw.check(false)
-		if isTerminal(os.Stdin) {
-			go readCommands(con, fw)
+			"           la depuración USB y toca «Permitir» en la tableta (en Samsung, apaga «Bloqueador automático»).\n")
+		if st := usbdriver.Check(); st.Supported {
+			if st.Installed {
+				con.Printf("           Controlador USB de Dopler: instalado.\n")
+			} else {
+				con.Printf("           Si la PC no reconoce la tableta, Dopler te avisa: con U + Enter instala su controlador USB.\n")
+			}
 		}
+		// Detección directa en el sistema: avisa de lo que adb no puede ver.
+		if !*simulate {
+			w := &usb.Watcher{Settle: 6 * time.Second, Notice: func(d usb.Device, n usb.Notice) {
+				usbMessage(con, d, n)
+				if bgm != nil {
+					bgm.usbNotice(d, n)
+				}
+			}}
+			adbWG.Add(1)
+			go func() { defer adbWG.Done(); w.Run(ctx) }()
+		}
+	}
+	var fw *firewallFix
+	if runtime.GOOS == "windows" {
+		fw = &firewallFix{con: con}
+		if !*background {
+			con.Printf("  • Si la tableta no encuentra esta PC por Wi-Fi, escribe F y pulsa Enter (permiso en el firewall).\n")
+		}
+	}
+
+	// Inicio automático: la primera vez se activa solo (así la PC reconoce la
+	// tableta en cuanto se conecta, sin abrir nada); después se respeta lo que
+	// se haya elegido.
+	realInstall := defaultConfig && h.realCopy
+	if !*background && realInstall {
+		autoStartFirstRun(con, cfg, h)
+	}
+	if !*background {
+		st := autostart.Get()
+		switch {
+		case st.Enabled:
+			con.Printf("  • Inicio automático: activado. Al cerrar esta ventana, Dopler sigue %s y se abre solo\n"+
+				"           %s (A + Enter lo quita; S + Enter cierra Dopler del todo).\n", whereItWaits(), startsWithSession())
+		case st.Supported && !h.realCopy:
+			con.Printf("  • Inicio automático: no disponible porque Dopler está en una carpeta temporal (¿abierto dentro\n" +
+				"           de un ZIP?). Cópialo a otra carpeta para que la PC reconozca la tableta sin abrir nada.\n")
+		case st.Supported:
+			con.Printf("  • Inicio automático: apagado. A + Enter hace que Dopler se abra solo y reconozca la tableta al conectarla.\n")
+		}
+	}
+	if !*background {
+		con.Printf("\nEsperando a la tableta... (Ctrl+C para salir)\n\n")
+	}
+
+	if fw != nil && !*background {
+		go fw.check(false)
+	}
+	if !*background && isTerminal(os.Stdin) {
+		go readCommands(con, h, fw, func() { requestQuit(quitFull) })
 	}
 	go statusLoop(ctx, con, srv, eng)
 
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	<-sig
+	signal.Notify(sig, exitSignals()...)
+	reason := quitFull
+wait:
+	for {
+		select {
+		case s := <-sig:
+			reason = quitFull
+			if closedWindow(s) {
+				reason = quitWindowClosed
+			}
+			break wait
+		case r := <-quitCh:
+			reason = r
+			break wait
+		case req := <-lock.Requests:
+			if req == instance.Show {
+				callAttention()
+				continue
+			}
+			con.Logf("Se abrió la ventana de Dopler: este cede su lugar.")
+			reason = quitFull
+			break wait
+		}
+	}
+	signal.Stop(sig)
 	con.SetStatus("")
+	// Al cerrar la ventana, Dopler vuelve a segundo plano si se abre solo al
+	// iniciar sesión (primero, por si Windows cierra el programa enseguida).
+	if reason == quitWindowClosed && !*background && realInstall {
+		if st := autostart.Get(); st.Enabled && sameFile(st.Exe, exe) {
+			if err := instance.Spawn(exe, autostart.BackgroundFlag, "--esperar"); err != nil {
+				con.Logf("No se pudo dejar Dopler en segundo plano: %v", err)
+			} else {
+				con.Printf("\nDopler sigue %s. ", whereItWaits())
+			}
+		}
+	}
 	con.Printf("\nCerrando Dopler... (se suelta el lápiz y las teclas)\n")
 	cancel()
 	adbWG.Wait()
+	srv.Close()
+	eng.Stop()
+	close(cleaned)
 	return 0
+}
+
+// autoStartFirstRun activa el inicio automático la primera vez que se abre
+// Dopler, y lo mantiene apuntando a esta copia.
+func autoStartFirstRun(con *console, cfg *config.Config, h *helper) {
+	st := autostart.Get()
+	if !st.Supported {
+		return
+	}
+	if !cfg.AutoStartChosen() {
+		if !st.Enabled {
+			if err := autostart.Enable(h.exe); err != nil {
+				con.Logf("Inicio automático: no se pudo activar: %v", err)
+				return
+			}
+			con.Printf("  • Listo: Dopler se abrirá solo %s para reconocer la tableta en cuanto la conectes.\n", startsWithSession())
+		}
+		if err := cfg.ChooseAutoStart(); err != nil {
+			con.Logf("No se pudo guardar la configuración: %v", err)
+		}
+		return
+	}
+	// Si se abrió otra copia (por ejemplo, una versión nueva descargada en
+	// otra carpeta), el inicio automático pasa a abrir esta.
+	if st.Enabled && !sameFile(st.Exe, h.exe) {
+		if err := autostart.Enable(h.exe); err == nil {
+			con.Logf("Inicio automático: ahora abre esta copia de Dopler (%s).", h.exe)
+		}
+	}
+}
+
+// usbMessage explica en la ventana (y en el registro) qué le falta a una
+// tableta conectada por cable.
+func usbMessage(con *console, d usb.Device, n usb.Notice) {
+	switch n {
+	case usb.NeedsDriver:
+		con.Logf("USB: Windows no tiene el controlador de la depuración USB de «%s», así que el cable no funciona todavía. Escribe U y pulsa Enter para instalar el controlador USB de Dopler (Windows pide permiso una vez).", d.Name())
+	case usb.NeedsDebugging:
+		con.Logf("USB: «%s» está conectada por cable, pero con la «Depuración USB» apagada. Actívala en la tableta: Ajustes → Opciones de desarrollador → Depuración USB (si no ves «Opciones de desarrollador»: Ajustes → Acerca de la tableta → Información de software → toca 7 veces «Número de compilación»).", d.Name())
+	case usb.HasProblem:
+		con.Logf("USB: Windows marca un problema (código %d) con la depuración USB de «%s». Desconecta y vuelve a conectar el cable; si sigue igual, escribe U para instalar el controlador USB de Dopler.", d.Problem, d.Name())
+	case usb.NeedsAccess:
+		// adb ya lo explica («no hay permiso… escribe U»).
+	}
+}
+
+// temporaryCopy dice si el programa está en una carpeta temporal (abierto
+// dentro de un ZIP, o compilado con «go run»): el inicio automático no
+// funcionaría cuando esa carpeta se borre.
+func temporaryCopy(exe string) bool {
+	tmp := filepath.Clean(os.TempDir())
+	low := strings.ToLower(filepath.Clean(exe))
+	if strings.Contains(low, "go-build") {
+		return true
+	}
+	return tmp != "" && strings.HasPrefix(low, strings.ToLower(tmp)+string(filepath.Separator))
+}
+
+// sameFile dice si dos rutas son el mismo programa.
+func sameFile(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	sa, err1 := os.Stat(a)
+	sb, err2 := os.Stat(b)
+	if err1 == nil && err2 == nil {
+		return os.SameFile(sa, sb)
+	}
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
 func parseSize(s string) (int, int, bool) {
@@ -374,13 +670,4 @@ func statusLoop(ctx context.Context, con *console, srv *server.Server, eng *inje
 		}
 		con.SetStatus(line)
 	}
-}
-
-// pauseOnWindows mantiene abierta la ventana cuando se abrió con doble clic.
-func pauseOnWindows() {
-	if runtime.GOOS != "windows" {
-		return
-	}
-	fmt.Print("\nPresiona Enter para cerrar...")
-	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }

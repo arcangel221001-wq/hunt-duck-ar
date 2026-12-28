@@ -1,0 +1,158 @@
+//go:build windows
+
+package usb
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+	"unicode/utf16"
+	"unsafe"
+
+	"dopler/internal/swdevice"
+)
+
+func TestStructSizes(t *testing.T) {
+	want := uintptr(32) // SP_DEVINFO_DATA en 64 bits
+	if unsafe.Sizeof(uintptr(0)) == 4 {
+		want = 28
+	}
+	if got := unsafe.Sizeof(spDevinfoData{}); got != want {
+		t.Errorf("SP_DEVINFO_DATA mide %d, debía medir %d", got, want)
+	}
+	if got := unsafe.Sizeof(cmNotifyFilter{}); got != 416 {
+		t.Errorf("CM_NOTIFY_FILTER mide %d, debía medir 416", got)
+	}
+}
+
+func TestOnBus(t *testing.T) {
+	ev := func(id string) (*cmNotifyEventData, uintptr) {
+		d := &cmNotifyEventData{filterType: 2}
+		u := utf16.Encode([]rune(id))
+		copy(d.id[:], u)
+		return d, uintptr(8 + 2*(len(u)+1))
+	}
+	if d, n := ev(`USB\VID_04E8&PID_6860\R52T`); !onBus(d, n) {
+		t.Error("no reconoció un dispositivo USB")
+	}
+	if d, n := ev(`usb\vid_04e8&pid_6860\r52t`); !onBus(d, n) {
+		t.Error("las mayúsculas no deben importar")
+	}
+	if d, n := ev(`HID\VID_046D&PID_C52B\1`); onBus(d, n) {
+		t.Error("confundió un dispositivo HID")
+	}
+	if d, n := ev(`USBSTOR\DISK&VEN_X\1`); onBus(d, n) {
+		t.Error("confundió USBSTOR con USB")
+	}
+	if d, _ := ev(`USB\VID_04E8`); onBus(d, 10) {
+		t.Error("aviso demasiado corto")
+	}
+}
+
+// Scan en el bus USB de verdad no debe fallar (en el runner no hay tabletas).
+func TestScanRealBus(t *testing.T) {
+	devs, err := Scan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range devs {
+		t.Logf("dispositivo: %v", d)
+	}
+}
+
+// Prueba real (runner de GitHub, con permiso de administrador): una «tableta
+// Samsung» de software con la depuración USB y sin controlador. Windows avisa
+// al conectarla y al quitarla, y Scan la ve sin controlador.
+func TestRealNoDriverTablet(t *testing.T) {
+	if os.Getenv("DOPLER_REAL_USB") == "" {
+		t.Skip("prueba real: DOPLER_REAL_USB=1 (crea un dispositivo en esta PC)")
+	}
+	if !swdevice.Supported() {
+		t.Skip("sin SwDeviceCreate")
+	}
+	old := enumerator
+	enumerator = "SWD"
+	defer func() { enumerator = old }()
+
+	changed := make(chan struct{}, 64)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Watch(ctx, func() { changed <- struct{}{} }) }()
+	time.Sleep(500 * time.Millisecond)
+	drain := func() {
+		for {
+			select {
+			case <-changed:
+			default:
+				return
+			}
+		}
+	}
+	drain()
+
+	dev, err := swdevice.Create("DoplerUSB", "0002", "Tableta Samsung de prueba",
+		[]string{`USB\VID_04E8&PID_6860&REV_0400&MI_01`, `USB\VID_04E8&PID_6860&MI_01`},
+		[]string{`USB\Class_ff&SubClass_42&Prot_01`, `USB\Class_ff&SubClass_42`, `USB\Class_ff`}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev.Close()
+	t.Logf("dispositivo de prueba: %s", dev.InstanceID)
+	select {
+	case <-changed:
+	case <-time.After(10 * time.Second):
+		t.Error("Windows no avisó de la conexión")
+	}
+
+	// Windows tarda un poco en buscar el controlador.
+	var tab Device
+	found := false
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		devs, err := Scan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range devs {
+			if d.VID == 0x04E8 && d.PID == 0x6860 {
+				tab, found = d, true
+			}
+		}
+		if found && tab.State != StateInstalling {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if !found {
+		t.Fatal("Scan no encontró la tableta de prueba")
+	}
+	t.Logf("tableta: %v · %s · aviso %d", tab, tab.Name(), NoticeFor(tab))
+	if !tab.ADB || tab.Name() != "tableta Samsung" {
+		t.Errorf("tableta mal leída: %+v", tab)
+	}
+	if tab.State != StateNoDriver || NoticeFor(tab) != NeedsDriver {
+		inf, status, problem := swdevice.DriverOf(dev.InstanceID)
+		t.Errorf("debía verse sin controlador: estado %d, problema %d (Windows: %q, 0x%X, %d)", tab.State, tab.Problem, inf, status, problem)
+	}
+
+	drain()
+	dev.Close()
+	select {
+	case <-changed:
+	case <-time.After(10 * time.Second):
+		t.Error("Windows no avisó de la desconexión")
+	}
+	time.Sleep(time.Second)
+	devs, _ := Scan()
+	for _, d := range devs {
+		if d.VID == 0x04E8 && d.PID == 0x6860 {
+			t.Errorf("la tableta sigue ahí: %v", d)
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Watch: %v", err)
+	}
+}

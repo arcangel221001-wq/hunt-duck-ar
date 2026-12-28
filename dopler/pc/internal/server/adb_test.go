@@ -458,3 +458,41 @@ func TestRealADBProtocol(t *testing.T) {
 		t.Fatalf("esperaba FAIL de adb, llegó %v", err)
 	}
 }
+
+// En segundo plano: la tableta que ya estaba conectada al empezar no abre la
+// app (por ejemplo, al cerrar la ventana de Dopler); una que se conecta
+// después, sí. Los avisos de permiso también llegan a OnAttention.
+func TestADBOpenOnlyNew(t *testing.T) {
+	fastOpen(t)
+	old := startedWindow
+	startedWindow = 300 * time.Millisecond
+	t.Cleanup(func() { startedWindow = old })
+
+	f := newFakeADB(t)
+	f.setDevices(tabletLine)
+	logs := &logRec{}
+	var mu sync.Mutex
+	var attention []string
+	runADB(t, &ADB{Port: 47800, Logf: logs.logf, OpenApp: true, OpenOnlyNew: true, Busy: func() bool { return false }, ServerAddr: f.addr,
+		OnAttention: func(s string) { mu.Lock(); attention = append(attention, s); mu.Unlock() }})
+	f.waitCount(t, reverseCmd, 1, time.Second)
+	logs.wait(t, "SM X710 listo por cable", time.Second)
+	time.Sleep(openDelay + 150*time.Millisecond)
+	if f.count(openCmd) != 0 {
+		t.Fatal("se abrió la app en la tableta que ya estaba conectada")
+	}
+
+	time.Sleep(startedWindow)
+	f.setDevices("")
+	logs.wait(t, "se desconectó el cable de SM X710", time.Second)
+	f.setDevices("R52T30ABCDE    unauthorized usb:1-1 transport_id:3\n")
+	logs.wait(t, "pide permiso", time.Second)
+	f.setDevices(tabletLine)
+	f.waitCount(t, openCmd, 1, time.Second)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(attention) != 1 || !strings.HasPrefix(attention[0], "R52T30ABCDE pide permiso") {
+		t.Fatalf("avisos: %q", attention)
+	}
+}

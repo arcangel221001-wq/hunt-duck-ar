@@ -28,6 +28,9 @@ type Config struct {
 	ServerID string   `json:"id_servidor"`
 	Name     string   `json:"nombre,omitempty"`
 	Devices  []Device `json:"tabletas"`
+	// AutoStartDecided: ya se decidió el inicio automático (la primera vez se
+	// activa solo; si la persona lo quita, no se vuelve a activar).
+	AutoStartDecided bool `json:"inicio_automatico_decidido,omitempty"`
 
 	mu   sync.Mutex
 	path string
@@ -87,6 +90,21 @@ func (c *Config) ID() [16]byte {
 	defer c.mu.Unlock()
 	id, _ := c.serverID()
 	return id
+}
+
+// AutoStartChosen dice si ya se decidió el inicio automático.
+func (c *Config) AutoStartChosen() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.AutoStartDecided
+}
+
+// ChooseAutoStart guarda que ya se decidió el inicio automático.
+func (c *Config) ChooseAutoStart() error {
+	c.mu.Lock()
+	c.AutoStartDecided = true
+	c.mu.Unlock()
+	return c.Save()
 }
 
 // Path devuelve la ruta del archivo.

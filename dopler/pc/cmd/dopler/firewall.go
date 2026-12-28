@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"os"
 	"path/filepath"
@@ -87,18 +86,4 @@ func (f *firewallFix) fix() {
 		return
 	}
 	f.check(true)
-}
-
-// readCommands atiende lo que se escribe en la ventana: F = permiso en el firewall.
-func readCommands(con *console, fw *firewallFix) {
-	sc := bufio.NewScanner(os.Stdin)
-	for sc.Scan() {
-		switch strings.ToLower(strings.TrimSpace(sc.Text())) {
-		case "":
-		case "f":
-			go fw.fix()
-		default:
-			con.Logf("Escribe F y pulsa Enter para permitir a Dopler en el firewall de Windows; para salir, Ctrl+C.")
-		}
-	}
 }

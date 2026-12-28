@@ -47,6 +47,13 @@ type ADB struct {
 	Logf func(format string, args ...any)
 	// OpenApp abre la app en la tableta en cuanto se conecta el cable.
 	OpenApp bool
+	// OpenOnlyNew: la app solo se abre en las tabletas que se conecten
+	// después de empezar (en segundo plano, al iniciar sesión o al cerrar la
+	// ventana, no se abre sola en la que ya estaba conectada).
+	OpenOnlyNew bool
+	// OnAttention recibe los avisos que necesitan que alguien haga algo en
+	// la tableta (además de ir a Logf).
+	OnAttention func(text string)
 	// Busy dice si ya hay una tableta conectada (entonces no se abre la app).
 	Busy func() bool
 
@@ -56,9 +63,23 @@ type ADB struct {
 	// StartServer arranca el servidor de adb (nil = "adb start-server").
 	StartServer func(ctx context.Context) error
 
-	devs  map[string]*adbDev // por número de serie
-	grace time.Time          // hasta cuándo no se dan por desconectadas las que falten
-	wg    sync.WaitGroup
+	devs      map[string]*adbDev // por número de serie
+	grace     time.Time          // hasta cuándo no se dan por desconectadas las que falten
+	openAfter time.Time          // con OpenOnlyNew: las que aparecen antes ya estaban
+	wg        sync.WaitGroup
+}
+
+// startedWindow: con OpenOnlyNew, las tabletas que adb ve en este tiempo
+// desde que empieza Dopler cuentan como «ya conectadas».
+var startedWindow = 6 * time.Second
+
+// attention avisa de algo que hay que hacer en la tableta.
+func (a *ADB) attention(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	a.Logf("%s", msg)
+	if a.OnAttention != nil {
+		a.OnAttention(strings.TrimPrefix(msg, "USB: "))
+	}
 }
 
 type adbDev struct {
@@ -160,6 +181,7 @@ func ParseDevices(out string) []AdbDevice {
 // terminar quita las redirecciones que puso.
 func (a *ADB) Run(ctx context.Context) {
 	a.devs = map[string]*adbDev{}
+	a.openAfter = time.Now().Add(startedWindow)
 	defer a.cleanup()
 	fails := 0
 	for ctx.Err() == nil {
@@ -345,7 +367,7 @@ func (a *ADB) update(ctx context.Context, ds []AdbDevice) {
 			continue
 		}
 		dev.announced = true
-		if !a.OpenApp {
+		if !a.OpenApp || (a.OpenOnlyNew && now.Before(a.openAfter)) {
 			a.Logf("USB: %s listo por cable. En la app toca la PC marcada «USB».", dev.name)
 			continue
 		}
@@ -372,11 +394,11 @@ func (a *ADB) update(ctx context.Context, ds []AdbDevice) {
 func (a *ADB) explain(dev *adbDev) {
 	switch dev.state {
 	case "unauthorized":
-		a.Logf("USB: %s pide permiso. En la tableta toca «Permitir» en «¿Permitir depuración USB?» (marca «Permitir siempre desde esta computadora»).", dev.name)
+		a.attention("USB: %s pide permiso. En la tableta toca «Permitir» en «¿Permitir depuración USB?» (marca «Permitir siempre desde esta computadora»).", dev.name)
 	case "offline":
-		a.Logf("USB: %s no responde. Desconecta y vuelve a conectar el cable (si sigue igual, apaga y prende la depuración USB).", dev.name)
+		a.attention("USB: %s no responde. Desconecta y vuelve a conectar el cable (si sigue igual, apaga y prende la depuración USB).", dev.name)
 	case "no": // «no permissions»
-		a.Logf("USB: no hay permiso para usar %s (en Linux falta la regla udev de Android; ver README).", dev.name)
+		a.attention("USB: no hay permiso para usar %s. Escribe U y pulsa Enter en la ventana de Dopler para instalar la regla USB (pide tu contraseña).", dev.name)
 	}
 }
 
@@ -409,7 +431,7 @@ func (a *ADB) openApp(ctx context.Context, serial, name string) {
 	case err != nil:
 		a.Logf("USB: no se pudo abrir Dopler en %s (%v). Ábrela a mano.", name, err)
 	case strings.Contains(out, "does not exist") || strings.Contains(out, "Error type 3"):
-		a.Logf("USB: %s no tiene la app Dopler. Instala dopler.apk en la tableta.", name)
+		a.attention("USB: %s no tiene la app Dopler. Instala dopler.apk en la tableta.", name)
 	case strings.Contains(out, "Error"):
 		a.Logf("USB: no se pudo abrir Dopler en %s: %s", name, firstLine(out))
 	default:

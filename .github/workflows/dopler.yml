@@ -42,9 +42,11 @@ jobs:
         run: |
           mkdir -p dist
           for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64; do
-            os=${t%/*}; arch=${t#*/}; ext=""
-            if [ "$os" = windows ]; then ext=".exe"; fi
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "dist/dopler-$os-$arch$ext" ./cmd/dopler
+            os=${t%/*}; arch=${t#*/}; ext=""; flags="-s -w"
+            # En Windows es un programa «de ventanas»: no abre una consola al
+            # iniciar sesión (la ventana de texto la crea Dopler cuando hace falta).
+            if [ "$os" = windows ]; then ext=".exe"; flags="-s -w -H windowsgui"; fi
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$flags" -o "dist/dopler-$os-$arch$ext" ./cmd/dopler
           done
           ls -l dist
       - uses: actions/upload-artifact@v4
@@ -79,6 +81,19 @@ jobs:
         env:
           DOPLER_REAL_DRIVER: '1'
         run: go test -v -count=1 -timeout 10m -run 'TestINFParsesWithSetupAPI|TestMakeCatalogAndSign|TestRealDriverInstall|TestExitCodes' ./internal/usbdriver
+      - name: Detección USB al conectar (tableta de prueba sin controlador)
+        env:
+          DOPLER_REAL_USB: '1'
+        run: go test -v -count=1 -timeout 5m -run 'TestStructSizes|TestOnBus|TestScanRealBus|TestRealNoDriverTablet' ./internal/usb
+      - name: Icono junto al reloj, inicio con Windows y un solo Dopler abierto
+        env:
+          DOPLER_REAL_TRAY: '1'
+          DOPLER_REAL_AUTOSTART: '1'
+        run: go test -v -count=1 -timeout 5m ./internal/tray ./internal/autostart ./internal/instance
+      - name: Dopler publicado (segundo plano, ventana y vuelta al segundo plano al cerrarla)
+        env:
+          DOPLER_REAL_APP: '1'
+        run: go test -v -count=1 -timeout 10m -run 'TestRealAppOnWindows|TestRealCloseGoesToBackground' ./cmd/dopler
       - run: go test -count=1 ./...
 
   pc-macos:
