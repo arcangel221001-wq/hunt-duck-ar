@@ -130,7 +130,16 @@ func signatureStatus(t *testing.T, path string) (status, message string) {
 	script := "$s = Get-AuthenticodeSignature -LiteralPath '" + strings.ReplaceAll(path, "'", "''") + "'; " +
 		"[Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
 		"Write-Output $s.Status; Write-Output $s.StatusMessage; Write-Output $s.SignerCertificate.Subject"
-	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script).CombinedOutput()
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+	// Si las pruebas corren desde PowerShell 7 (como en GitHub Actions), su
+	// PSModulePath hace que Windows PowerShell intente cargar los módulos de
+	// la 7 y no encuentre Get-AuthenticodeSignature.
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(strings.ToUpper(kv), "PSMODULEPATH=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("Get-AuthenticodeSignature: %v\n%s", err, out)
 	}
