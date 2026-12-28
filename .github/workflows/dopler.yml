@@ -109,7 +109,10 @@ jobs:
           go-version-file: dopler/pc/go.mod
           cache: false
       - run: go vet ./...
-      - run: go test ./...
+      # Con el enlazador de Apple, como el ejecutable publicado: el macOS
+      # nuevo no abre los programas sin LC_UUID que usan Security.framework
+      # (el enlazador interno de Go 1.22 no lo pone).
+      - run: go test -ldflags=-linkmode=external ./...
       - name: Compilar (Apple Silicon e Intel en un solo ejecutable)
         run: |
           mkdir -p dist
@@ -118,6 +121,8 @@ jobs:
           lipo -create -output dist/dopler-macos dist/dopler-arm64 dist/dopler-amd64
           rm dist/dopler-arm64 dist/dopler-amd64
           file dist/dopler-macos
+          dyld_info -uuid dist/dopler-macos 2>/dev/null || otool -l dist/dopler-macos | grep -A2 LC_UUID | head -6
+          ./dist/dopler-macos --version
       - uses: actions/upload-artifact@v4
         with:
           name: dopler-macos
