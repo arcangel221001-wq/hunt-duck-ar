@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Store
@@ -111,6 +112,8 @@ private object WheelData {
     var slot = 0f
     var mO = 0f
     var mC = 0f
+    /** Cuántas muestras tiene la columna más larga. */
+    var longest = 0
 
     init {
         var z = 20261218
@@ -143,6 +146,7 @@ private object WheelData {
             w.dO = 25 + R() * 120 + k * 5; w.DO = 120 + R() * 55; w.dC = R() * 90 + k * 10; w.DC = 120 + R() * 50
             mO = max(mO, w.dO + w.DO); mC = max(mC, w.dC + w.DC)
         }
+        longest = cols.maxOf { it.sw.size }
         listOf(Triple("N", 0.0, 0.0), Triple("T", .012, 105.0), Triple("C", .016, 70.0), Triple("F", .02, 245.0)).forEachIndexed { fi, (k, ch, hh) ->
             val mid = -PI.toFloat() / 2 + fi * PI.toFloat() / 2; val span = PI.toFloat() / 2 - .06f; val sg = span / 11
             for (i in 0 until 11) { val L = .97 - i * .069; val a0 = mid - span / 2 + i * sg; gr.add(WGr(a0, a0 + sg, okHex(L, ch, hh), "$k$i", L < .64)) }
@@ -158,7 +162,7 @@ fun warmWheel() { Thread { WheelData.slot }.apply { priority = Thread.MIN_PRIORI
 private class WG(
     @JvmField val W: Float, @JvmField val H: Float, val s: Float, val fs: Float, val k: Float, val nT: Int, val t0: Float, val t1: Float, val ic: Float, val hub: Float,
     val tab: Float, val i1: Float, val o1: Float, val i2: Float, val o2: Float, val rc: Float, @JvmField val w: Float, @JvmField val h: Float, val disc: Float,
-    val cx: Float, val cy: Float,
+    val all: Float, val cx: Float, val cy: Float,
 )
 
 private fun wheelGeo(W: Float, H: Float, size: Int, nT: Int, x: Float, y: Float): WG {
@@ -169,11 +173,26 @@ private fun wheelGeo(W: Float, H: Float, size: Int, nT: Int, x: Float, y: Float)
     val i = b + (if (nT > 0) tw + 8f else 0f)
     val cw = WheelData.slot * (i + 84f) - 1.6f
     fun u(v: Float) = v * s
-    val disc = u(i + 81f); val mm = disc + 6f
-    val cx = if (W < 2 * mm) W / 2 else x.coerceIn(mm, W - mm)
-    val cy = if (H < 2 * mm) H / 2 else y.coerceIn(mm, H - mm)
+    val h = u(min(30f, max(23f, cw * 1.12f)))
+    val all = u(i + 84f) + WheelData.longest * h + 6f
+    // donde se tocó, pero entera: junto a un borde, las muestras de ese lado quedarían fuera de la pantalla
+    val cx = if (W < 2 * all) W / 2 else x.coerceIn(all, W - all)
+    val cy = if (H < 2 * all) H / 2 else y.coerceIn(all, H - all)
     return WG(W, H, s, fs, k, nT, u(b), u(b + tw), max(18f, 22f * s), u(58f), u(58f + 46f * k), u(i), u(i + 30f), u(i + 38f), u(i + 75f), u(i + 84f),
-        u(cw), u(min(30f, max(23f, cw * 1.12f))), disc, cx, cy)
+        u(cw), h, u(i + 81f), all, cx, cy)
+}
+
+/** Las herramientas del anillo. */
+private fun AppModel.ring() = wheelTools.filter { id -> Tools.all.any { it.id == id } }.distinct().take(12)
+
+/**
+ * El tamaño (%) de la rueda en una ventana de [W] × [H] dp: el elegido o, mientras no se elija uno, el más grande que se ve entero. Si ni al
+ * 80 % cabe, el normal: más chica, costaría tocar sus muestras.
+ */
+fun AppModel.wheelPercent(W: Float, H: Float): Int {
+    if (wheelSize != 0) return wheelSize.coerceIn(60, 150)
+    val n = ring().size
+    return (100 downTo 80).firstOrNull { 2 * wheelGeo(W, H, it, n, 0f, 0f).all <= min(W, H) } ?: 100
 }
 
 private val TABS = listOf(Triple("sw", "MUESTRAS", 166f), Triple("hsl", "HSL", 132f), Triple("rgb", "RGB", 100f), Triple("pick", "", 66f))
@@ -209,12 +228,15 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
     var fillFrom = -1
     var fillT0 = 0L
     var pkT0 = -1L
-    var W = 1f
-    var H = 1f
+    var W = 0f
+    var H = 0f
     lateinit var g: WG
 
-    val tools get() = m.wheelTools.filter { id -> Tools.all.any { it.id == id } }.distinct().take(12)
-    fun regeo() { g = wheelGeo(W, H, m.wheelSize.coerceIn(60, 150), tools.size, ax, ay) }
+    val tools get() = m.ring()
+    val size get() = m.wheelPercent(W, H)
+    fun regeo() { g = wheelGeo(W, H, size, tools.size, ax, ay) }
+    /** La ventana mide [w] × [h] dp: se sabe antes del primer dibujo y del primer toque. */
+    fun fit(w: Float, h: Float) { W = w; H = h; regeo() }
 
     fun tick(t: Long) {
         now = t
@@ -346,7 +368,7 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
             if (p?.sl == true) m.addRecent(m.color)
             p = null; tp = -1; vr = 0f
             val (a, b) = ptrs.values.take(2)
-            pz = floatArrayOf(max(30f, hypot(a.x - b.x, a.y - b.y)), m.wheelSize.toFloat())
+            pz = floatArrayOf(max(30f, hypot(a.x - b.x, a.y - b.y)), size.toFloat())
             return
         }
         if (ptrs.size > 2 || p != null || pz != null) return
@@ -363,8 +385,10 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
         if (z != null) {
             if (ptrs.size >= 2) {
                 val (a, b) = ptrs.values.take(2)
-                val v = ((z[1] * hypot(a.x - b.x, a.y - b.y) / z[0] / 5f).roundToInt() * 5).coerceIn(60, 150)
-                if (v != m.wheelSize) { m.wheelSize = v; regeo() }
+                val by = hypot(a.x - b.x, a.y - b.y) / z[0]
+                val v = ((z[1] * by / 5f).roundToInt() * 5).coerceIn(60, 150)
+                // apoyar dos dedos sin separarlos no es elegir un tamaño
+                if (v != size && (m.wheelSize != 0 || abs(by - 1f) > .04f)) { m.wheelSize = v; regeo() }
             }
             return
         }
@@ -426,8 +450,7 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
 
     private fun txt(c: android.graphics.Canvas, t: String, x: Float, y: Float, p: Paint) = c.drawText(t, x, y - (p.ascent() + p.descent()) / 2, p)
 
-    fun draw(c: android.graphics.Canvas, w: Float, h: Float) {
-        if (w != W || h != H || !::g.isInitialized) { W = w; H = h; regeo() }
+    fun draw(c: android.graphics.Canvas) {
         val g = g
         val tu = (now - ui.t0).toFloat()
         val bp: Float; val ba: Float
@@ -592,7 +615,7 @@ private class WheelState(val m: AppModel, val ax: Float, val ay: Float) {
         val tj = if (tp >= 0) tp else th
         val tn = if (tj >= 0) tl.getOrNull(tj) else null
         if (tn != null && pz == null) { text.textSize = g.fs + .5f; text.color = col(0xFFFFFF, .82f * a); txt(c, Tools.def(tn).name, 0f, g.hub + 18 * K, text) }
-        else { mono.textSize = g.fs + .5f; mono.color = col(0xFFFFFF, .82f * a); txt(c, if (pz != null) "Tamaño ${m.wheelSize} %" else Store.hex(m.color).uppercase(), 0f, g.hub + 18 * K, mono) }
+        else { mono.textSize = g.fs + .5f; mono.color = col(0xFFFFFF, .82f * a); txt(c, if (pz != null) "Tamaño $size %" else Store.hex(m.color).uppercase(), 0f, g.hub + 18 * K, mono) }
         text.textSize = g.fs
         for ((md, lb, dgr) in TABS) {
             val an = dgr * PI.toFloat() / 180; val x = cos(an) * g.tab; val y = sin(an) * g.tab
@@ -628,7 +651,7 @@ fun ColorWheel(m: AppModel, at: Offset) {
             if (st.finished) { m.wheelAt = null; break }
         }
     }
-    Canvas(Modifier.fillMaxSize().pointerInput(Unit) {
+    Canvas(Modifier.fillMaxSize().onSizeChanged { st.fit(it.width / dens, it.height / dens) }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 val ev = awaitPointerEvent()
@@ -648,7 +671,7 @@ fun ColorWheel(m: AppModel, at: Offset) {
         drawIntoCanvas { cv ->
             val nc = cv.nativeCanvas
             nc.save(); nc.scale(dens, dens)
-            st.draw(nc, size.width / dens, size.height / dens)
+            st.draw(nc)
             nc.restore()
         }
     }

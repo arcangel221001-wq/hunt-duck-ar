@@ -29,7 +29,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import io.github.arcangel221001wq.trazo.engine.*
-import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,18 +57,8 @@ class InterfazTest {
 
     /** Las veces que se pidió la cámara. */
     private var photos = 0
-    private val noAct = object : Actions {
-        override fun openImage(asLayer: Boolean) {}
-        override fun openProject() {}
-        override fun saveProject() {}
-        override fun shareImage() {}
-        override fun exportImage(jpg: Boolean) {}
-        override fun applyFullscreen(on: Boolean) {}
-        override fun exportPsd() {}
+    private val noAct = object : NoActions() {
         override fun takePhoto() { photos++ }
-        override fun importTip(brushId: String, invert: Boolean) {}
-        override fun importBrush() {}
-        override fun shareBrush(id: String) {}
         override fun openFull(carry: Boolean) { full += carry }
     }
     /** Las veces que se pidió la versión completa, y si era con el dibujo. */
@@ -123,9 +112,9 @@ class InterfazTest {
     @Test fun atrasTerminaDeSeleccionar() {
         canvas(); m.goHome(); m.waitFor("la galería") { rule.waitForIdle(); m.screen == Screen.GALLERY && m.gallery.isNotEmpty() }; rest()
         assertFalse(rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
-        tap("Seleccionar"); tap("Prueba"); text("1 seleccionada").assertIsDisplayed()
+        tap("Seleccionar"); tap("Prueba"); text("1 seleccionado").assertIsDisplayed()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rest()
-        text("1 seleccionada").assertDoesNotExist(); text("Seleccionar").assertIsDisplayed()
+        text("1 seleccionado").assertDoesNotExist(); text("Seleccionar").assertIsDisplayed()
         assertFalse("otra vez sale de la app", rule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
     }
 
@@ -138,7 +127,7 @@ class InterfazTest {
 
     /** Toca en la fila de la capa [name], a [dx] dp del comienzo de su nombre. */
     private fun row(name: String, dx: Int = 20) {
-        val r = rule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot
+        val r = rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(Offset(r.left + dx * 2, r.center.y)) }
         rest()
     }
@@ -175,8 +164,8 @@ class InterfazTest {
         val r = rule.onNodeWithText("Capa 2").fetchSemanticsNode().boundsInRoot
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { down(Offset(r.left + 40, r.center.y)); for (i in 1..20) moveBy(Offset(-20f, 0f)); up() }
         rest()
-        // «Eliminar» de esa fila (la del medio)
-        rule.onAllNodesWithText("Eliminar")[1].performClick(); rest()
+        // las acciones de las otras filas, que están tapadas, no existen: solo hay un «Eliminar», el de la fila del medio
+        text("Eliminar").performClick(); rest()
         assertEquals(listOf(0xFF0000, 0x0000FF), colors())
     }
 
@@ -234,7 +223,7 @@ class InterfazTest {
         m.setPref("colTab", "harmony"); m.setColor(0xCC4444); m.studio.pop = "colors"; rest()
         val p = rule.onNodeWithTag("pop-colors").fetchSemanticsNode().boundsInRoot
         // a la izquierda del centro del disco: el tono opuesto al rojo
-        val head = rule.onNodeWithText("Color").fetchSemanticsNode().boundsInRoot
+        val head = rule.onNodeWithText("Colores").fetchSemanticsNode().boundsInRoot
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(Offset(p.center.x - 100 * 2, head.bottom + (12 + 120) * 2)) }
         rest()
         val hsv = io.github.arcangel221001wq.trazo.ui.hsvOf(m.color)
@@ -269,18 +258,18 @@ class InterfazTest {
     @Test fun cambiarElTamanoSinDeformar() {
         canvas(160, 120); layers(0xFF0000)
         m.dialog = "canvas"; rest()
-        tap("Remuestrear (estirar el dibujo al tamaño nuevo)")
+        tap("Estirar el dibujo al tamaño nuevo")
         field("160").performTextReplacement("320"); rest()
         assertEquals(listOf("320", "240"), fields())
         field("240").performTextReplacement("60"); rest()
         assertEquals(listOf("80", "60"), fields())
-        tap("Listo")
+        tap("Aplicar")
         assertEquals(80 to 60, m.doc!!.w to m.doc!!.h); assertNull(m.dialog)
-        // sin remuestrear, un campo vacío es «como está»
+        // sin estirar, un campo vacío es «como está»
         m.dialog = "canvas"; rest()
-        field("80").performTextClearance(); rest(); tap("Listo")
+        field("80").performTextClearance(); rest(); tap("Aplicar")
         assertEquals(80 to 60, m.doc!!.w to m.doc!!.h)
-        m.dialog = "canvas"; rest(); tap("Cuadrado"); tap("Listo")
+        m.dialog = "canvas"; rest(); tap("Cuadrado"); tap("Aplicar")
         assertEquals(60 to 60, m.doc!!.w to m.doc!!.h)
         m.undo(); rest(); m.undo(); rest()
         assertEquals(160 to 120, m.doc!!.w to m.doc!!.h); assertEquals(listOf(0xFF0000), colors())
@@ -289,7 +278,7 @@ class InterfazTest {
     @Test fun elLienzoNoPasaDelMaximo() {
         canvas(160, 120)
         m.dialog = "canvas"; rest()
-        tap("Remuestrear (estirar el dibujo al tamaño nuevo)")
+        tap("Estirar el dibujo al tamaño nuevo")
         field("160").performTextReplacement("9999"); rest()
         text("Queda en 4096 × 3072 px: el máximo es 4096 px por lado.").assertIsDisplayed()
     }
@@ -379,7 +368,7 @@ class InterfazTest {
         tap("Inflar"); assertEquals(LiquifyMode.BLOAT, m.studio.liq.mode); text("Al revés").assertDoesNotExist()
         assertEquals("el motor también lo sabe", m.studio.liq, m.rt.get { it.liquify })
         // abajo
-        rule.onNodeWithTag("liq-size").performTouchInput { down(Offset(width * .5f, centerY)); moveBy(Offset(30f, 0f)) }; rest()
+        rule.onNodeWithTag("liq-size").performTouchInput { down(Offset(width * .5f, centerY)); moveBy(Offset(60f, 0f)) }; rest()
         assertTrue("se ve sobre el lienzo mientras se elige", m.studio.liqSizing)
         rule.onNodeWithTag("liq-size").performTouchInput { up() }; rest()
         assertFalse(m.studio.liqSizing); assertTrue("${m.studio.liq.size}", m.studio.liq.size != 200f)
@@ -489,15 +478,15 @@ class InterfazTest {
     /** Media pantalla: la galería deja crear y elegir, y todas las barras, terminar. */
     @Test @Config(qualifiers = "w597dp-h753dp-port-xhdpi") fun mediaPantalla() {
         gallery()
-        for (t in listOf("Seleccionar", "Importar", "Foto")) whole(t)
-        tap("Foto"); assertEquals("«Foto» es con la cámara", 1, photos)
+        for (t in listOf("Seleccionar", "Importar", "Tomar foto")) whole(t)
+        tap("Tomar foto"); assertEquals("con la cámara", 1, photos)
         whole(tag("new"), "«+»"); tag("new").performClick(); rest(); tap("Publicación vertical")
         m.waitFor("el lienzo") { rule.waitForIdle(); m.screen == Screen.CANVAS }; m.rt.setSurface(fakeSurface(), 1194, 1506)
         m.waitFor("el dibujo") { rule.waitForIdle(); m.doc != null }; rest()
-        vertices(); whole("Cerrar")
+        vertices(); whole("Cerrar forma")
         // con un vértice elegido la barra tiene más botones y se desliza
         m.shapes.editHandler(640f, 600f)!!.let { it.down(640f, 600f, .6f, 3000); it.up(640f, 600f, 3030) }; rest()
-        whole("A todos"); whole("Listo"); text("Cerrar").performScrollTo(); whole("Cerrar"); tap("Cerrar")
+        whole("A todos"); whole("Listo"); text("Cerrar forma").performScrollTo(); whole("Cerrar forma"); tap("Cerrar forma")
         assertEquals("poly", m.shapes.geo?.t); tap("Listo"); assertNull(m.shapes.geo)
         m.studio.adjustStart(AdjKind.BALANCE); rest()
         assertFalse("no tapa la barra lateral", whole("Sombras").left < box(tag("side-size")).right); whole("Aplicar"); tap("Cancelar")
@@ -511,7 +500,7 @@ class InterfazTest {
         m.studio.pin("layers", false)
         m.goHome(); m.waitFor("la galería") { rule.waitForIdle(); m.screen == Screen.GALLERY && m.gallery.isNotEmpty() }; rest()
         tap("Seleccionar"); tap("Sin título")
-        for (t in listOf("1 seleccionada", "Duplicar", "Borrar", "Listo")) assertTrue(t, box(text(t)).let { it.left >= 0f && it.right <= 597 * m.dp && it.width > 60f })
+        for (t in listOf("1 seleccionado", "Duplicar", "Borrar", "Listo")) assertTrue(t, box(text(t)).let { it.left >= 0f && it.right <= 597 * m.dp && it.width > 60f })
         tap("Listo"); text("Seleccionar").assertIsDisplayed()
     }
 
@@ -535,8 +524,8 @@ class InterfazTest {
         tap("Listo"); assertEquals("paint", m.tool); m.studio.pin("layers", false)
         m.createBrush(); rest()
         for (t in listOf("General", "Eliminar", "Compartir", "Listo", "Trazo")) whole(t)
-        tap("Trazo"); val row = box(text("Espaciado"))
-        val value = box(rule.onAllNodesWithText("%", substring = true).onFirst())
+        tap("Trazo"); val row = box(rule.onNodeWithText("Espaciado", useUnmergedTree = true))
+        val value = box(rule.onAllNodesWithText("%", substring = true, useUnmergedTree = true).onFirst())
         assertTrue("al deslizador le quedan ${value.left - row.right} px", value.left - row.right > 80 * m.dp)
     }
 
@@ -549,8 +538,10 @@ class InterfazTest {
         rule.onAllNodesWithText("Completa", useUnmergedTree = true).assertCountEquals(if (named) 1 else 0)
         // los demás de la barra
         val others = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes().filter { it.boundsInRoot.bottom < 52 * m.dp && it.id != tag("jump").fetchSemanticsNode().id }
-        assertEquals("«Galería» y cuatro a cada lado", 9, others.size)
-        for (o in others + tag("color").fetchSemanticsNode()) {
+        val title = others.count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> "cambiarle el nombre" in d } == true }
+        assertEquals("«Galería», cuatro de cada lado, el color y, si cabe, el nombre del dibujo", 10 + title, others.size)
+        assertTrue("el nombre, siempre que haya lugar", title == 1 || m.studio.areaW < 500f)
+        for (o in others) {
             val r = o.boundsInRoot
             assertFalse("${o.config} $r pisa $b", r.overlaps(b)); assertEquals("cortado: ${o.config}", o.size.width.toFloat(), r.width, 1f)
         }

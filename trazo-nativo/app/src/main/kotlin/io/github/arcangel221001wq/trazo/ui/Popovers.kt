@@ -5,10 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,20 +17,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,25 +47,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Store
@@ -142,10 +141,10 @@ private fun ClipMenu(m: AppModel) {
             Txt("Copiar y pegar", Modifier.padding(bottom = 6.dp), size = 13.sp, color = Th.mu, weight = FontWeight.SemiBold)
             Line(gap = 6.dp, align = Alignment.CenterHorizontally) {
                 for ((label, ic, f) in listOf<Triple<String, String, () -> Unit>>(
-                    Triple("Cortar", "cut") { s.cut() }, Triple("Copiar", "copy") { s.copy() }, Triple("Copiar todo", "copy") { s.copy(merged = true) },
-                    Triple("Duplicar", "dup") { s.copyPaste() }, Triple("Cortar y pegar", "cut") { s.cutPaste() }, Triple("Pegar", "paste") { s.paste() })) {
-                    Column(Modifier.width(84.dp).clip(RoundedCornerShape(10.dp)).background(Th.bg).tap { s.pop = null; f() }.padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Triple("Cortar", "cut") { s.cut() }, Triple("Copiar", "copy") { s.copy() }, Triple("Copiar todo", "copyall") { s.copy(merged = true) },
+                    Triple("Duplicar", "dup") { s.copyPaste() }, Triple("Cortar y pegar", "cutpaste") { s.cutPaste() }, Triple("Pegar", "paste") { s.paste() })) {
+                    Column(Modifier.width(88.dp).heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(Th.bg).tap { s.pop = null; f() }.padding(vertical = 9.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                         Icon(ic, size = 22.dp); Txt(label, size = 12.sp, fit = true, align = TextAlign.Center)
                     }
                 }
@@ -161,13 +160,13 @@ internal fun Header(title: String, grip: Boolean = false, trailing: @Composable 
         Row(Modifier.fillMaxWidth().height(PANEL_HEAD.dp).padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon("grip", size = 18.dp, color = Th.mu, stroke = 3.4f)
             Gap(w = 4.dp)
-            Txt(title, Modifier.weight(1f), size = 16.sp, weight = FontWeight.Bold)
+            Txt(title, Modifier.weight(1f).semantics { heading() }, size = 16.sp, weight = FontWeight.Bold, fit = true)
             trailing()
         }
         return
     }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt(title, Modifier.weight(1f), size = 17.sp, weight = FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().heightIn(min = PANEL_HEAD.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(title, Modifier.weight(1f).semantics { heading() }, size = 17.sp, weight = FontWeight.Bold, fit = true)
         trailing()
     }
 }
@@ -183,7 +182,8 @@ fun BrushPreview(m: AppModel, id: String, modifier: Modifier) {
         val w = size.width; val h = size.height
         val base = (b.size.coerceIn(2f, 60f) / 60f * h * .55f).coerceAtLeast(2f)
         val col = if (kind == BrushKind.ERASE) Th.mu else Th.ink
-        val n = 70
+        // los pasos, tan juntos que se vea una línea (y no puntos)
+        val n = (w / (base * .12f).coerceAtLeast(1.5f * density)).toInt().coerceIn(70, 420)
         val rnd = java.util.Random(id.hashCode().toLong())
         var px = 0f; var py = 0f
         for (i in 0..n) {
@@ -213,11 +213,12 @@ fun BrushPreview(m: AppModel, id: String, modifier: Modifier) {
 @Composable
 internal fun BrushSettingsPanel(m: AppModel, id: String) {
     val b = m.brush[id] ?: return
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(Brushes.def(id).name, Modifier.weight(1f), color = Th.ac, weight = FontWeight.Bold)
+    Column(Modifier.scrolls().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt(Brushes.def(id).name, Modifier.weight(1f), size = 15.sp, weight = FontWeight.Bold, lines = 2)
             Btn("Editor de pinceles", icon = "brush") { m.openEditor(id) }
         }
+        Gap(h = 4.dp)
         BrushSample(m, id, Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(8.dp)).background(Th.bg))
         fun pct(v: Float) = "${(v * 100).roundToInt()} %"
         Row2("Tamaño", sizeToV(b.size), fmtSize(b.size)) { v -> m.setBrush(id) { it.size = vToSize(v) } }
@@ -231,7 +232,7 @@ internal fun BrushSettingsPanel(m: AppModel, id: String) {
         Row2("Redondez", b.roundness, pct(b.roundness)) { v -> m.setBrush(id) { it.roundness = v.coerceAtLeast(.05f) } }
         Row2("Ángulo", b.angle / 180f, "${b.angle.roundToInt()}°") { v -> m.setBrush(id) { it.angle = v * 180f } }
         Row2("Tamaño mínimo", b.minSize, pct(b.minSize)) { v -> m.setBrush(id) { it.minSize = v } }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+        Line(Modifier.padding(vertical = 6.dp)) {
             Toggle("Presión → tamaño", b.pressureSize) { v -> m.setBrush(id) { it.pressureSize = v } }
             Toggle("Presión → opacidad", b.pressureOpacity) { v -> m.setBrush(id) { it.pressureOpacity = v } }
         }
@@ -240,12 +241,13 @@ internal fun BrushSettingsPanel(m: AppModel, id: String) {
     }
 }
 
+/** Un ajuste: el nombre (en un tercio de la fila, a lo más [label] de ancho), su control y cuánto vale. */
 @Composable
-private fun Row2(label: String, v: Float, text: String, onChange: (Float) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Txt(label, Modifier.width(128.dp), size = 13.5.sp, color = Th.mu, fit = true)
-        HSlider(v, Modifier.weight(1f)) { x, _ -> onChange(x) }
-        Txt(text, Modifier.widthIn(min = 54.dp), size = 13.sp)
+private fun Row2(name: String, v: Float, text: String, label: Dp = 128.dp, track: List<Color>? = null, onChange: (Float) -> Unit) {
+    Row(Modifier.sliderRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Txt(name, Modifier.width(label), size = 13.5.sp, color = Th.mu, fit = true)
+        HSlider(v, Modifier.weight(1f), track = track) { x, _ -> onChange(x) }
+        Txt(text, Modifier.widthIn(min = 48.dp), size = 13.sp)
     }
 }
 
@@ -266,11 +268,11 @@ fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
         if (options >= 0 && !inside) LayerOptions(m, options) { optionsOf = -1 }
         if (blendFor >= 0 && !inside) BlendPanel(m, blendFor)
         Column(Modifier.width(w).then(panelHeight(docked, fold, 600.dp))) {
-            Header("Capas", grip = docked) { IconBtn("plus", size = 40.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
+            Header("Capas", grip = docked) { IconBtn("plus", "Agregar una capa", size = 44.dp) { m.act { it.addLayer() } }; PinBtns(m, "layers") }
             if (fold) return@Column
             if (inside && options >= 0) {
                 BackRow { optionsOf = -1 }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { LayerOptions(m, options, fill = true) { optionsOf = -1 } }
+                Column(Modifier.weight(1f).scrolls()) { LayerOptions(m, options, fill = true) { optionsOf = -1 } }
                 return@Column
             }
             if (inside && blendFor >= 0) {
@@ -282,7 +284,7 @@ fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
             var dragId by remember { mutableIntStateOf(-1) }
             var dragDy by remember { mutableFloatStateOf(0f) }
             val rowH = 62f * m.dp
-            Column(Modifier.weight(1f, fill = docked).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f, fill = docked).scrolls().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (i in d.layers.indices.reversed()) {
                     val l = d.layers[i]
                     LayerRow(m, l, i == d.cur, if (dragId == l.id) dragDy else 0f,
@@ -296,18 +298,28 @@ fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
                             }
                         })
                 }
+                // fijo al costado suele ser bajo: el papel va al final de la lista, y deja lugar a las capas
+                if (docked) PaperRow(m, d, Modifier.padding(top = 5.dp, bottom = 8.dp))
             }
-            // el color de fondo (el papel)
-            Row(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(10.dp)).background(Th.bg).padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(40.dp, 30.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(d.paper)).border(1.dp, Th.ln, RoundedCornerShape(6.dp))
-                    .tap { m.dialog = "paper" })
-                Txt("Color de fondo", Modifier.weight(1f))
-                CheckBox(d.paperOn) { on -> m.act { it.setPaper(d.paper, on) } }
-            }
+            if (!docked) PaperRow(m, d, Modifier.padding(8.dp))
         }
     }
 }
+
+/** El papel, debajo de todas las capas: tocar la fila abre su color, y la casilla lo muestra o lo esconde. */
+@Composable
+private fun PaperRow(m: AppModel, d: DocInfo, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp)).background(Th.bg).tap { m.dialog = "paper" }
+        .padding(start = 9.dp, end = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(44.dp, 32.dp).colorBox(d.paper, RoundedCornerShape(6.dp)))
+        Txt("Color del papel", Modifier.weight(1f))
+        CheckBox(d.paperOn, "Mostrar el papel") { on -> m.act { it.setPaper(d.paper, on) } }
+    }
+}
+
+/** De qué capa son las opciones que se ven (no siempre es la activa). */
+@Composable
+private fun LayerTitle(name: String, modifier: Modifier) = Txt(name, modifier.semantics { heading() }, size = 14.5.sp, weight = FontWeight.Bold)
 
 /** El alto de un panel: fijo, el que le dan (plegado, solo el título); abierto desde la barra, hasta [max]. */
 internal fun panelHeight(docked: Boolean, fold: Boolean, max: Dp): Modifier =
@@ -315,17 +327,9 @@ internal fun panelHeight(docked: Boolean, fold: Boolean, max: Dp): Modifier =
 
 @Composable
 private fun BackRow(onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(36.dp).tap(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().height(44.dp).tap(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon("back", size = 18.dp, color = Th.mu); Txt("Volver a las capas", size = 13.sp, color = Th.mu)
-    }
-}
-
-@Composable
-private fun CheckBox(on: Boolean, onChange: (Boolean) -> Unit) {
-    Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Th.ac else Color.Transparent)
-        .border(1.5.dp, if (on) Th.ac else Th.mu, RoundedCornerShape(6.dp)).tap { onChange(!on) }, contentAlignment = Alignment.Center) {
-        if (on) Icon("check", size = 18.dp, color = Color.White, stroke = 2.4f)
+        Icon("back", size = 18.dp, color = Th.mu); Txt("Volver a las capas", size = 13.5.sp, color = Th.mu)
     }
 }
 
@@ -334,7 +338,7 @@ private fun CheckBox(on: Boolean, onChange: (Boolean) -> Unit) {
 private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, dragDy: Float, onThumb: () -> Unit, onBlend: () -> Unit, onDrag: (Float, Boolean) -> Unit) {
     var swipe by remember(l.id) { mutableFloatStateOf(0f) }
     val open = swipe < -40f * m.dp
-    val ox by animateFloatAsState(if (open) -186f else 0f, label = "swipe")
+    val ox by animateFloatAsState(if (open) -3 * (SWIPE_W + 2f) else 0f, label = "swipe")
     var dy by remember { mutableFloatStateOf(0f) }
     // los gestos siguen andando mientras exista la fila: tienen que usar lo de ahora, no lo de cuando apareció
     val isCur by rememberUpdatedState(cur)
@@ -342,9 +346,9 @@ private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, dragDy: Float, onT
     Box(Modifier.fillMaxWidth().height(59.dp).zIndex(if (dragDy != 0f) 2f else 0f).offset { IntOffset(0, dragDy.roundToInt()) }) {
         // acciones detrás de la fila
         Row(Modifier.align(Alignment.CenterEnd).height(59.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            SwipeBtn(if (l.locked) "Desbloquear" else "Bloquear", Th.hi) { swipe = 0f; m.act { it.setProps(l.id) { x -> x.locked = !x.locked } } }
-            SwipeBtn("Duplicar", Th.hi) { swipe = 0f; m.onLayer(l.id) { it.duplicateLayer() } }
-            SwipeBtn("Eliminar", Color(0xFFD9443A)) { swipe = 0f; m.onLayer(l.id) { it.deleteLayer() } }
+            SwipeBtn(if (l.locked) "Desbloquear" else "Bloquear", open) { swipe = 0f; m.act { it.setProps(l.id) { x -> x.locked = !x.locked } } }
+            SwipeBtn("Duplicar", open) { swipe = 0f; m.onLayer(l.id) { it.duplicateLayer() } }
+            SwipeBtn("Eliminar", open, danger = true) { swipe = 0f; m.onLayer(l.id) { it.deleteLayer() } }
         }
         Row(Modifier.fillMaxSize().offset(x = ox.dp).shadow(if (dragDy != 0f) 10.dp else 0.dp, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp)).background(if (cur) Th.ac else Th.bg)
@@ -357,44 +361,41 @@ private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, dragDy: Float, onT
                     c.consume(); dy += a.y; drag(dy, false)
                 }
             }
-            .pointerInput(l.id) { detectTapGestures { if (swipe < 0f) swipe = 0f else if (!isCur) m.onLayer(l.id) } }
-            .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            val fg = if (cur) Color.White else Th.ink
+            .pick(cur) { if (swipe < 0f) swipe = 0f else if (!isCur) m.onLayer(l.id) }
+            .padding(start = 6.dp, end = 3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val fg = if (cur) Th.onAc else Th.ink
             // la capa que recorta va corrida, con una flecha hacia la capa de abajo (la que la contiene)
-            if (l.clip) Icon("dn", size = 15.dp, color = if (cur) Color.White else Th.mu)
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, if (cur) Color.White.copy(alpha = .7f) else Th.ln, RoundedCornerShape(6.dp)).tap(onClick = onThumb)) {
+            if (l.clip) { Icon("dn", size = 15.dp, color = if (cur) Th.onAc else Th.mu); Gap(w = 6.dp) }
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, if (cur) Th.onAc.copy(alpha = .6f) else Th.ln, RoundedCornerShape(6.dp))
+                .hint(if (cur) "Opciones de la capa" else "Elegir «${l.name}»", hold = false).tap(onClick = onThumb)) {
                 Checker(Modifier.fillMaxSize(), 4.dp)
                 m.thumbs[l.id]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
             }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)) {
                 Txt(l.name, color = fg, weight = FontWeight.SemiBold)
                 val tags = listOfNotNull(if (l.locked) "bloqueada" else null, if (l.lockAlpha) "alfa" else null,
                     if (l.clip) "recorte" else null, if (l.reference) "referencia" else null, if (l.opacity < .995f) "${(l.opacity * 100).roundToInt()} %" else null)
-                if (tags.isNotEmpty()) Txt(tags.joinToString(" · "), size = 11.5.sp, color = if (cur) Color.White.copy(alpha = .8f) else Th.mu)
+                if (tags.isNotEmpty()) Txt(tags.joinToString(" · "), size = 12.sp, color = if (cur) Th.onAc else Th.mu)
             }
             if (l.locked) Icon("lock", size = 16.dp, color = fg)
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).tap(onClick = onBlend), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(Th.r10).hint("Opacidad y modo: ${l.blend.label}", hold = false).tap(onClick = onBlend), contentAlignment = Alignment.Center) {
                 Txt(blendLetter(l.blend), color = fg, weight = FontWeight.Bold, size = 15.sp)
             }
-            CheckBoxLight(l.visible, cur) { on -> m.act { it.setProps(l.id) { x -> x.visible = on } } }
+            CheckBox(l.visible, "Mostrar la capa", inverted = cur, hold = false) { on -> m.act { it.setProps(l.id) { x -> x.visible = on } } }
         }
     }
 }
 
-@Composable
-private fun CheckBoxLight(on: Boolean, inverted: Boolean, onChange: (Boolean) -> Unit) {
-    val c = if (inverted) Color.White else Th.ac
-    Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(if (on) c else Color.Transparent)
-        .border(1.5.dp, if (on) c else Th.mu, RoundedCornerShape(6.dp)).tap { onChange(!on) }, contentAlignment = Alignment.Center) {
-        if (on) Icon("check", size = 18.dp, color = if (inverted) Th.ac else Color.White, stroke = 2.4f)
-    }
-}
+/** El ancho de cada acción detrás de una capa. */
+private const val SWIPE_W = 68f
 
+/** Una acción detrás de la capa; mientras está tapada, no existe para el teclado ni para el lector de pantalla. */
 @Composable
-private fun SwipeBtn(label: String, bg: Color, onClick: () -> Unit) {
-    Box(Modifier.width(60.dp).height(59.dp).clip(RoundedCornerShape(10.dp)).background(bg).tap(onClick = onClick), contentAlignment = Alignment.Center) {
-        Txt(label, Modifier.padding(horizontal = 3.dp), size = 11.5.sp, color = Color.White, weight = FontWeight.SemiBold, fit = true)
+private fun SwipeBtn(label: String, open: Boolean, danger: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.width(SWIPE_W.dp).height(59.dp).clip(RoundedCornerShape(10.dp)).background(if (danger) Th.dan else Th.hi)
+        .then(if (open) Modifier.tap(onClick = onClick) else Modifier.clearAndSetSemantics {}), contentAlignment = Alignment.Center) {
+        Txt(label, Modifier.padding(horizontal = 4.dp), size = 12.sp, color = if (danger) Color.White else Th.ink, weight = FontWeight.SemiBold, fit = true)
     }
 }
 
@@ -408,26 +409,31 @@ fun blendLetter(b: Blend) = when (b) {
 @Composable
 private fun LayerOptions(m: AppModel, id: Int, fill: Boolean = false, close: () -> Unit) {
     val l = m.doc?.layers?.firstOrNull { it.id == id } ?: return
-    Column(Modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(230.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp)).padding(vertical = 4.dp)) {
-        @Composable fun item(label: String, on: Boolean? = null, f: () -> Unit) {
-            Row(Modifier.fillMaxWidth().height(40.dp).tap { f() }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(label, Modifier.weight(1f))
-                if (on == true) Icon("check", size = 17.dp, color = Th.ac)
-            }
-        }
+    Column(Modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(236.dp).heightIn(max = 584.dp)).clip(RoundedCornerShape(12.dp))
+        .background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp)).then(if (fill) Modifier else Modifier.scrolls()).padding(vertical = 4.dp)) {
+        LayerTitle(l.name, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 4.dp))
+        @Composable fun row(mod: Modifier, content: @Composable () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            .then(mod).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        @Composable fun item(label: String, danger: Boolean = false, f: () -> Unit) = row(Modifier.tap { f() }) { Txt(label, Modifier.weight(1f), color = if (danger) Th.danTx else Th.ink) }
+        // lo que se prende y se apaga lleva su interruptor
+        @Composable fun switch(label: String, on: Boolean, f: () -> Unit) = row(Modifier.flip(on) { f() }) { Txt(label, Modifier.weight(1f)); Switch(on, 32.dp) }
+        @Composable fun line() = Box(Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Th.ln))
         item("Cambiar nombre") { close(); m.renameLayerId = id; m.dialog = "renameLayer" }
+        item("Duplicar") { close(); m.onLayer(id) { it.duplicateLayer() } }
+        item("Combinar hacia abajo") { close(); m.onLayer(id) { it.mergeDown() } }
+        line()
         item("Seleccionar") { close(); m.studio.pop = null; m.act { it.selectFromLayer(id) }; m.selectTool("select") }
         item("Copiar") { close(); m.onLayer(id) { it.copySelection(false) } }
         item("Rellenar capa") { close(); val c = m.color; m.onLayer(id) { it.fillLayer(c) } }
-        item("Borrar contenido") { close(); m.onLayer(id) { it.clearLayer() } }
-        item("Bloqueo alfa", l.lockAlpha) { m.act { it.setProps(id) { x -> x.lockAlpha = !x.lockAlpha } } }
-        item("Máscara de recorte", l.clip) { m.act { it.setProps(id) { x -> x.clip = !x.clip } } }
         item("Invertir colores") { close(); m.onLayer(id) { it.adjustNow(AdjKind.INVERT) } }
-        item("Referencia", l.reference) { m.act { e -> e.refLayerId = if (e.refLayerId == id) -1 else id; e.publish() } }
-        item("Combinar hacia abajo") { close(); m.onLayer(id) { it.mergeDown() } }
-        item("Duplicar") { close(); m.onLayer(id) { it.duplicateLayer() } }
-        item(if (l.locked) "Desbloquear" else "Bloquear", l.locked) { m.act { it.setProps(id) { x -> x.locked = !x.locked } } }
-        item("Eliminar") { close(); m.onLayer(id) { it.deleteLayer() } }
+        line()
+        switch("Bloquear", l.locked) { m.act { it.setProps(id) { x -> x.locked = !x.locked } } }
+        switch("Bloqueo alfa", l.lockAlpha) { m.act { it.setProps(id) { x -> x.lockAlpha = !x.lockAlpha } } }
+        switch("Máscara de recorte", l.clip) { m.act { it.setProps(id) { x -> x.clip = !x.clip } } }
+        switch("Referencia", l.reference) { m.act { e -> e.refLayerId = if (e.refLayerId == id) -1 else id; e.publish() } }
+        line()
+        item("Borrar contenido", danger = true) { close(); m.onLayer(id) { it.clearLayer() } }
+        item("Eliminar", danger = true) { close(); m.onLayer(id) { it.deleteLayer() } }
     }
 }
 
@@ -437,17 +443,20 @@ private fun BlendPanel(m: AppModel, id: Int, modifier: Modifier = Modifier, fill
     val l = m.doc?.layers?.firstOrNull { it.id == id } ?: return
     Column(modifier.padding(8.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier.width(250.dp).heightIn(max = 520.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(12.dp))
         .padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LayerTitle(l.name, Modifier.padding(bottom = 4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Txt("Opacidad", Modifier.weight(1f), color = Th.mu, size = 13.sp); Txt("${(l.opacity * 100).roundToInt()} %", size = 13.sp)
         }
-        HSlider(l.opacity, Modifier.fillMaxWidth()) { v, end -> m.act { it.setProps(id, end) { x -> x.opacity = v } } }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        HSlider(l.opacity, Modifier.fillMaxWidth(), name = "Opacidad de la capa", say = "${(l.opacity * 100).roundToInt()} %") { v, end ->
+            m.act { it.setProps(id, end) { x -> x.opacity = v } }
+        }
+        Column(Modifier.scrolls().selectableGroup()) {
             for (b in Blend.entries) {
                 val on = b == l.blend
-                Row(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Th.hi else Color.Transparent)
-                    .tap { m.act { it.setProps(id) { x -> x.blend = b } } }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(blendLetter(b), Modifier.width(30.dp), color = if (on) Th.ac else Th.mu, weight = FontWeight.Bold)
-                    Txt(b.label, color = if (on) Th.ac else Th.ink)
+                Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Th.hi else Color.Transparent)
+                    .pick(on) { m.act { it.setProps(id) { x -> x.blend = b } } }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(blendLetter(b), Modifier.width(30.dp).clearAndSetSemantics {}, color = if (on) Th.acTx else Th.mu, weight = FontWeight.Bold)
+                    Txt(b.label, color = if (on) Th.acTx else Th.ink)
                 }
             }
         }
@@ -463,37 +472,53 @@ fun ColorsPanel(m: AppModel, docked: Boolean = false, w: Dp = 350.dp, h: Dp = 62
     var tab by remember { mutableStateOf(m.pref("colTab", "disc")) }
     val fold = folded(m, "colors", docked)
     Column(Modifier.width(w).then(panelHeight(docked, fold, 620.dp))) {
-        Header("Color", grip = docked) {
-            Box(Modifier.size(46.dp, 28.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(m.color)).border(1.dp, Th.ln, RoundedCornerShape(6.dp)))
-            Gap(w = 4.dp)
-            Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(rgbColor(m.bgColor)).border(1.dp, Th.ln, RoundedCornerShape(6.dp)).tap { m.swapColors() })
-            Gap(w = 4.dp)
+        Header("Colores", grip = docked) {
+            // el principal y el secundario: tocarlos los cambia de lugar
+            Row(Modifier.height(44.dp).clip(Th.r10).hint("Cambiar el color por el secundario").tap { m.swapColors() }.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                val shape = RoundedCornerShape(6.dp)
+                Box(Modifier.size(44.dp, 28.dp).colorBox(m.color, shape))
+                Icon("swap", size = 16.dp, color = Th.mu)
+                Box(Modifier.size(28.dp).colorBox(m.bgColor, shape))
+            }
             PinBtns(m, "colors")
         }
         if (fold) return@Column
-        Column(Modifier.weight(1f, fill = docked).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f, fill = docked).scrolls().padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 "disc" -> DiscPicker(m, disc)
                 "classic" -> ClassicPicker(m)
                 "harmony" -> HarmonyPicker(m)
                 "value" -> ValuePicker(m)
-                else -> PalettesPicker(m, ((w.value - 24f) / 31f).toInt().coerceIn(6, 16))
+                else -> PalettesPicker(m, ((w.value - 24f) / 32f).toInt().coerceIn(6, 16))
             }
-            if (m.recent.isNotEmpty()) {
+            if (m.recent.isNotEmpty()) Column {
                 Txt("Historial", size = 12.5.sp, color = Th.mu)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (c in m.recent.take(10)) Box(Modifier.size(26.dp).clip(CircleShape).background(rgbColor(c)).border(1.dp, Th.ln, CircleShape).tap { m.setColor(c) })
-                }
+                Swatches(m.recent.take(10), 10, round = true) { m.setColor(it) }
             }
-            Gap(h = 4.dp)
         }
-        Row(Modifier.fillMaxWidth().background(Th.bg).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().background(Th.bg).padding(4.dp).selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
             for ((k, label) in listOf("disc" to "Disco", "classic" to "Clásico", "harmony" to "Armonía", "value" to "Valores", "palettes" to "Paletas")) {
-                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(8.dp)).background(if (tab == k) Th.hi else Color.Transparent)
-                    .tap { tab = k; m.setPref("colTab", k) }, contentAlignment = Alignment.Center) {
-                    Txt(label, size = 12.5.sp, color = if (tab == k) Th.ac else Th.mu, weight = FontWeight.SemiBold, fit = true)
+                Box(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(8.dp)).background(if (tab == k) Th.hi else Color.Transparent)
+                    .pick(tab == k, Role.Tab) { tab = k; m.setPref("colTab", k) }, contentAlignment = Alignment.Center) {
+                    Txt(label, size = 12.5.sp, color = if (tab == k) Th.acTx else Th.mu, weight = FontWeight.SemiBold, fit = true)
                 }
             }
+        }
+    }
+}
+
+/** Colores para tocar, en filas de [perRow] que ocupan todo el ancho. */
+@Composable
+private fun Swatches(cs: List<Int>, perRow: Int, round: Boolean = false, onHold: Pair<String, (Int) -> Unit>? = null, onPick: (Int) -> Unit) {
+    val shape = if (round) CircleShape else RoundedCornerShape(6.dp)
+    Column {
+        for (row in cs.chunked(perRow)) Row {
+            for (c in row) Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(6.dp)).semantics { contentDescription = "Color ${Store.hex(c).uppercase()}" }
+                .then(if (onHold == null) Modifier.tap { onPick(c) } else Modifier.tapHold(onHold.first, { onHold.second(c) }) { onPick(c) }), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(28.dp).clip(shape).background(rgbColor(c)).border(1.dp, Th.mu.copy(alpha = .45f), shape))
+            }
+            repeat(perRow - row.size) { Box(Modifier.weight(1f)) }
         }
     }
 }
@@ -524,7 +549,7 @@ private fun DiscPicker(m: AppModel, diam: Dp = 260.dp) {
     val hsv = rememberHsv(m)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         var zone by remember { mutableIntStateOf(0) }
-        Canvas(Modifier.size(diam).pointerInput(Unit) {
+        Canvas(Modifier.size(diam).drawnPicker("Disco de color").pointerInput(Unit) {
             fun at(p: Offset, end: Boolean, start: Boolean) {
                 val cx = size.width / 2f; val cy = size.height / 2f
                 val R = size.width / 2f; val ring = R * .2f
@@ -565,11 +590,30 @@ private fun DiscPicker(m: AppModel, diam: Dp = 260.dp) {
     }
 }
 
+/** Lo que se elige sobre un dibujo no lo puede usar el lector de pantalla: dice dónde está lo mismo con deslizadores. */
+private fun Modifier.drawnPicker(name: String) = semantics { contentDescription = "$name. En «Valores» se elige con deslizadores" }
+
+private val LABEL = 84.dp
+private val HUES = List(7) { rgbColor(rgbOf(it * 60f, 1f, 1f)) }
+
+/** Tono, saturación y brillo; la pista de cada uno enseña hacia dónde va el color. */
+@Composable
+private fun HsvRows(m: AppModel, hsv: FloatArray) {
+    val (h, s, v) = hsv
+    Row2("Tono", h / 360f, "${h.roundToInt()}°", LABEL, HUES) { setHsv(m, hsv, h = it * 359.9f) }
+    Row2("Saturación", s, "${(s * 100).roundToInt()} %", LABEL, listOf(rgbColor(rgbOf(h, 0f, v)), rgbColor(rgbOf(h, 1f, v)))) { setHsv(m, hsv, s = it) }
+    BrightRow(m, hsv)
+}
+
+@Composable
+private fun BrightRow(m: AppModel, hsv: FloatArray) =
+    Row2("Brillo", hsv[2], "${(hsv[2] * 100).roundToInt()} %", LABEL, listOf(Color.Black, rgbColor(rgbOf(hsv[0], hsv[1], 1f)))) { setHsv(m, hsv, v = it) }
+
 /** Clásico: cuadrado grande y deslizadores de tono, saturación y brillo. */
 @Composable
 private fun ClassicPicker(m: AppModel) {
     val hsv = rememberHsv(m)
-    Canvas(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(8.dp)).pointerInput(Unit) {
+    Canvas(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(8.dp)).drawnPicker("Cuadro de color").pointerInput(Unit) {
         detectDragGestures(onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ ->
             setHsv(m, hsv, s = (c.position.x / size.width).coerceIn(0f, 1f), v = 1f - (c.position.y / size.height).coerceIn(0f, 1f))
         }
@@ -582,9 +626,7 @@ private fun ClassicPicker(m: AppModel) {
         drawCircle(Color.Black.copy(alpha = .5f), 9f * density, p, style = Stroke(4f * density))
         drawCircle(Color.White, 9f * density, p, style = Stroke(2.2f * density))
     }
-    Row2("Tono", hsv[0] / 360f, "${hsv[0].roundToInt()}°") { setHsv(m, hsv, h = it * 359.9f) }
-    Row2("Saturación", hsv[1], "${(hsv[1] * 100).roundToInt()} %") { setHsv(m, hsv, s = it) }
-    Row2("Brillo", hsv[2], "${(hsv[2] * 100).roundToInt()} %") { setHsv(m, hsv, v = it) }
+    Column { HsvRows(m, hsv) }
 }
 
 /** Armonía: el color y sus compañeros según una regla. */
@@ -599,7 +641,7 @@ private fun HarmonyPicker(m: AppModel) {
             val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
             setHsv(m, hsv, h = (a + 360f) % 360f, s = (hypot(p.x - cx, p.y - cy) / cx).coerceIn(0f, 1f))
         }
-        Canvas(Modifier.size(240.dp).pointerInput(Unit) {
+        Canvas(Modifier.size(240.dp).drawnPicker("Rueda de armonía").pointerInput(Unit) {
             fun at(p: Offset) = pickAt(p, size)
             detectDragGestures(onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ -> at(c.position) }
         }.pointerInput(Unit) { detectTapGestures { pickAt(it, size); setHsv(m, hsv, end = true) } }) {
@@ -618,12 +660,13 @@ private fun HarmonyPicker(m: AppModel) {
             dot(hsv[0], true)
         }
     }
-    Row2("Brillo", hsv[2], "${(hsv[2] * 100).roundToInt()} %") { setHsv(m, hsv, v = it) }
+    BrightRow(m, hsv)
     HarmonyMode(mode) { mode = it; m.setPref("harm", it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (h in listOf(0f) + offs) {
             val c = rgbOf(hsv[0] + h, hsv[1], hsv[2])
-            Box(Modifier.size(48.dp, 32.dp).clip(RoundedCornerShape(8.dp)).background(rgbColor(c)).border(1.dp, Th.ln, RoundedCornerShape(8.dp)).tap { m.setColor(c, true) })
+            Box(Modifier.size(52.dp, 40.dp).clip(Th.r8).background(rgbColor(c)).border(1.dp, Th.mu.copy(alpha = .45f), Th.r8)
+                .semantics { contentDescription = "Color ${Store.hex(c).uppercase()}" }.tap { m.setColor(c, true) })
         }
     }
 }
@@ -635,24 +678,15 @@ private val HARM = listOf("comp" to "Complementario", "split" to "Complementario
 @Composable
 private fun HarmonyMode(mode: String, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val dy = with(LocalDensity.current) { 40.dp.roundToPx() }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("Modo", color = Th.mu, size = 13.5.sp)
         Box {
-            Row(Modifier.height(36.dp).clip(Th.r8).background(Th.hi).tap { open = true }.padding(start = 12.dp, end = 8.dp),
+            Row(Modifier.height(42.dp).clip(Th.r8).background(Th.hi).tap { open = true }.padding(start = 12.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Txt(HARM.firstOrNull { it.first == mode }?.second ?: HARM[0].second, weight = FontWeight.SemiBold)
                 Icon("chev", size = 16.dp, color = Th.mu)
             }
-            if (open) Popup(offset = IntOffset(0, dy), onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-                Column(Modifier.width(250.dp).shadow(14.dp, Th.r10).clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10).padding(vertical = 4.dp)) {
-                    for ((k, label) in HARM) Row(Modifier.fillMaxWidth().height(42.dp).tap { open = false; onSelect(k) }.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Txt(label, Modifier.weight(1f), color = if (k == mode) Th.ac else Th.ink, weight = if (k == mode) FontWeight.SemiBold else FontWeight.Normal)
-                        if (k == mode) Icon("check", size = 18.dp, color = Th.ac)
-                    }
-                }
-            }
+            if (open) DropMenu(HARM.map { (k, label) -> MenuItem(label, on = k == mode) { onSelect(k) } }, { open = false })
         }
     }
 }
@@ -662,18 +696,20 @@ private fun HarmonyMode(mode: String, onSelect: (String) -> Unit) {
 private fun ValuePicker(m: AppModel) {
     val hsv = rememberHsv(m)
     val c = m.color
-    Row2("Tono", hsv[0] / 360f, "${hsv[0].roundToInt()}°") { setHsv(m, hsv, h = it * 359.9f) }
-    Row2("Saturación", hsv[1], "${(hsv[1] * 100).roundToInt()} %") { setHsv(m, hsv, s = it) }
-    Row2("Brillo", hsv[2], "${(hsv[2] * 100).roundToInt()} %") { setHsv(m, hsv, v = it) }
+    Column { HsvRows(m, hsv) }
     val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
-    Row2("Rojo", r / 255f, "$r") { m.setColor(((it * 255).roundToInt() shl 16) or (g shl 8) or b) }
-    Row2("Verde", g / 255f, "$g") { m.setColor((r shl 16) or ((it * 255).roundToInt() shl 8) or b) }
-    Row2("Azul", b / 255f, "$b") { m.setColor((r shl 16) or (g shl 8) or (it * 255).roundToInt()) }
+    /** Un canal: su pista va de nada a todo, con los otros dos como están. */
+    @Composable fun channel(name: String, now: Int, shift: Int) {
+        val rest = c and (255 shl shift).inv()
+        Row2(name, now / 255f, "$now", LABEL, listOf(rgbColor(rest), rgbColor(rest or (255 shl shift)))) { m.setColor(rest or ((it * 255).roundToInt() shl shift)) }
+    }
+    Column { channel("Rojo", r, 16); channel("Verde", g, 8); channel("Azul", b, 0) }
     var hex by remember(c) { mutableStateOf(Store.hex(c).drop(1).uppercase()) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt("Hex  #", color = Th.mu)
+        Txt("Código  #", color = Th.mu, size = 13.5.sp)
         // se puede pegar con «#»; lo que no es un dígito no entra
-        Field(hex, { v -> hex = v.filter { it in "0123456789abcdefABCDEF" }.take(6); if (hex.length == 6) m.setColor(hex.toInt(16), true) }, Modifier.width(120.dp))
+        Field(hex, { v -> hex = v.filter { it in "0123456789abcdefABCDEF" }.take(6); if (hex.length == 6) m.setColor(hex.toInt(16), true) },
+            "Código hexadecimal del color", Modifier.width(120.dp))
     }
 }
 
@@ -681,27 +717,19 @@ private fun ValuePicker(m: AppModel) {
 @Composable
 private fun PalettesPicker(m: AppModel, perRow: Int = 10) {
     val mine = remember { mutableStateOf(m.pref("myPal", "").split(',').mapNotNull { it.toIntOrNull(16) }) }
-    @Composable fun pal(name: String, cs: List<Int>, editable: Boolean = false) {
-        Txt(name, size = 12.5.sp, color = Th.mu, weight = FontWeight.SemiBold)
-        val rows = cs.chunked(perRow)
-        for (row in rows) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (c in row) Box(Modifier.size(27.dp).clip(RoundedCornerShape(5.dp)).background(rgbColor(c)).border(1.dp, Th.ln, RoundedCornerShape(5.dp))
-                .pointerInput(c, editable) {
-                    detectTapGestures(onTap = { m.setColor(c, true) }, onLongPress = {
-                        if (editable) { mine.value = mine.value - c; m.setPref("myPal", mine.value.joinToString(",") { "%06x".format(it) }) }
-                    })
-                })
-        }
-    }
+    fun keep(cs: List<Int>) { mine.value = cs; m.setPref("myPal", cs.joinToString(",") { "%06x".format(it) }) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Txt("Mis colores", Modifier.weight(1f), weight = FontWeight.SemiBold, fit = true)
+        Txt("Mis colores", Modifier.weight(1f).semantics { heading() }, weight = FontWeight.SemiBold, fit = true)
         Btn("Guardar el color", icon = "plus") {
-            if (m.color !in mine.value) { mine.value = (mine.value + m.color).takeLast(40); m.setPref("myPal", mine.value.joinToString(",") { "%06x".format(it) }) }
+            if (m.color in mine.value) m.say("Ese color ya está en «Mis colores»") else keep((mine.value + m.color).takeLast(40))
         }
     }
-    if (mine.value.isEmpty()) Para("Toca «Guardar el color» para agregar el actual. Mantén un color para quitarlo.", size = 12.sp)
-    else pal("", mine.value, editable = true)
-    for ((name, cs) in Palettes.all) pal(name, cs)
+    if (mine.value.isNotEmpty()) Swatches(mine.value, perRow, onHold = "Quitarlo de «Mis colores»" to { c -> keep(mine.value - c); m.say("Color quitado de «Mis colores»") }) { m.setColor(it, true) }
+    Para(if (mine.value.isEmpty()) "Toca «Guardar el color» para agregar el actual." else "Mantén apretado un color para quitarlo.", size = 12.5.sp)
+    for ((name, cs) in Palettes.all) Column {
+        Txt(name, Modifier.semantics { heading() }, size = 12.5.sp, color = Th.mu, weight = FontWeight.SemiBold)
+        Swatches(cs, perRow) { m.setColor(it, true) }
+    }
 }
 
 /** Colores base de la rueda. */
@@ -723,29 +751,29 @@ object Palettes {
 
 @Composable
 fun AdjustMenu(m: AppModel) {
-    Column(Modifier.width(290.dp).heightIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+    Column(Modifier.width(290.dp).heightIn(max = 720.dp)) {
         Header("Ajustes")
-        val groups = listOf(
-            "Color" to listOf(AdjKind.HSB to "tune", AdjKind.BALANCE to "adjust", AdjKind.CURVES to "vcurve", AdjKind.GRADIENT to "gradient", AdjKind.INVERT to "invert"),
-            "Efectos" to listOf(AdjKind.OPACITY to "layers", AdjKind.GAUSSIAN to "blur", AdjKind.MOTION to "move", AdjKind.SHARPEN to "sharpen",
-                AdjKind.NOISE to "dots", AdjKind.BLOOM to "fx", AdjKind.CHROMA to "radial", AdjKind.HALFTONE to "grid", AdjKind.PIXELATE to "grid4"),
-        )
-        AdjustGroup("Deformar")
-        AdjustRow("liquify", "Licuar") { m.studio.pop = null; m.selectTool("liquify") }
-        for ((g, items) in groups) {
-            AdjustGroup(g)
-            for ((k, ic) in items) AdjustRow(ic, k.label) { m.studio.adjustStart(k) }
+        Column(Modifier.weight(1f, fill = false).scrolls().padding(bottom = 6.dp)) {
+            AdjustGroup("Deformar")
+            AdjustRow("liquify", "Licuar") { m.studio.pop = null; m.selectTool("liquify") }
+            AdjustGroup("Color")
+            for ((k, ic) in listOf(AdjKind.HSB to "tune", AdjKind.BALANCE to "adjust", AdjKind.CURVES to "vcurve", AdjKind.GRADIENT to "gradient",
+                AdjKind.INVERT to "invert")) AdjustRow(ic, k.label) { m.studio.adjustStart(k) }
+            AdjustGroup("Efectos")
+            for ((k, ic) in listOf(AdjKind.OPACITY to "layers", AdjKind.GAUSSIAN to "blur", AdjKind.MOTION to "move", AdjKind.SHARPEN to "sharpen",
+                AdjKind.NOISE to "noise", AdjKind.BLOOM to "fx", AdjKind.CHROMA to "radial", AdjKind.HALFTONE to "grid", AdjKind.PIXELATE to "grid4"))
+                AdjustRow(ic, k.label) { m.studio.adjustStart(k) }
         }
     }
 }
 
 @Composable
 private fun AdjustGroup(name: String) =
-    Txt(name, Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp), size = 12.sp, color = Th.mu, weight = FontWeight.SemiBold)
+    Txt(name, Modifier.padding(start = 16.dp, top = 6.dp, bottom = 2.dp).semantics { heading() }, size = 12.5.sp, color = Th.mu, weight = FontWeight.SemiBold)
 
 @Composable
 private fun AdjustRow(icon: String, label: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(44.dp).tap(onClick = onClick).padding(horizontal = 16.dp),
+    Row(Modifier.fillMaxWidth().height(46.dp).tap(onClick = onClick).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, size = 20.dp, color = Th.mu); Txt(label, fit = true)
     }

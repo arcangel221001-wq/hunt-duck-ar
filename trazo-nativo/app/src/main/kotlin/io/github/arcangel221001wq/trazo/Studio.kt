@@ -304,14 +304,21 @@ class Studio(private val m: AppModel) {
         if (adjKind != null) adjustFinish(true)
         m.selectTool("adjust")
         adjKind = k
-        adjAmount = when (k) { AdjKind.OPACITY -> 1f; AdjKind.GRADIENT -> 1f; else -> 0f }
-        hsb.fill(0f); balance.forEach { it.fill(0f) }
-        for (c in curves) { c.clear(); c.add(0f to 0f); c.add(1f to 1f) }
-        noiseScale = 2f; motionAngle = 0f
+        adjustDefaults(k)
         adjTick++
         val p = params()
         startLive { e, _ -> e.adjustBegin(k).also { if (it) e.adjustSet(p) } }
     }
+
+    private fun adjustDefaults(k: AdjKind) {
+        adjAmount = if (k == AdjKind.OPACITY || k == AdjKind.GRADIENT) 1f else 0f
+        hsb.fill(0f); balance.forEach { it.fill(0f) }
+        for (c in curves) { c.clear(); c.add(0f to 0f); c.add(1f to 1f) }
+        noiseScale = 2f; motionAngle = 0f
+    }
+
+    /** Los controles, como al empezar, sin salir del ajuste. */
+    fun adjustReset() { adjustDefaults(adjKind ?: return); adjustUpdate() }
 
     private val adjQ = Latest<AdjParams>(m) { e, p -> e.adjustSet(p) }
     fun adjustUpdate() { adjTick++; adjQ.set(params()) }
@@ -442,6 +449,13 @@ class Studio(private val m: AppModel) {
     var lightUi by m.prefs.state("light", false)
     /** Tocar con cuatro dedos: "wheel" (la rueda) o "full" (esconder los paneles). */
     var fourFinger by m.prefs.state("four", "wheel")
+
+    /** «Restablecer» de los gestos y la rueda. */
+    fun resetGestures() {
+        fourFinger = "wheel"; m.wheelSize = 0
+        m.wheelTools.clear(); m.wheelTools.addAll(WHEEL_TOOLS); m.saveWheelTools()
+        m.say("Gestos y rueda restablecidos")
+    }
     var holdPick by m.prefs.state("holdPick", true)
     var hideUi by mutableStateOf(false)
     var sideSize by m.prefs.state("sideS", 150)

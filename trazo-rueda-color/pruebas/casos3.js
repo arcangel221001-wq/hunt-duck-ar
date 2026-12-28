@@ -180,14 +180,21 @@ T('W81 la rueda de color responde aunque se haya cerrado con un dedo apoyado', a
   ev('pointerup', q[0], q[1], 8);
   eq(__E('S.fg'), q[2], 'después de perder el final de un dedo');
   /* dos dedos a la vez siguen cambiando el tamaño */
-  const s0 = __E('OPT.cwS'),
+  const s0 = __E('cwUS()'),
     g = __E('CW.g');
+  eq(__E('OPT.cwS'), 0);
+  ev('pointerdown', g.cx - 60, g.cy, 9);
+  ev('pointerdown', g.cx + 60, g.cy, 10, { isPrimary: false });
+  ev('pointermove', g.cx + 63, g.cy, 10, { isPrimary: false });
+  ev('pointerup', g.cx + 63, g.cy, 10, { isPrimary: false });
+  ev('pointerup', g.cx - 60, g.cy, 9);
+  eq(__E('OPT.cwS'), 0, 'apoyar dos dedos no es elegir un tamaño');
   ev('pointerdown', g.cx - 60, g.cy, 9);
   ev('pointerdown', g.cx + 60, g.cy, 10, { isPrimary: false });
   ev('pointermove', g.cx + 90, g.cy, 10, { isPrimary: false });
   ev('pointerup', g.cx + 90, g.cy, 10, { isPrimary: false });
   ev('pointerup', g.cx - 60, g.cy, 9);
-  ok(__E('OPT.cwS') > s0, 'pellizcar no la agrandó');
+  eq(__E('OPT.cwS'), Math.round((s0 * 1.25) / 5) * 5, 'pellizcar no la agrandó');
   __E('cwClose(true)');
 });
 T('W82 el color del fondo se guarda aunque no llegue el aviso final del control', async () => {

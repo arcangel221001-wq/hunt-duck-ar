@@ -799,8 +799,10 @@ let brT=0;
 const brPut=()=>{brT=0;LS.set('br2',Object.fromEntries(Object.entries(BR).map(([k,b])=>[k,Object.fromEntries(KEEP.filter(f=>f in b).map(f=>[f,b[f]]))])))};
 const saveBr=()=>{clearTimeout(brT);brT=setTimeout(brPut,300)};
 const brNow=()=>{if(brT){clearTimeout(brT);brPut()}};
-const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,qsD:600,qsE:false,vsA:false,vxB:'pincel',vxS:false,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:100,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
+const OPT0={selMode:'new',feather:0,mstyle:'free',wTol:32,wCont:true,wAll:false,fTol:25,fCont:true,fAll:true,fGrow:1,fOp:1,eTol:32,eCont:true,eAll:false,eOp:1,gType:'lin',gCol:'fb',gRev:false,gOp:1,gMode:'source-over',pAll:true,pAvg:1,pBack:true,cRatio:'free',tFont:'Figtree',tSize:120,tBold:false,tItal:false,tAlign:'left',shFill:true,shStroke:false,shW:8,shRad:0,shSides:6,shSq:false,tfKeep:true,zOut:false,qs:true,qsD:600,qsE:false,vsA:false,vxB:'pincel',vxS:false,d3k:'t',d3w:12,d3pl:'v',d3sym:false,d3snap:true,d3bg:true,d3p:true,g2:'undo',g3:'redo',g4:'color',gh:'none',gp:'pick',palm:'normal',hand:'r',cwS:0,cwG:0,cwT:['pincel','pluma','lapiz','rotulador','aero','borrador','dedo','cubeta','lazo','mover']};
 const OPT=Object.assign({},OPT0,LS.get('opt',{}));
+/* hasta la 2.9 se guardaba 100 aunque nadie hubiera elegido el tamaño de la rueda */
+if(!OPT.cwA){OPT.cwA=1;if(OPT.cwS===100)OPT.cwS=0}
 for(const k in OPT0)if(typeof OPT[k]!==typeof OPT0[k])OPT[k]=OPT0[k];
 let optT=0;const saveOpt=()=>{clearTimeout(optT);optT=setTimeout(()=>{optT=0;LS.set('opt',OPT)},300)};
 const optNow=()=>{if(optT){clearTimeout(optT);optT=0;LS.set('opt',OPT)}};
@@ -4241,13 +4243,13 @@ function penAct(e,el){const a=OPT.gp;if(a==='pick'||a==='tmp'||a==='none'||(S.to
 function gestDlg(){const f=mk('div'),lab=(k,a)=>a==='none'?(k==='gp'?'Nada: dibuja normal':'Nada'):a==='pick'?(k==='gh'?'Cuentagotas bajo el dedo':k==='gp'?'Cuentagotas mientras lo aprietas':'Cuentagotas'):RACT[a].n;
  const opts=k=>(k==='gp'?GPEN:['none',...Object.keys(RACT).filter(a=>!RACT[a].pen)]).map(a=>`<option value="${a}">${esc(lab(k,a))}</option>`).join('');
  f.innerHTML=GEST.map(([k,l])=>`<label class="kv" style="grid-template-columns:minmax(0,12em) minmax(0,1fr)">${esc(l)}<select data-g="${k}">${opts(k)}</select></label>`).join('')+
- `<h3 class="reh">Rueda de color</h3><label class="kv">Tamaño<input id="gcS" type="range" min="60" max="150" step="5"><output id="gcSo"></output></label><label class="kv">Separación<input id="gcG" type="range" min="0" max="100" step="5"><output id="gcGo"></output></label><p class="note">Separación: el espacio entre el centro de la rueda y los colores. También puedes pellizcar la rueda con dos dedos para cambiar su tamaño.</p><div class="row wrap" style="margin:6px 0 4px"><button type="button" class="ob" id="gT">${ic('tune')}<span>Herramientas de la rueda…</span></button><button type="button" class="ob" id="gC">${ic('radial')}<span>Probar la rueda de color</span></button></div><h3 class="reh">Formas rápidas</h3><label class="row" style="min-height:40px;font-size:14px"><input id="gqO" type="checkbox"><span>Sostener el lápiz al final del trazo lo vuelve una forma</span></label><label class="kv">Espera<input id="gqD" type="range" min="200" max="1500" step="50"><output id="gqDo"></output></label><label class="row" style="min-height:40px;font-size:14px"><input id="gqE" type="checkbox"><span>Al soltar, mostrar sus puntos sin tocar «Editar forma»</span></label><p class="note">Con la forma hecha y el lápiz todavía apoyado, apoya un dedo: círculo, cuadrado, triángulo equilátero o polígono regular, y giros de 15° en 15°.</p>
+ `<h3 class="reh">Rueda de color</h3><label class="kv">Tamaño<input id="gcS" type="range" min="60" max="150" step="5"><output id="gcSo"></output></label><label class="kv">Separación<input id="gcG" type="range" min="0" max="100" step="5"><output id="gcGo"></output></label><p class="note">Mientras no elijas un tamaño, es el más grande que se ve entero. También puedes cambiarlo pellizcando la rueda con dos dedos. Separación: el espacio entre el centro de la rueda y los colores.</p><div class="row wrap" style="margin:6px 0 4px"><button type="button" class="ob" id="gT">${ic('tune')}<span>Herramientas de la rueda…</span></button><button type="button" class="ob" id="gC">${ic('radial')}<span>Probar la rueda de color</span></button></div><h3 class="reh">Formas rápidas</h3><label class="row" style="min-height:40px;font-size:14px"><input id="gqO" type="checkbox"><span>Sostener el lápiz al final del trazo lo vuelve una forma</span></label><label class="kv">Espera<input id="gqD" type="range" min="200" max="1500" step="50"><output id="gqDo"></output></label><label class="row" style="min-height:40px;font-size:14px"><input id="gqE" type="checkbox"><span>Al soltar, mostrar sus puntos sin tocar «Editar forma»</span></label><p class="note">Con la forma hecha y el lápiz todavía apoyado, apoya un dedo: círculo, cuadrado, triángulo equilátero o polígono regular, y giros de 15° en 15°.</p>
  <ul class="help"><li>Pellizcar con dos dedos siempre mueve, gira y hace zoom.</li><li>«Mantener un dedo quieto» funciona cuando el dedo no dibuja: con el S Pen en uso o con «Con el dedo: mover y hacer zoom».</li><li>En 3D, el botón del S Pen gira la vista; con «Borrar mientras lo aprietas» borra trazos.</li></ul>
  <div class="row wrap" style="margin-top:12px"><button type="button" class="ob" id="gR">${ic('radial')}<span>Configurar el menú radial…</span></button><button type="button" class="ob" id="gD"><span>Restablecer</span></button></div>`;
  const ss=[...f.querySelectorAll('select')],sync=()=>{for(const s of ss)s.value=OPT[s.dataset.g]};
  for(const s of ss)s.onchange=()=>{if(gOk(s.dataset.g,s.value)){OPT[s.dataset.g]=s.value;saveOpt()}};
  f.querySelector('#gR').onclick=()=>radEdit();
- f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;OPT.cwS=100;OPT.cwG=0;OPT.cwT=CW_T0.slice();OPT.qsD=QS_HOLD;OPT.qsE=false;saveOpt();sync();cSync();qSync();toast('Gestos restablecidos')};
+ f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;OPT.cwS=0;OPT.cwG=0;OPT.cwT=CW_T0.slice();OPT.qsD=QS_HOLD;OPT.qsE=false;saveOpt();sync();cSync();qSync();toast('Gestos restablecidos')};
  const cS=f.querySelector('#gcS'),cG=f.querySelector('#gcG'),cSync=()=>{cS.value=cwUS();cG.value=cwUG();f.querySelector('#gcSo').textContent=cwUS()+' %';f.querySelector('#gcGo').textContent=cwUG()+' %'};
  cS.oninput=()=>{OPT.cwS=+cS.value;saveOpt();cSync()};cG.oninput=()=>{OPT.cwG=+cG.value;saveOpt();cSync()};cSync();
  f.querySelector('#gC').onclick=()=>{if(dlgFin)dlgFin(true);cwOpen()};
@@ -4412,7 +4414,7 @@ function cwData(){if(CWD)return CWD;let z=20261218;const R=()=>(z=(Math.imul(z,1
  /* grises: neutro arriba, tono a la derecha, cálido abajo y frío a la izquierda; de claro a oscuro en el sentido del reloj */
  const gr=[];[['N',0,0],['T',.012,105],['C',.016,70],['F',.02,245]].forEach(([k,ch,hh],fi)=>{const mid=-Math.PI/2+fi*Math.PI/2,span=Math.PI/2-.06,sg=span/11;
   for(let i=0;i<11;i++){const L=.97-i*.069,a0=mid-span/2+i*sg;gr.push({a0,a1:a0+sg,c:cwOkHex(L,ch,hh),t:k+i,dk:L<.64})}});
- return CWD={cols,gr,slot,mO,mC}}
+ return CWD={cols,gr,slot,mO,mC,long:Math.max(...cols.map(c=>c.sw.length))}}
 /* se calculan las muestras cuando la app está desocupada, para que la primera apertura no se trabe */
 if(window.requestIdleCallback)requestIdleCallback(()=>cwData(),{timeout:4000});else setTimeout(()=>cwData(),2500);
 function cwPalList(){return[{id:'base',n:'Paleta básica',c:PAL},...PALS]}
@@ -4422,14 +4424,17 @@ function cwInner(){const pc=cwPalObj().c.filter(c=>HEX.test(c)).slice(0,24),rc=[
   dg=Math.PI/180,sg=Math.min(9.6*dg,240*dg/Math.max(1,pc.length)),out=[];let a=-135*dg;
  pc.forEach((c,i)=>{out.push({a0:a,a1:a+sg,c,i});a+=sg});a=-150*dg;for(const c of rc){out.push({a0:a-9.6*dg,a1:a,c,i:-1});a-=9.6*dg}return out}
 const cwInA=(a,a0,a1)=>cwNorm(a-a0)<=cwNorm(a1-a0);
-/* medidas: «Tamaño» (OPT.cwS, %) escala toda la rueda; «Separación» (OPT.cwG, %) es el espacio entre el centro y los colores:
+/* medidas: «Tamaño» (OPT.cwS, %) escala toda la rueda; mientras no se elija (0), es el más grande que se ve entero o, si ni al 80 % cabe,
+   el normal (más chica, costaría tocar sus muestras). «Separación» (OPT.cwG, %) es el espacio entre el centro y los colores:
    0 = lo más junto que dejan las pestañas, 100 = lo más amplio. Las columnas se ajustan al radio que les toca. */
-const cwUS=()=>clamp(Math.round(+OPT.cwS)||100,60,150),cwUG=()=>clamp(Math.round(+OPT.cwG)||0,0,100);
-function cwGeo(){const W=innerWidth,H=innerHeight,s=Math.max(.3,Math.max(.45,Math.min(1.2,Math.min(W,H)/1080))*cwUS()/100),u=v=>v*s,
+const cwUS=()=>{const z=Math.round(+OPT.cwS);if(z)return clamp(z,60,150);const m=Math.min(innerWidth,innerHeight);
+ for(let p=100;p>=80;p--)if(2*cwGeo(p).all<=m)return p;return 100},cwUG=()=>clamp(Math.round(+OPT.cwG)||0,0,100);
+function cwGeo(z=cwUS()){const W=innerWidth,H=innerHeight,s=Math.max(.3,Math.max(.45,Math.min(1.2,Math.min(W,H)/1080))*z/100),u=v=>v*s,
   fs=Math.max(10,11.5*s),k=fs/(11.5*s),/* k > 1 cuando la letra no puede ser más chica: el centro se agranda para que quepan las pestañas */
   nT=cwTools().length,tw=nT?Math.max(42,30/s):0,/* ancho del anillo de herramientas: al menos 30 px para tocarlas bien */
   b=Math.max(150+106*cwUG()/100,58+92*k),i=b+(nT?tw+8:0),cw=cwData().slot*(i+84)-1.6;
- const g={W,H,s,fs,k,nT,t0:u(b),t1:u(b+tw),ic:Math.max(18,22*s),hub:u(58),tab:u(58+46*k),i1:u(i),o1:u(i+30),i2:u(i+38),o2:u(i+75),rc:u(i+84),w:u(cw),h:u(Math.min(30,Math.max(23,cw*1.12))),disc:u(i+81)},m=g.disc+6;
+ const g={W,H,s,fs,k,nT,t0:u(b),t1:u(b+tw),ic:Math.max(18,22*s),hub:u(58),tab:u(58+46*k),i1:u(i),o1:u(i+30),i2:u(i+38),o2:u(i+75),rc:u(i+84),w:u(cw),h:u(Math.min(30,Math.max(23,cw*1.12))),disc:u(i+81)},m=g.all=g.rc+cwData().long*g.h+6;
+ /* donde se tocó, pero entera: junto a un borde, las muestras de ese lado quedarían fuera de la pantalla */
  g.cx=W<2*m?W/2:clamp(CW.x,m,W-m);g.cy=H<2*m?H/2:clamp(CW.y,m,H-m);return g}
 function cwSize(){const cv=$('#cw canvas'),dpr=devicePixelRatio||1;cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr);CW.g=cwGeo()}
 const cwArc=(X,r0,r1,a0,a1)=>{X.beginPath();X.arc(0,0,r1,a0,a1);X.arc(0,0,Math.max(0,r0),a1,a0,true);X.closePath()};
@@ -4598,7 +4603,7 @@ function cwTap(h){switch(h.k){
  w.addEventListener('pointermove',e=>{const q=P.get(e.pointerId);if(q){q.x=e.clientX;q.y=e.clientY}
   /* el S Pen o el ratón sin apretar: muestra el nombre de la herramienta que tiene debajo */
   else{if(e.pointerType!=='touch'&&CW.on&&!CW.closing&&CW.g){const h=cwHit(e.clientX,e.clientY),j=h.k==='tool'?h.j:null;if(j!==CW.th){CW.th=j;cwKick()}}return}
-  if(CW.pz){if(P.size>=2){const v=clamp(Math.round(CW.pz.s0*pd()/CW.pz.d0/5)*5,60,150);if(v!==cwUS()){OPT.cwS=v;CW.g=cwGeo();cwKick()}}return}
+  if(CW.pz){if(P.size>=2){const by=pd()/CW.pz.d0,v=clamp(Math.round(CW.pz.s0*by/5)*5,60,150);/* apoyar dos dedos sin separarlos no es elegir un tamaño */if(v!==cwUS()&&(OPT.cwS||Math.abs(by-1)>.04)){OPT.cwS=v;CW.g=cwGeo();cwKick()}}return}
   const p=CW.p;if(!p||p.id!==e.pointerId)return;if(p.sl){slDrag(e);return}
   if(!p.rot&&CW.mode==='sw'&&p.h.k!=='tool'&&p.h.r>=CW.g.i1-14*CW.g.s&&Math.hypot(e.clientX-p.x0,e.clientY-p.y0)>9){p.rot=true;clearTimeout(CW.lpT);p.a=ang(e)}
   if(!p.rot)return;const a=ang(e),t=performance.now();let d=a-p.a;if(d>Math.PI)d-=CW_TAU;else if(d<-Math.PI)d+=CW_TAU;p.a=a;CW.rot+=d;

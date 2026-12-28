@@ -107,6 +107,7 @@ class ActividadTest {
 
     /** Desde la galería, la foto es un dibujo nuevo; con un dibujo abierto, una capa. */
     @Test fun laFotoDeLaCamara() {
+        forgetSharedFolders()
         val m = model(); val a = start().get()
         fun shoot() {
             a.takePhoto()

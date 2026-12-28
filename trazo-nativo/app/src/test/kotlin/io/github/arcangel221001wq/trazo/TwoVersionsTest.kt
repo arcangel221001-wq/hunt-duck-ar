@@ -256,6 +256,7 @@ class TwoVersionsTest {
     }
 
     @Test fun guardarYCompartirDesdeLaPagina() {
+        forgetSharedFolders()
         Robolectric.setupContentProvider(Media::class.java, "media")
         val (st, _, ctx) = studio()
         val b = st.bridge()

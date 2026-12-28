@@ -123,7 +123,6 @@ object Ic {
         "pin" to "M9 3.5h6M10 3.5l-.6 6L6.5 13v1.5h11V13l-2.9-3.5-.6-6M12 14.5V21",
         "chevu" to "M6 15l6-6 6 6",
         "grip" to "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01",
-        "vdel" to "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM8.5 12h7",
         "vopen" to "M5 19L3.5 9 12 4l8.5 5L19 19",
         "vtx" to "M4.5 17.5L9 6.5l6 9 4.5-8M4.5 15.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM9 4.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM15 13.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM19.5 5.6a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8z",
         "wand" to "M4 20L15 9M13.5 7.5l2-2 3 3-2 2M18 2v3M21 5h-3M20.5 2.5l-1.5 1.5M9 3v2M8 4h2",
@@ -143,6 +142,10 @@ object Ic {
         "pinch" to "M4.5 4.5l5 5M9.5 6v3.5H6M19.5 4.5l-5 5M14.5 6v3.5H18M4.5 19.5l5-5M6 14.5h3.5V18M19.5 19.5l-5-5M18 14.5h-3.5V18",
         "twirl" to "M12 12c0-1.2 1.8-1.2 1.8.3 0 2-3.6 2.4-4.1-.3-.5-3.3 3.6-5 6.2-2.9 3 2.5 1.6 7.4-2 8.6-4.6 1.5-9-1.9-9-6.4 0-4.6 3.9-7.8 8.3-7.8",
         "copy" to "M9 9h10v10H9zM5 15V5h10",
+        // copiar todo (un visto dentro de un marco doble) y cortar y pegar (las tijeras sobre una hoja)
+        "copyall" to "M8 8h12v12H8zM4 16V4h12M11 14.2l2.2 2.2 4-4.4",
+        "cutpaste" to "M4.8 3.5a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM4.8 9.7a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8zM6.4 6.4L13 11M6.4 10.6L13 6M9 14.5V20.5h11V7.5h-3.5M12.5 17h4.5M14.5 13.5h2.5",
+        "noise" to "M5 6h.01M11 4.8h.01M17.5 6.5h.01M8 10h.01M14 10.5h.01M19.5 12h.01M5 14h.01M11 15h.01M16.5 16h.01M7.5 19h.01M13 19.8h.01M19.5 19.5h.01",
         "paste" to "M9 3.5h6v3H9zM7 5H5v15.5h14V5h-2",
         "cut" to "M6.5 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM6.5 14.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM8.6 8.4L20 17M8.6 15.6L20 7",
         "feather" to "M19.5 4.5C12 4.5 6.5 10 6.5 17.5L4 20M6.5 17.5c6 0 10-3.5 11-9M9.5 14.5h5",
@@ -150,7 +153,7 @@ object Ic {
         "dots" to "M6 12h.01M12 12h.01M18 12h.01",
         "grid4" to "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
         "camera" to "M4 8h3l2-2.5h6L17 8h3v11H4zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z",
-        "import" to "M12 4v11M7 10l5 5 5-5M5 20h14",
+        "import" to "M20 12H9M13 7.5L8.5 12l4.5 4.5M11 4H5v16h6",
         "palette" to "M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-.9 2-1.8s-.9-1.9 0-2.8 1.9-.4 3-.4c2.2 0 3.5-1.4 3.5-4.2A8.4 8.4 0 0 0 12 3.5zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01",
         "selauto" to "M4 20L14 10M12.5 8.5l2-2 3 3-2 2M18 3v3M21 6h-3M9 4v2M8 5h2M19 12v2M18 13h2",
         "free" to "M5 15c-1.5-4 1-9 6-10s9 2 8 6-6 5-9 4-4 3-1 5",
@@ -165,7 +168,7 @@ object Ic {
 }
 
 @Composable
-fun Icon(name: String, modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = Th.ink, stroke: Float = 1.8f) {
+fun Icon(name: String, modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = Th.ink, stroke: Float = if (name == "dots") 3.2f else 1.8f) {
     val p = remember(name) { Ic.path(name) }
     val dash = name in Ic.dashed
     Canvas(modifier.size(size)) {

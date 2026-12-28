@@ -7,7 +7,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -35,6 +38,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -106,20 +112,29 @@ fun AddTextDialog(m: AppModel, close: () -> Unit) {
             }
         }
     }
-    Dlg("Agregar texto", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Agregar", icon = "text", pri = true, onClick = add) }) {
+    val touch = remember { MutableInteractionSource() }
+    val focused by touch.collectIsFocusedAsState()
+    Dlg("Agregar texto", close, width = 560.dp, actions = {
+        Btn("Cancelar", onClick = close); Btn("Agregar", icon = "text", pri = true, enabled = text.isNotBlank(), onClick = add)
+    }) {
         BasicTextField(text, { text = it.take(2000) },
-            Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 200.dp).clip(Th.r8).background(Th.pn).border(1.dp, Th.ln, Th.r8).padding(12.dp),
+            Modifier.fillMaxWidth().semantics { contentDescription = "El texto" }.heightIn(min = 90.dp, max = 200.dp).fieldBox(focused),
             textStyle = TextStyle(color = rgbColor(m.color).let { if (it.luminanceish() < .12f && !Th.light) Th.ink else it }, fontSize = 22.sp,
                 fontFamily = family(font), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 textAlign = when (align) { "left" -> TextAlign.Start; "right" -> TextAlign.End; else -> TextAlign.Center }),
-            cursorBrush = SolidColor(Th.ac))
-        if (text.isEmpty()) Para("Escribe arriba. El texto se pone en una capa nueva, con el color actual, y queda listo para moverlo y escalarlo.",
-            size = 12.5.sp)
+            cursorBrush = SolidColor(Th.ac), interactionSource = touch) { field ->
+            Box(Modifier.padding(12.dp)) {
+                if (text.isEmpty()) Txt("Escribe aquí", Modifier.fillMaxWidth().clearAndSetSemantics {}, size = 22.sp, color = Th.mu,
+                    align = when (align) { "left" -> TextAlign.Start; "right" -> TextAlign.End; else -> TextAlign.Center })
+                field()
+            }
+        }
+        Para("Se pone en una capa nueva, con el color actual, y queda listo para moverlo y cambiarle el tamaño.", size = 12.5.sp)
         Seg(FONTS, font) { font = it }
         Line {
             Toggle("Negrita", bold) { bold = it }
             Toggle("Cursiva", italic) { italic = it }
-            Seg(listOf("left" to "Izq.", "center" to "Centro", "right" to "Der."), align) { align = it }
+            Seg(listOf("left" to "Izquierda", "center" to "Centro", "right" to "Derecha"), align) { align = it }
         }
         val v = (ln(size / 8f) / ln(1000f / 8f)).coerceIn(0f, 1f)
         LabeledSlider("Tamaño", v, "${size.roundToInt()} px", width = 300.dp) { x, _ -> size = 8f * (1000f / 8f).pow(x) }
@@ -150,7 +165,7 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
     val ox = if (scale) 0 else ((nw - d.w) * ax / 2f).roundToInt()
     val oy = if (scale) 0 else ((nh - d.h) * ay / 2f).roundToInt()
     val apply = { close(); if (nw != d.w || nh != d.h) m.act { it.resizeCanvas(nw, nh, ox, oy, scale) } }
-    Dlg("Recortar y cambiar el tamaño", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Listo", icon = "check", pri = true, onClick = apply) }) {
+    Dlg("Recortar y cambiar el tamaño", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Aplicar", icon = "check", pri = true, onClick = apply) }) {
         Line(gap = 16.dp, vertical = Alignment.Top) {
             // vista: el lienzo de antes (gris) y el nuevo (borde naranja)
             Canvas(Modifier.size(200.dp, 160.dp).clip(Th.r8).background(Th.st)) {
@@ -166,42 +181,49 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("Ancho", Modifier.widthIn(min = 48.dp), color = Th.mu, size = 13.5.sp)
-                    Field(w, { v -> w = v.filter { it in '0'..'9' }.take(4); followW() }, Modifier.width(90.dp), number = true)
+                    Field(w, { v -> w = v.filter { it in '0'..'9' }.take(4); followW() }, "Ancho en píxeles", Modifier.width(90.dp), number = true)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("Alto", Modifier.widthIn(min = 48.dp), color = Th.mu, size = 13.5.sp)
-                    Field(h, { v -> h = v.filter { it in '0'..'9' }.take(4); followH() }, Modifier.width(90.dp), number = true)
+                    Field(h, { v -> h = v.filter { it in '0'..'9' }.take(4); followH() }, "Alto en píxeles", Modifier.width(90.dp), number = true)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Txt("%.1f × %.1f cm a %d ppp".format(nw / d.dpi * 2.54f, nh / d.dpi * 2.54f, d.dpi.roundToInt()), size = 12.5.sp, color = Th.mu)
             }
         }
-        if (maxOf(wantW, wantH) > max) Para("Queda en $nw × $nh px: el máximo es $max px por lado.", size = 12.5.sp, color = Th.ac)
-        Toggle("Remuestrear (estirar el dibujo al tamaño nuevo)", scale) { scale = it; followW() }
+        if (maxOf(wantW, wantH) > max) Para("Queda en $nw × $nh px: el máximo es $max px por lado.", size = 12.5.sp, color = Th.acTx)
+        Toggle("Estirar el dibujo al tamaño nuevo", scale) { scale = it; followW() }
         if (scale) Toggle("Mantener la proporción", keep) { keep = it; followW() }
         else Line(gap = 12.dp) {
             Txt("Dónde queda el dibujo", size = 13.5.sp, color = Th.mu)
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (r in 0..2) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     for (c in 0..2) {
                         val i = r * 3 + c
-                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(if (i == anchor) Th.ac else Th.hi).tap { anchor = i })
+                        Box(Modifier.size(42.dp, 40.dp).clip(RoundedCornerShape(6.dp)).background(if (i == anchor) Th.ac else Th.hi)
+                            .semantics { contentDescription = ANCHORS[i] }.pick(i == anchor) { anchor = i }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(if (i == anchor) 10.dp else 6.dp).clip(CircleShape).background(if (i == anchor) Th.onAc else Th.mu))
+                        }
                     }
                 }
             }
         }
         Line(gap = 6.dp) {
-            Btn("Original", height = 32.dp) { put(d.w, d.h) }
+            Btn("Original") { put(d.w, d.h) }
             // un cuadrado, o los lados cambiados, no tienen la proporción del dibujo
-            Btn("Cuadrado", height = 32.dp) { if (scale) keep = false; val s = minOf(d.w, d.h); put(s, s) }
-            Btn("Girar", height = 32.dp) { if (scale) keep = false; put(nh, nw) }
-            Btn("× 2", height = 32.dp) { scale = true; val (a, b) = fitCanvas(nw * 2, nh * 2, max); put(a, b); followW() }
-            Btn("÷ 2", height = 32.dp) { scale = true; val (a, b) = fitCanvas(nw / 2, nh / 2, max); put(a, b); followW() }
+            Btn("Cuadrado") { if (scale) keep = false; val s = minOf(d.w, d.h); put(s, s) }
+            Btn("Ancho ↔ alto") { if (scale) keep = false; put(nh, nw) }
+            Btn("× 2") { scale = true; val (a, b) = fitCanvas(nw * 2, nh * 2, max); put(a, b); followW() }
+            Btn("÷ 2") { scale = true; val (a, b) = fitCanvas(nw / 2, nh / 2, max); put(a, b); followW() }
         }
-        Para("Lo que quede fuera del lienzo nuevo se pierde (se puede deshacer).", size = 12.sp)
+        if (!scale) Para("Lo que quede fuera del lienzo nuevo se recorta (se puede deshacer).", size = 12.5.sp)
     }
 }
+
+/** Dónde puede quedar el dibujo en el lienzo nuevo (de izquierda a derecha y de arriba abajo). */
+private val ANCHORS = listOf("Arriba a la izquierda", "Arriba", "Arriba a la derecha", "A la izquierda", "En el centro", "A la derecha",
+    "Abajo a la izquierda", "Abajo", "Abajo a la derecha")
 
 // ---------- guía de dibujo ----------
 
@@ -223,12 +245,10 @@ fun GuideDialog(m: AppModel, close: () -> Unit) {
             val v = (ln(g.step / 10f) / ln(50f)).coerceIn(0f, 1f)
             LabeledSlider("Tamaño", v, "${g.step.roundToInt()} px", width = 280.dp) { x, _ -> s.setGuide(g.copy(step = (10f * 50f.pow(x)).roundToInt().toFloat())) }
             LabeledSlider("Opacidad", g.opacity, "${(g.opacity * 100).roundToInt()} %", width = 280.dp) { x, _ -> s.setGuide(s.guide.copy(opacity = x.coerceAtLeast(.05f))) }
-            Line {
-                Txt("Color", size = 13.5.sp, color = Th.mu)
-                for (c in listOf(0x3B85FF, 0xFF5A36, 0x4CB86A, 0xB04CE0, 0x111114, 0xFFFFFF)) {
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(rgbColor(c))
-                        .border(if (c == g.rgb) 2.5.dp else 1.dp, if (c == g.rgb) Th.ac else Th.ln, RoundedCornerShape(14.dp)).tap { s.setGuide(s.guide.copy(rgb = c)) })
-                }
+            Line(Modifier.selectableGroup(), gap = 4.dp) {
+                Txt("Color", Modifier.padding(end = 4.dp), size = 13.5.sp, color = Th.mu)
+                for ((c, name) in listOf(0x3B85FF to "Azul", 0xFF5A36 to "Naranja", 0x4CB86A to "Verde", 0xB04CE0 to "Violeta", 0x111114 to "Negro", 0xFFFFFF to "Blanco"))
+                    Swatch(c, name, on = c == g.rgb, round = true) { s.setGuide(s.guide.copy(rgb = c)) }
             }
         }
         if (kind == "sym") {
@@ -241,21 +261,27 @@ fun GuideDialog(m: AppModel, close: () -> Unit) {
 
 // ---------- información del lienzo ----------
 
+/** Un dato: cómo se llama y cuánto vale. */
+@Composable
+private fun Fact(name: String, value: String) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Txt(name, Modifier.width(144.dp), color = Th.mu, size = 13.5.sp, fit = true)
+    Para(value, Modifier.weight(1f), size = 13.5.sp, color = Th.ink)
+}
+
 @Composable
 fun CanvasInfoDialog(m: AppModel, close: () -> Unit) {
     val d = m.doc ?: run { SideEffect(close); return }
     Dlg("Información del lienzo", close, width = 460.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
-        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(170.dp), color = Th.mu, size = 13.5.sp, fit = true); Txt(v, size = 13.5.sp, lines = 2) }
-        row("Nombre", d.name)
-        row("Tamaño", "${d.w} × ${d.h} px")
-        row("Resolución", "${d.dpi.roundToInt()} ppp")
-        row("Tamaño impreso", "%.1f × %.1f cm  (%.2f × %.2f in)".format(d.w / d.dpi * 2.54f, d.h / d.dpi * 2.54f, d.w / d.dpi, d.h / d.dpi))
-        row("Capas", "${d.layers.size} (${d.layers.count { it.visible }} visibles)")
+        Fact("Nombre", d.name)
+        Fact("Tamaño", "${d.w} × ${d.h} px")
+        Fact("Resolución", "${d.dpi.roundToInt()} ppp")
+        Fact("Tamaño impreso", "%.1f × %.1f cm  (%.2f × %.2f in)".format(d.w / d.dpi * 2.54f, d.h / d.dpi * 2.54f, d.w / d.dpi, d.h / d.dpi))
+        Fact("Capas", "${d.layers.size} (${d.layers.count { it.visible }} visibles)")
         val mb = d.w.toLong() * d.h * 4 / (1024 * 1024)
-        row("Memoria por capa", if (mb < 1) "menos de 1 MB" else "$mb MB")
-        row("Papel", if (d.paperOn) hexUpper(d.paper) else "transparente")
-        row("Deshacer", d.undoLabel ?: "nada")
-        row("Guardado", if (m.saved) "sí" else "pendiente")
+        Fact("Memoria por capa", if (mb < 1) "Menos de 1 MB" else "$mb MB")
+        Fact("Papel", if (d.paperOn) hexUpper(d.paper) else "Transparente")
+        Fact("Último cambio", d.undoLabel ?: "Ninguno")
+        Fact("Guardado", if (m.saved) "Sí" else "Todavía no: se guarda solo en un momento")
     }
 }
 
@@ -267,22 +293,21 @@ private fun hexUpper(c: Int) = "#%06X".format(c and 0xFFFFFF)
 @Composable
 fun GpuDialog(m: AppModel, act: Actions, close: () -> Unit) {
     Dlg("Aceleración por hardware", close, width = 500.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
-        @Composable fun row(k: String, v: String) = Row { Txt(k, Modifier.width(190.dp), color = Th.mu, size = 13.5.sp, fit = true); Txt(v, size = 13.5.sp, lines = 3) }
         Toggle("Modo de alto rendimiento", m.hwAccel) { on -> m.useHwAccel(on); act.applyHwAccel(on) }
         Para(hwSummary(m), size = 13.sp)
         val g = m.gpu
-        row("GPU", g?.renderer ?: "sin OpenGL")
-        row("OpenGL ES", g?.version?.removePrefix("OpenGL ES ")?.take(48) ?: "—")
-        row("Textura más grande", if (g != null) "${g.maxTex} px (lienzos de hasta ${m.maxSide} px)" else "—")
-        row("Precisión del trazo", if (g?.halfFloat == true) "16 bits (el aerógrafo acumula sin escalones)" else "8 bits")
-        row("Pantalla", "${Refresh.label(m.refreshHz)} ahora · hasta ${Refresh.label(m.maxHz)}")
-        row("Procesador", when {
-            !m.hwAccel -> "lo maneja el sistema"
-            m.hintOn == true -> "al ritmo de la pantalla (sesión de rendimiento)"
-            m.hintOn == false -> "lo maneja el sistema: esta tableta no da la sesión de rendimiento (hace falta Android 12 o más nuevo)"
-            else -> "pidiendo la sesión de rendimiento…"
+        Fact("GPU", g?.renderer ?: "Sin OpenGL")
+        Fact("OpenGL ES", g?.version?.removePrefix("OpenGL ES ")?.take(48) ?: "—")
+        Fact("Textura más grande", if (g != null) "${g.maxTex} px (lienzos de hasta ${m.maxSide} px)" else "—")
+        Fact("Precisión del trazo", if (g?.halfFloat == true) "16 bits (el aerógrafo acumula sin escalones)" else "8 bits")
+        Fact("Pantalla", "${Refresh.label(m.refreshHz)} ahora · hasta ${Refresh.label(m.maxHz)}")
+        Fact("Procesador", when {
+            !m.hwAccel -> "Lo maneja el sistema"
+            m.hintOn == true -> "Al ritmo de la pantalla (sesión de rendimiento)"
+            m.hintOn == false -> "Lo maneja el sistema: esta tableta no da la sesión de rendimiento (hace falta Android 12 o más nuevo)"
+            else -> "Pidiendo la sesión de rendimiento…"
         })
-        row("Guardar y miniaturas", if (m.hwAccel) "se copian de la GPU sin frenar el dibujo" else "se copian esperando a la GPU")
+        Fact("Guardar y miniaturas", if (m.hwAccel) "Se copian de la GPU sin frenar el dibujo" else "Se copian esperando a la GPU")
         if (m.maxHz < 90f) Para("Esta pantalla no pasa de ${Refresh.label(m.maxHz)}. Si sabes que llega a 120 Hz, en los Ajustes de la tableta elige Pantalla → Fluidez de movimientos → Adaptable.",
             size = 12.5.sp)
     }

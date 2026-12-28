@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -217,11 +218,14 @@ fun panelReach(m: AppModel): Pair<Float, Float>? {
 
 /** Fijar el panel [p] (queda siempre a la vista) y, si está fijo, plegarlo o desplegarlo. */
 @Composable
-internal fun PinBtns(m: AppModel, p: String) {
+internal fun PinBtns(m: AppModel, p: String, width: Dp = 40.dp) {
     val s = m.studio
     val pinned = p in s.pinned
-    if (pinned) IconBtn(if (p in s.folded) "chev" else "chevu", size = 36.dp, iconSize = 20.dp, tint = Th.mu) { s.fold(p, p !in s.folded) }
-    IconBtn("pin", size = 36.dp, iconSize = 20.dp, on = pinned, tint = if (pinned) Th.ac else Th.mu) { s.pin(p, !pinned) }
+    if (pinned) {
+        val fold = p in s.folded
+        IconBtn(if (fold) "chev" else "chevu", if (fold) "Desplegar el panel" else "Plegar el panel", Modifier.size(width, 44.dp), iconSize = 20.dp, tint = Th.mu) { s.fold(p, !fold) }
+    }
+    IconBtn("pin", if (pinned) "Soltar el panel" else "Dejar el panel fijo", Modifier.size(width, 44.dp), iconSize = 20.dp, on = pinned, tint = Th.mu) { s.pin(p, !pinned) }
 }
 
 /** Fijo y plegado: solo se ve el título. */

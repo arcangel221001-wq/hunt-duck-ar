@@ -13,16 +13,14 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -62,15 +60,18 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,21 +79,19 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.CanvasView
 import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.Screen
-import io.github.arcangel221001wq.trazo.Tools
 import io.github.arcangel221001wq.trazo.TransformGeom
 import io.github.arcangel221001wq.trazo.engine.*
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.abs
-import kotlin.math.hypot
-import kotlinx.coroutines.Job
-import java.util.Locale
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Lo que necesita la actividad (elegir archivos, compartir, pantalla completa). */
 interface Actions {
@@ -134,7 +133,7 @@ fun App(m: AppModel, act: Actions) {
             maxOf(if (s.rightHand) side else 0f, right * d), 0f)
     }
     // la interfaz está en español: aunque el sistema se lea de derecha a izquierda, cada barra queda en su lado
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Box(Modifier.fillMaxSize().background(Th.bg)) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { HintBox { Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             if (m.screen == Screen.CANVAS) CanvasScreen(m, act) else Home(m, act)
@@ -143,20 +142,20 @@ fun App(m: AppModel, act: Actions) {
         Dialogs(m, act)
         ToastHost(m)
         m.busy?.let { b ->
-            Scrim({}, .35f) {
+            Scrim(.35f) {
                 Row(Modifier.clip(Th.r10).background(Th.pn).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) { Spinner(); Txt(b) }
             }
         }
         m.glError?.let { e ->
-            Scrim({}, .7f) {
+            Scrim(.7f) {
                 Column(Modifier.widthIn(max = 420.dp).clip(Th.r10).background(Th.pn).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Txt("No se pudo iniciar el dibujo", size = 18.sp, weight = FontWeight.Bold)
-                    Txt(e, color = Th.mu, lines = 6)
+                    Para(e)
                 }
             }
         }
-    } }
+    } } }
 }
 
 @Composable
@@ -182,15 +181,16 @@ fun ToastHost(m: AppModel) {
     // herramienta, un poco más abajo
     val s = m.studio
     val canvas = m.screen == Screen.CANVAS
-    val toolBar = canvas && (m.tool == "select" || m.tool == "adjust" || s.xfQuad != null || s.liqReady || m.shapes.geo != null)
-    val top = when { !canvas -> 64.dp; s.hideUi -> 14.dp; toolBar -> 124.dp; else -> 62.dp }
+    val toolBar = canvas && (m.tool == "select" || m.tool == "adjust" || s.xfQuad != null || s.liqReady)
+    val top = when { !canvas -> 64.dp; s.hideUi -> 14.dp; m.shapes.geo != null -> 180.dp; toolBar -> 124.dp; else -> 62.dp }
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(top = top),
         contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(m.toast != null, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
             var last by remember { mutableStateOf("") }
             m.toast?.let { last = it }
-            Box(Modifier.widthIn(max = 520.dp).shadow(10.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)).background(Th.pn.copy(alpha = .97f))
-                .border(1.dp, Th.ln, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 11.dp)) { Txt(last, lines = 3) }
+            Box(Modifier.padding(horizontal = 12.dp).widthIn(max = 520.dp).shadow(10.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp))
+                .background(Th.pn.copy(alpha = .97f)).border(1.dp, Th.ln, RoundedCornerShape(22.dp)).semantics { liveRegion = LiveRegionMode.Polite }
+                .padding(horizontal = 18.dp, vertical = 11.dp)) { Txt(last, lines = 6, align = TextAlign.Center) }
         }
     }
 }
@@ -229,23 +229,29 @@ fun CanvasScreen(m: AppModel, act: Actions) {
         val reach by remember(m) { derivedStateOf { panelReach(m) } }
         val (left, right) = reach ?: (0f to 0f)
         val free = Modifier.padding(start = left.dp, end = right.dp)
+        // hasta dónde llega la barra de la forma (px): los botones del vértice van más abajo, y la barra lateral también si aquella es tan
+        // ancha que la taparía
+        var bar by remember { mutableStateOf(Rect.Zero) }
+        val shape = bar.takeIf { m.shapes.geo != null }
+        val under = if (shape == null || (if (s.rightHand) shape.right < (s.areaW - SIDE_W) * m.dp else shape.left > SIDE_W * m.dp)) 0f else shape.bottom / m.dp
         if (!s.hideUi) {
             Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
                 TopBar(m, act)
                 if (reach != null) ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free))
             }
-            SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart))
+            SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart), under)
             PinnedPanels(m, act)
             if (reach == null) ContextTop(m, Modifier.align(Alignment.TopCenter).padding(top = 50.dp))
             BottomBars(m, left.dp, right.dp, Modifier.align(Alignment.BottomStart))
         } else {
             // con la interfaz oculta queda un botón pequeño para volver
-            Box(Modifier.align(Alignment.TopStart).padding(10.dp).size(38.dp).clip(RoundedCornerShape(19.dp)).background(Th.bar).tap { s.hideUi = false },
-                contentAlignment = Alignment.Center) { Icon("full", size = 18.dp, color = Th.mu) }
+            Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(46.dp).clip(CircleShape).background(Th.bar).border(1.dp, Th.ln, CircleShape)
+                .hint("Mostrar la interfaz").tap { s.hideUi = false }, contentAlignment = Alignment.Center) { Icon("full", size = 20.dp) }
             if (m.showPerf) PerfChip(m, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp))
         }
-        ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp).then(free))
-        VertexChip(m)
+        ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp).then(free)
+            .onGloballyPositioned { bar = it.boundsInRoot().translate(-StageBox.x, -StageBox.y) }.testTag("shape-bar"))
+        VertexChip(m, bar.bottom)
         Popovers(m, act)
         DragColor(m)
     }
@@ -302,41 +308,46 @@ fun TopBar(m: AppModel, act: Actions) {
     // en el centro, si hay lugar: cómo se llama la otra versión y el nombre del dibujo
     val named = room - 420f > 160f + 62f * font
     val free = room - icons * 10f - if (named) 22f + 62f * font else 0f
-    @Composable fun TopIcon(icon: String, on: Boolean, onClick: () -> Unit) =
-        Box(Modifier.size(size, 42.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent).tap(onClick = onClick),
-            contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
+    @Composable fun TopIcon(icon: String, name: String, on: Boolean, onClick: () -> Unit) =
+        Box(Modifier.size(size, 44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent).hint(name).chosen(on).tap(onClick = onClick),
+            contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.acTx else Th.ink) }
     Row(Modifier.fillMaxWidth().height(50.dp).background(Th.bar).slides().padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Box(Modifier.height(40.dp).clip(RoundedCornerShape(10.dp)).tap { s.pop = null; m.goHome() }.padding(horizontal = 10.dp),
+        Box(Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).tap { s.pop = null; m.goHome() }.padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center) { Txt("Galería", weight = FontWeight.SemiBold) }
-        TopIcon("wrench", s.pop == "actions") { s.toggle("actions") }
+        TopIcon("wrench", "Acciones", s.pop == "actions") { s.toggle("actions") }
         val adjusting = t == "adjust" || t == "liquify"
-        TopIcon("wand", adjusting || s.pop == "adjust") { if (adjusting) m.selectTool("paint") else s.toggle("adjust") }
-        TopIcon("lasso", t == "select") { s.pop = null; m.selectTool(if (t == "select") "paint" else "select") }
-        TopIcon("cursor", t == "transform") { s.pop = null; m.selectTool(if (t == "transform") "paint" else "transform") }
+        TopIcon("wand", "Ajustes y licuar", adjusting || s.pop == "adjust") { if (adjusting) m.selectTool("paint") else s.toggle("adjust") }
+        TopIcon("lasso", "Seleccionar", t == "select") { s.pop = null; m.selectTool(if (t == "select") "paint" else "select") }
+        TopIcon("cursor", "Transformar", t == "transform") { s.pop = null; m.selectTool(if (t == "transform") "paint" else "transform") }
         JumpButton(if (named) null else size) { s.pop = null; act.openFull(true) }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             val d = m.doc
-            if (d != null && free > 72f) Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Txt(d.name, size = 12.5.sp, color = Th.mu)
+            // tocar el nombre lo cambia
+            if (d != null && free > 72f) Row(Modifier.height(44.dp).clip(RoundedCornerShape(10.dp)).hint("«${d.name}». Toca para cambiarle el nombre")
+                .tap { s.pop = null; m.dialog = "renameDoc" }.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Txt(d.name, Modifier.weight(1f, fill = false), size = 13.sp, color = Th.mu)
                 // un punto mientras hay cambios sin guardar (se guarda solo)
                 if (!m.saved) Box(Modifier.size(5.dp).clip(CircleShape).background(Th.mu.copy(alpha = .8f)))
             }
         }
-        for ((tool, icon) in listOf("paint" to "brush", "smudge" to "smudge", "erase" to "eraser")) {
-            TopIcon(icon, t == tool) { if (t == tool) s.toggle("brushes") else { s.pop = null; m.selectTool(tool) } }
+        for ((tool, icon, name) in listOf(Triple("paint", "brush", "Pincel"), Triple("smudge", "smudge", "Difuminar"), Triple("erase", "eraser", "Borrador"))) {
+            TopIcon(icon, if (t == tool) "$name: toca otra vez para elegir otro pincel" else name, t == tool) {
+                if (t == tool) s.toggle("brushes") else { s.pop = null; m.selectTool(tool) }
+            }
         }
-        TopIcon("layers", s.pop == "layers") { s.toggle("layers") }
-        ColorDot(m, Modifier.size(size, 42.dp))
+        TopIcon("layers", "Capas", s.pop == "layers") { s.toggle("layers") }
+        ColorDot(m, Modifier.size(size, 44.dp))
     }
 }
 
 /** Pasa a la versión completa con este mismo dibujo. Con [width], solo el ícono; si no, también el nombre. */
 @Composable
 private fun JumpButton(width: Dp?, onClick: () -> Unit) =
-    Box(Modifier.testTag("jump").semantics(mergeDescendants = true) { contentDescription = "Seguir este dibujo en la versión completa" }
-        .then(if (width != null) Modifier.width(width) else Modifier.padding(start = 8.dp)).height(34.dp).clip(RoundedCornerShape(10.dp))
-        .background(Th.hi.copy(alpha = .7f)).tap(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.testTag("jump").then(if (width != null) Modifier.width(width) else Modifier.padding(start = 8.dp)).height(40.dp)
+        .clip(RoundedCornerShape(10.dp)).background(Th.hi.copy(alpha = .7f)).hint("Seguir este dibujo en la versión completa").tap(onClick = onClick),
+        contentAlignment = Alignment.Center) {
         if (width != null) Icon("swap", size = 21.dp)
         else Row(Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon("swap", size = 19.dp)
@@ -350,8 +361,9 @@ private fun ColorDot(m: AppModel, modifier: Modifier) {
     val s = m.studio
     var origin by remember { mutableStateOf(Offset.Zero) }
     val scope = rememberCoroutineScope()
-    Box(modifier.testTag("color").onGloballyPositioned { origin = it.positionInRoot() }
-        .pointerInput(Unit) { detectTapGestures { s.toggle("colors") } }
+    Box(modifier.testTag("color").onGloballyPositioned { origin = it.positionInRoot() }.clip(RoundedCornerShape(10.dp))
+        .background(if (s.pop == "colors") Th.hi else Color.Transparent)
+        .hint("Color: arrástralo al lienzo para rellenar", hold = false).tap { s.toggle("colors") }
         .pointerInput(Unit) {
             // sostenerlo quieto sobre el lienzo ([rest]: dónde; un temblor no cuenta como movimiento)
             var hold: Job? = null
@@ -414,58 +426,66 @@ fun Pill(text: String, modifier: Modifier = Modifier) {
 
 /**
  * Barra lateral: tamaño y opacidad del pincel (o tamaño y fuerza del de licuar), con el cuentagotas en medio, deshacer y rehacer.
+ * Va en el medio de la altura, o debajo de [under] (dp) si hasta ahí llega otra barra que la taparía.
  */
 @Composable
-fun SideBar(m: AppModel, modifier: Modifier = Modifier) {
+fun SideBar(m: AppModel, modifier: Modifier = Modifier, under: Float = 0f) {
     val s = m.studio
     val id = m.brushId()
     val b = m.brush[id] ?: return
     val d = m.doc
     val liquify = m.tool == "liquify"
     // el largo elegido en Preferencias, sin llegar a la barra de arriba si la ventana es baja
-    val long = if (s.areaH > 0f) minOf(s.sideSize.toFloat(), (s.areaH - 2 * 54f - 158f) / 2).coerceAtLeast(60f).dp else s.sideSize.dp
+    val room = if (under > 0f) s.areaH - under - 12f else s.areaH - 2 * 54f
+    val long = if (s.areaH > 0f) minOf(s.sideSize.toFloat(), (room - SIDE_REST) / 2).coerceAtLeast(60f).dp else s.sideSize.dp
+    val down = if (under > 0f) (under + 6f - (s.areaH - 2 * long.value - SIDE_REST) / 2).coerceAtLeast(0f).dp else 0.dp
+    // el control que se está tocando: al apoyar el dedo ya dice qué es y cuánto vale
     var tip by remember { mutableStateOf<String?>(null) }
+    val amount = if (liquify) s.liq.strength else b.opacity
+    val size = fmtSize(if (liquify) s.liq.size else b.size); val pct = "${(amount * 100).roundToInt()} %"
+    val force = if (liquify) "Fuerza" else "Opacidad"
     val show: @Composable () -> Unit = {
         when (tip) {
             // el tamaño de licuar se ve sobre el lienzo
-            "size" -> if (liquify) SideTip(fmtSize(s.liq.size)) else SideTip(fmtSize(b.size), b.size * m.viewZoom / m.dp)
-            "op" -> SideTip("${((if (liquify) s.liq.strength else b.opacity) * 100).roundToInt()} %")
+            "size" -> SideTip("Tamaño", size, if (liquify) null else b.size * m.viewZoom / m.dp)
+            "op" -> SideTip(force, pct)
         }
     }
-    Row(modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.offset(y = down).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (s.rightHand) show()
-        Column(Modifier.width(46.dp).shadow(8.dp, RoundedCornerShape(23.dp)).clip(RoundedCornerShape(23.dp)).background(Th.bar)
-            .border(1.dp, Th.ln, RoundedCornerShape(23.dp)).padding(vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            VSlider(if (liquify) liqToV(s.liq.size) else sizeToV(b.size), Modifier.height(long).testTag("side-size")) { v, end ->
+        Column(Modifier.width(48.dp).shadow(8.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(Th.bar)
+            .border(1.dp, Th.ln, RoundedCornerShape(24.dp)).padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            VSlider(if (liquify) liqToV(s.liq.size) else sizeToV(b.size), "Tamaño", size, Modifier.height(long).testTag("side-size"),
+                onHold = { tip = if (it) "size" else null }) { v, end ->
                 if (liquify) s.sizeLiquify(vToLiq(v), end) else m.setBrush(id) { it.size = vToSize(v) }
-                tip = if (end) null else "size"
             }
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(if (m.tool == "pick") Th.ac else Th.hi)
-                .border(1.dp, Th.ln, RoundedCornerShape(8.dp)).tap { if (m.tool == "pick") m.endPick() else m.selectTool("pick") },
-                contentAlignment = Alignment.Center) { Icon("picker", size = 17.dp, color = if (m.tool == "pick") Color.White else Th.mu) }
-            VSlider(if (liquify) s.liq.strength else b.opacity, Modifier.height(long).testTag("side-opacity")) { v, end ->
+            IconBtn("picker", "Cuentagotas", size = 42.dp, iconSize = 20.dp, on = m.tool == "pick") { if (m.tool == "pick") m.endPick() else m.selectTool("pick") }
+            VSlider(amount, force, pct, Modifier.height(long).testTag("side-opacity"), onHold = { tip = if (it) "op" else null }) { v, _ ->
                 val x = v.coerceIn(.01f, 1f)
                 if (liquify) s.setLiquify(s.liq.copy(strength = x)) else m.setBrush(id) { it.opacity = x }
-                tip = if (end) null else "op"
             }
-            IconBtn("undo", size = 36.dp, iconSize = 20.dp, enabled = d?.canUndo == true || m.shapes.canUndo) { m.undo() }
-            IconBtn("redo", size = 36.dp, iconSize = 20.dp, enabled = d?.canRedo == true) { m.redo() }
+            IconBtn("undo", "Deshacer", size = 42.dp, enabled = d?.canUndo == true || m.shapes.canUndo) { m.undo() }
+            IconBtn("redo", "Rehacer", size = 42.dp, enabled = d?.canRedo == true) { m.redo() }
         }
         if (!s.rightHand) show()
     }
 }
 
-/** El valor que se está eligiendo en la barra lateral, y un punto de ese tamaño (dp) si es un pincel. */
+/** Lo que mide de alto la barra lateral sin sus dos controles: el cuentagotas, deshacer, rehacer y los espacios. */
+private const val SIDE_REST = 170f
+
+/** Lo que se está eligiendo en la barra lateral, cuánto vale, y un punto de ese tamaño (dp) si es el de un pincel. */
 @Composable
-private fun SideTip(text: String, dot: Float? = null) {
-    Column(Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp)).background(Th.bar).padding(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun SideTip(name: String, text: String, dot: Float? = null) {
+    Column(Modifier.padding(horizontal = 8.dp).shadow(8.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(Th.bar)
+        .border(1.dp, Th.ln, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (dot != null) {
             val px = dot.coerceIn(2f, 120f)
-            Canvas(Modifier.size(maxOf(px, 24f).dp)) { drawCircle(Th.ink, px * density / 2) }
+            Canvas(Modifier.padding(bottom = 6.dp).size(maxOf(px, 24f).dp)) { drawCircle(Th.ink, px * density / 2) }
         }
-        Txt(text, size = 13.sp)
+        Txt(name, size = 12.sp, color = Th.mu)
+        Txt(text, size = 15.sp, weight = FontWeight.SemiBold)
     }
 }
 
@@ -564,10 +584,10 @@ fun fmtSize(s: Float) = if (s < 10f) "%.1f px".format(s) else "${s.roundToInt()}
 
 /**
  * Junto al vértice elegido (tocar un vértice lo elige): si la línea hace ahí una punta o pasa en curva (en un extremo de
- * una línea abierta: si termina redonda o en punta), y quitarlo.
+ * una línea abierta: si termina redonda o en punta), y quitarlo. No tapa la barra de la forma, que llega hasta [top] (px).
  */
 @Composable
-fun VertexChip(m: AppModel) {
+fun VertexChip(m: AppModel, top: Float) {
     val sh = m.shapes
     val g = sh.geo ?: return
     val i = sh.sel
@@ -583,32 +603,33 @@ fun VertexChip(m: AppModel) {
             verticalAlignment = Alignment.CenterVertically) {
             if (bends) {
                 val c = g.curveAt(i)
-                ChipBtn("vsharp", !c, "vtx-sharp") { sh.setCurve(false) }
-                ChipBtn("vsmooth", c, "vtx-smooth") { sh.setCurve(true) }
+                ChipBtn("vsharp", "Vértice en punta", !c, "vtx-sharp") { sh.setCurve(false) }
+                ChipBtn("vsmooth", "Vértice en curva", c, "vtx-smooth") { sh.setCurve(true) }
             } else if (g.open) {
-                ChipBtn("eround", !m.shPointed, "vtx-round") { sh.setPointed(false) }
-                ChipBtn("epoint", m.shPointed, "vtx-point") { sh.setPointed(true) }
+                ChipBtn("eround", "Extremos redondos", !m.shPointed, "vtx-round") { sh.setPointed(false) }
+                ChipBtn("epoint", "Extremos en punta", m.shPointed, "vtx-point") { sh.setPointed(true) }
             }
             if (sh.canRemove) {
                 if (bends || g.open) Box(Modifier.padding(horizontal = 3.dp).width(1.dp).height(24.dp).background(Th.ln))
-                ChipBtn("trash", false, "vtx-del") { sh.removeVertex() }
+                ChipBtn("trash", "Quitar el vértice", false, "vtx-del") { sh.removeVertex() }
             }
         }
     }, modifier = Modifier.fillMaxSize()) { ms, c ->
         // debajo del vértice (o arriba, si no cabe), sin taparlo
         val p = ms.first().measure(c.copy(minWidth = 0, minHeight = 0))
         val gap = 26.dp.roundToPx(); val edge = 8.dp.roundToPx()
+        val first = maxOf(edge, top.roundToInt() + edge)
         var py = (y + gap).roundToInt()
         if (py + p.height > c.maxHeight - edge) py = (y - gap - p.height).roundToInt()
         val px = (x - p.width / 2f).roundToInt().coerceIn(edge, maxOf(edge, c.maxWidth - p.width - edge))
-        layout(c.maxWidth, c.maxHeight) { p.place(px, py.coerceIn(edge, maxOf(edge, c.maxHeight - p.height - edge))) }
+        layout(c.maxWidth, c.maxHeight) { p.place(px, py.coerceIn(first, maxOf(first, c.maxHeight - p.height - edge))) }
     }
 }
 
 @Composable
-private fun ChipBtn(icon: String, on: Boolean, tag: String, onClick: () -> Unit) {
-    Box(Modifier.testTag(tag).size(42.dp).clip(CircleShape).background(if (on) Th.ac.copy(alpha = .22f) else Color.Transparent).tap(onClick = onClick),
-        contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.ac else Th.ink) }
+private fun ChipBtn(icon: String, name: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    Box(Modifier.testTag(tag).size(46.dp).clip(CircleShape).background(if (on) Th.hi else Color.Transparent).hint(name).chosen(on).tap(onClick = onClick),
+        contentAlignment = Alignment.Center) { Icon(icon, size = 23.dp, color = if (on) Th.acTx else Th.ink) }
 }
 
 /**
@@ -633,7 +654,7 @@ fun PerfChip(m: AppModel, modifier: Modifier = Modifier) {
     // si se pierden cuadros, el texto se pone naranja
     val slow = p != null && live && p.fps < hz * .85f
     Box(modifier.padding(vertical = 10.dp).testTag("perf").clip(RoundedCornerShape(14.dp)).background(Th.bar)
-        .padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = if (slow) Th.ac else Th.mu) }
+        .padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = if (slow) Th.acTx else Th.mu) }
 }
 
 @Composable
@@ -641,9 +662,16 @@ fun ZoomChip(m: AppModel, modifier: Modifier = Modifier) {
     if (m.doc == null) return
     val deg = Math.toDegrees(m.viewRot.toDouble()).roundToInt()
     val txt = m.zoomText + (if (deg != 0) " · ${(((deg % 360) + 540) % 360) - 180}°" else "") + (if (m.viewFlip) " · volteado" else "")
-    Box(modifier.padding(10.dp).testTag("zoom").clip(RoundedCornerShape(14.dp)).background(Th.bar).tap {
+    // se toca un poco más allá de lo que se ve
+    Box(modifier.padding(horizontal = 4.dp).testTag("zoom").clip(RoundedCornerShape(14.dp)).hint("Vista al $txt. Toca para ver el lienzo entero").tap {
         m.engine { it.view.fit(it.doc.w, it.doc.h); it.viewChanged() }
-    }.padding(horizontal = 10.dp, vertical = 5.dp)) { Txt(txt, size = 12.5.sp, color = Th.mu) }
+    }.heightIn(min = 46.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Th.bar).padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon("fit", size = 14.dp, color = Th.mu, stroke = 2.2f)
+            Txt(txt, size = 12.5.sp, color = Th.mu)
+        }
+    }
 }
 
 /**
@@ -663,15 +691,15 @@ fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
         Column(Modifier.padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Options(panel, 6.dp, end = {
                 Sep()
-                IconBtn("undo", size = 38.dp, enabled = sh.canUndo) { sh.undo() }
-                IconBtn("close", size = 38.dp) { sh.discard() }
+                IconBtn("undo", "Deshacer el último cambio de la forma", enabled = sh.canUndo) { sh.undo() }
+                IconBtn("close", "Descartar la forma") { sh.discard() }
                 Btn("Listo", icon = "check", pri = true) { sh.commit() }
             }) {
-                Icon(if (vtx) "vtx" else "k_$kind", size = 20.dp, color = Th.ac)
+                Icon(if (vtx) "vtx" else "k_$kind", size = 20.dp, color = Th.acTx)
                 Txt(if (vtx) "Vértices" else geo.name, Modifier.padding(horizontal = 4.dp), weight = FontWeight.Bold)
                 if (!vtx) {
                     Sep()
-                    for (k in Shapes.family(kind)) IconBtn("k_$k", on = k == kind, size = 38.dp) { sh.convert(k) }
+                    for (k in Shapes.family(kind)) IconBtn("k_$k", "Convertir en: ${Shapes.NAME.getValue(k).lowercase()}", on = k == kind) { sh.convert(k) }
                     Btn("Perfecta") { sh.perfect() }
                 }
             }
@@ -694,7 +722,7 @@ fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
                         }
                         Seg(listOf("p" to "Punta", "c" to "Curva"), when (cur) { true -> "c"; false -> "p"; null -> "" }) { sh.setCurve(it == "c") }
                         if (one && geo.p.size >= 3) Btn("A todos") { sh.curveAll() }
-                        if (sh.canRemove) Btn("Quitar", icon = "vdel") { sh.removeVertex() }
+                        if (sh.canRemove) Btn("Quitar vértice", icon = "trash") { sh.removeVertex() }
                     }
                     if (geo.open) {
                         if (!first) Sep()
@@ -704,7 +732,7 @@ fun ShapeBar(m: AppModel, modifier: Modifier = Modifier) {
                     }
                     if (showClose) {
                         if (!first) Sep()
-                        Btn(if (geo.t == "poly") "Abrir" else "Cerrar", icon = if (geo.t == "poly") "vopen" else "vclose") { sh.toggleClosed() }
+                        Btn(if (geo.t == "poly") "Abrir forma" else "Cerrar forma", icon = if (geo.t == "poly") "vopen" else "vclose") { sh.toggleClosed() }
                     }
                 }
             }

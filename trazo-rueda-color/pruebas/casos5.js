@@ -435,6 +435,72 @@ V('el nombre de cada capa es un botón: se elige también con el teclado', async
   ok(document.activeElement.classList.contains('nb') && document.activeElement.closest('.ly').classList.contains('on'), 'se perdió el foco');
 });
 
+/* ---------- la rueda de color ---------- */
+V('la rueda se ve entera, también en las esquinas, mientras no se elija otro tamaño', null, {
+  node: async p => {
+    for (const { w, h } of [APAISADA, DERECHA, { w: 1280, h: 800 }]) {
+      await p.setViewportSize({ width: w, height: h });
+      await p.evaluate(async () => {
+        await __raf(2);
+        eq(__E('OPT.cwS'), 0);
+        for (const [x, y] of [[innerWidth / 2, innerHeight / 2], [0, 0], [innerWidth, 0], [0, innerHeight], [innerWidth, innerHeight]]) {
+          __E('cwOpen')(x, y);
+          await __raf(2);
+          const g = __E('CW.g'),
+            /* hasta dónde llega la punta de la columna más larga, gire lo que gire */
+            r = Math.hypot(g.rc + Math.max(...__E('cwData()').cols.map(c => c.sw.length)) * g.h, g.w / 2);
+          ok(g.cx - r >= 0 && g.cx + r <= innerWidth && g.cy - r >= 0 && g.cy + r <= innerHeight, `en ${innerWidth} × ${innerHeight}, abierta en ${x}, ${y}: ${[g.cx - r, g.cx + r, g.cy - r, g.cy + r].map(Math.round)}`);
+          ok(__E('cwUS()') >= 80, 'muy chica: ' + __E('cwUS()') + ' %');
+          __E('cwClose(true)');
+        }
+      });
+    }
+    /* donde no cabe ni chica, el tamaño de siempre */
+    await p.setViewportSize({ width: 400, height: 753 });
+    await p.evaluate(() => eq(__E('cwUS()'), 100));
+  },
+});
+V('un tamaño de la rueda que se eligió se respeta, y «Restablecer» vuelve al que se ve entero', async () => {
+  const z = __E('cwUS()');
+  ok(z < 100, z + ' %');
+  const desliza = () => q('#gcS'),
+    dice = () => q('#gcSo').textContent;
+  __E('gestDlg()');
+  eq(dice(), z + ' %');
+  desliza().value = 120;
+  desliza().dispatchEvent(new Event('input', { bubbles: true }));
+  eq(__E('OPT.cwS'), 120);
+  eq(dice(), '120 %');
+  q('#gD').click();
+  eq(__E('OPT.cwS'), 0);
+  eq(dice(), z + ' %');
+  /* elegir 100 también es elegir */
+  desliza().value = 100;
+  desliza().dispatchEvent(new Event('input', { bubbles: true }));
+  eq(dice(), '100 %');
+});
+V('el 100 que se guardaba solo hasta la 2.9 no cuenta como un tamaño elegido', null, {
+  node: async (p, h) => {
+    const con = async o => {
+      await p.evaluate(o => localStorage.setItem('trazo.opt', JSON.stringify(o)), o);
+      const q = await h.montar(p.context(), h.which, { and: true });
+      const r = await q.evaluate(() => [__E('OPT.cwS'), __E('OPT.wTol')]);
+      await q.close();
+      return JSON.stringify(r);
+    };
+    const mal = [];
+    for (const [o, r] of [
+      [{ cwS: 100, wTol: 7 }, '[0,7]'],
+      [{ cwS: 85, wTol: 7 }, '[85,7]'],
+      [{ cwS: 100, cwA: 1, wTol: 7 }, '[100,7]'],
+    ]) {
+      const s = await con(o);
+      if (s !== r) mal.push(JSON.stringify(o) + ' → ' + s);
+    }
+    if (mal.length) throw new Error(mal.join(' ; '));
+  },
+});
+
 /* ---------- que no se atrase ---------- */
 V('enfocar, desenfocar y la esponja siguen al lápiz: cada toque trabaja solo su zona', async () => {
   const mide = async t => {

@@ -6,29 +6,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -36,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,19 +42,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.BrushLib
 import io.github.arcangel221001wq.trazo.createBrush
@@ -67,7 +71,6 @@ import io.github.arcangel221001wq.trazo.padSample
 import io.github.arcangel221001wq.trazo.renameBrush
 import io.github.arcangel221001wq.trazo.sample
 import io.github.arcangel221001wq.trazo.setBrushKind
-import kotlinx.coroutines.delay
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -78,8 +81,8 @@ import kotlin.math.sqrt
 /**
  * La biblioteca de pinceles: «Mis pinceles» (los que crea la persona), los grupos importados (p. ej. de un .abr de
  * Photoshop) y los grupos de fábrica. Tocar un pincel lo elige; tocar el elegido abre el editor; mantenerlo (o «⋯»)
- * muestra Editar, Duplicar, Compartir, Cambiar nombre, Eliminar o Restablecer. Mantener un grupo importado: Cambiar
- * nombre o Eliminar grupo.
+ * muestra Editar, Duplicar, Compartir, Cambiar nombre, Eliminar o Restablecer. Mantener un grupo importado (o su «⋯»):
+ * Cambiar nombre o Eliminar grupo.
  */
 @Composable
 fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500.dp) {
@@ -96,25 +99,28 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
     var edit by remember { mutableStateOf(false) }
     // fijo y angosto: los grupos en una fila y los pinceles más bajos; ancho, como abierto desde la barra
     val narrow = docked && w < 440.dp
+    // en el título, solo íconos: si es angosto o con la letra grande no caben los nombres
+    val room = if (docked || m.studio.areaW <= 0f) w else minOf(w, (m.studio.areaW - 16f).dp)
+    val icons = narrow || room < 360.dp * LocalDensity.current.fontScale
+    val btn = if (room < 330.dp) 36.dp else 40.dp
     val fold = folded(m, "brushes", docked)
     Column(Modifier.width(w).then(panelHeight(docked, fold, 600.dp))) {
         Header(when (tool) { "smudge" -> "Difuminar con"; "erase" -> "Borrar con"; else -> "Pinceles" }, grip = docked) {
-            if (narrow) {
-                // angosto: solo íconos
+            if (icons) {
                 if (!edit) {
-                    IconBtn("import", size = 36.dp, iconSize = 20.dp) { act.importBrush() }
-                    IconBtn("plus", size = 36.dp, iconSize = 20.dp) { m.createBrush() }
+                    IconBtn("import", "Importar pinceles", Modifier.size(btn, 44.dp), iconSize = 20.dp) { act.importBrush() }
+                    IconBtn("plus", "Crear un pincel", Modifier.size(btn, 44.dp), iconSize = 20.dp) { if (!docked) m.studio.pop = null; m.createBrush() }
                 }
-                IconBtn(if (edit) "back" else "tune", size = 36.dp, iconSize = 20.dp, on = edit) { edit = !edit }
+                IconBtn(if (edit) "back" else "tune", if (edit) "Volver a la biblioteca" else "Ajustes del pincel", Modifier.size(btn, 44.dp), iconSize = 20.dp) { edit = !edit }
             } else {
                 if (!edit) {
-                    IconBtn("import", size = 40.dp) { act.importBrush() }
+                    IconBtn("import", "Importar pinceles") { act.importBrush() }
                     Btn("Crear", icon = "plus") { m.studio.pop = null; m.createBrush() }
                     Gap(w = 4.dp)
                 }
                 Btn(if (edit) "Biblioteca" else "Ajustes", icon = if (edit) "back" else "tune") { edit = !edit }
             }
-            PinBtns(m, "brushes")
+            PinBtns(m, "brushes", if (icons) btn else 40.dp)
         }
         if (fold) return@Column
         if (edit) { BrushSettingsPanel(m, cur); return@Column }
@@ -132,7 +138,7 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(groups, key = { it.key }) { g -> GroupChip(m, g, g.key == sel) }
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+            Column(Modifier.weight(1f).scrolls().padding(horizontal = 8.dp, vertical = 6.dp).selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (shown.key == "m" && shown.ids.isEmpty()) EmptyMine(m, act)
                 for (id in shown.ids) BrushRow(m, act, tool, id, id == cur, compact = true)
@@ -140,7 +146,7 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
             return@Column
         }
         Row(Modifier.weight(1f, fill = docked)) {
-            Column(Modifier.width(158.dp).verticalScroll(rememberScrollState()).padding(start = 8.dp, bottom = 8.dp)) {
+            Column(Modifier.width(158.dp).scrolls().padding(start = 8.dp, bottom = 8.dp)) {
                 groups.forEachIndexed { i, g ->
                     GroupRow(m, g, g.key == sel)
                     // una raya después de «Mis pinceles» y después de los importados
@@ -149,7 +155,7 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
                         Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(Th.ln))
                 }
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).scrolls().padding(horizontal = 8.dp, vertical = 2.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (shown.key == "m" && shown.ids.isEmpty()) EmptyMine(m, act)
                 for (id in shown.ids) BrushRow(m, act, tool, id, id == cur)
             }
@@ -165,44 +171,47 @@ private class LibGroup(val key: String, val name: String, val ids: List<String>)
 }
 
 /** Cambiar nombre o eliminar un grupo importado. */
-private fun groupMenu(m: AppModel, g: LibGroup) = listOf(
+@Composable
+private fun GroupMenu(m: AppModel, g: LibGroup, onClose: () -> Unit) = DropMenu(listOf(
     MenuItem("Cambiar nombre", icon = "text") { m.groupTarget = g.name; m.dialog = "renameGroup" },
-    MenuItem("Eliminar grupo", icon = "trash") { m.groupTarget = g.name; m.dialog = "deleteGroup" },
-)
+    MenuItem("Eliminar grupo", icon = "trash", danger = true) { m.groupTarget = g.name; m.dialog = "deleteGroup" },
+), onClose)
+
+/** Tocar un grupo lo muestra; mantenerlo, si es importado, abre su menú. */
+private fun Modifier.group(m: AppModel, g: LibGroup, on: Boolean, onMenu: () -> Unit) =
+    chosen(on).tapHold("Cambiar el nombre o eliminar el grupo", if (g.imported) onMenu else null) { m.libGroup = g.key }
 
 @Composable
 private fun GroupRow(m: AppModel, g: LibGroup, on: Boolean) {
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent)
-        .pointerInput(g.key) { detectTapGestures(onTap = { m.libGroup = g.key }, onLongPress = { if (g.imported) menu = true }) }
-        .padding(start = 12.dp, end = if (g.imported && on) 0.dp else 12.dp), contentAlignment = Alignment.CenterStart) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(g.name, Modifier.weight(1f), color = if (on) Th.ac else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                lines = if (g.imported) 2 else 1, fit = !g.imported)
-            if (g.counted) Txt("${g.ids.size}", size = 12.sp, color = Th.mu)
-            if (g.imported && on) IconBtn("dots", size = 28.dp, iconSize = 16.dp, tint = Th.mu) { menu = true }
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.hi else Color.Transparent)
+        .group(m, g, on) { menu = true }.padding(start = 12.dp, end = if (g.imported && on) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Txt(g.name, Modifier.weight(1f), color = if (on) Th.acTx else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+            lines = if (g.imported) 2 else 1, fit = !g.imported)
+        if (g.counted) Txt("${g.ids.size}", Modifier.padding(start = 4.dp), size = 12.sp, color = Th.mu)
+        Box {
+            if (g.imported && on) IconBtn("dots", "Opciones del grupo", Modifier.size(34.dp, 44.dp), iconSize = 18.dp, tint = Th.mu) { menu = true }
+            if (menu) GroupMenu(m, g) { menu = false }
         }
-        if (menu) DropMenu(groupMenu(m, g), onClose = { menu = false })
     }
 }
 
 @Composable
 private fun GroupChip(m: AppModel, g: LibGroup, on: Boolean) {
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Th.ac.copy(alpha = .2f) else Th.bg)
-        .border(1.dp, if (on) Th.ac else Th.ln, RoundedCornerShape(17.dp))
-        .pointerInput(g.key) { detectTapGestures(onTap = { m.libGroup = g.key }, onLongPress = { if (g.imported) menu = true }) }
-        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Txt(if (g.counted) "${g.name} · ${g.ids.size}" else g.name, size = 13.sp, color = if (on) Th.ac else Th.ink,
+    val shape = RoundedCornerShape(20.dp)
+    Box(Modifier.height(40.dp).clip(shape).background(if (on) Th.hi else Th.bg).border(1.dp, if (on) Color.Transparent else Th.ln, shape)
+        .group(m, g, on) { menu = true }.padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
+        Txt(if (g.counted) "${g.name} · ${g.ids.size}" else g.name, size = 13.sp, color = if (on) Th.acTx else Th.ink,
             weight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-        if (menu) DropMenu(groupMenu(m, g), onClose = { menu = false })
+        if (menu) GroupMenu(m, g) { menu = false }
     }
 }
 
 @Composable
 private fun EmptyMine(m: AppModel, act: Actions) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Txt("Todavía no tienes pinceles propios", weight = FontWeight.SemiBold)
+        Txt("Todavía no tienes pinceles propios", weight = FontWeight.SemiBold, lines = 2)
         Para("Crea uno desde cero, duplica uno de la biblioteca (mantenlo apretado) o importa pinceles: un archivo .trazopincel " +
             "o pinceles de Photoshop (.abr), que quedan en su propio grupo.", size = 13.sp)
         Btn("Crear pincel", icon = "plus", pri = true) { m.studio.pop = null; m.createBrush() }
@@ -213,34 +222,31 @@ private fun EmptyMine(m: AppModel, act: Actions) {
 @Composable
 private fun BrushRow(m: AppModel, act: Actions, tool: String, id: String, on: Boolean, compact: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
-    val mine = m.brushLib.isMine(id)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .18f) else Th.bg)
-        .border(1.5.dp, if (on) Th.ac else Color.Transparent, RoundedCornerShape(10.dp))
-        .pointerInput(id, on, tool) { detectTapGestures(onTap = { if (on) m.openEditor(id) else m.pickBrush(tool, id) }, onLongPress = { menu = true }) }
-        .padding(start = 10.dp, end = 2.dp, top = if (compact) 0.dp else 2.dp, bottom = if (compact) 0.dp else 6.dp)) {
+    val name = Brushes.def(id).name
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .16f) else Th.bg)
+        .border(1.5.dp, if (on) Th.ac else Color.Transparent, RoundedCornerShape(10.dp)).chosen(on)
+        .tapHold("Más opciones", { menu = true }) { if (on) m.openEditor(id) else m.pickBrush(tool, id) }.padding(start = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         if (compact) {
-            // fijo al costado: en una sola fila, para que quepan más
-            Row(Modifier.height(46.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(Brushes.def(id).name, Modifier.width(108.dp), size = 13.sp, color = if (on) Th.ac else Th.ink, weight = FontWeight.SemiBold, fit = true)
-                BrushSample(m, id, Modifier.weight(1f).height(34.dp))
-                IconBtn("dots", size = 30.dp, iconSize = 18.dp, tint = Th.mu) { menu = true }
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(Brushes.def(id).name, Modifier.weight(1f), size = 13.sp, color = if (on) Th.ac else Th.mu, weight = FontWeight.SemiBold)
-                IconBtn("dots", size = 30.dp, iconSize = 18.dp, tint = Th.mu) { menu = true }
-            }
-            BrushSample(m, id, Modifier.fillMaxWidth().padding(end = 8.dp).height(40.dp))
+            // fijo al costado: el nombre y la muestra en una sola fila, para que quepan más
+            Txt(name, Modifier.width(104.dp), size = 13.sp, weight = FontWeight.SemiBold, fit = true)
+            BrushSample(m, id, Modifier.padding(vertical = 6.dp).weight(1f).height(34.dp))
+        } else Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 6.dp)) {
+            Txt(name, size = 13.sp, weight = FontWeight.SemiBold)
+            BrushSample(m, id, Modifier.fillMaxWidth().height(40.dp))
         }
-        if (menu) DropMenu(listOfNotNull(
-            MenuItem("Editar", icon = "tune") { m.openEditor(id) },
-            MenuItem("Duplicar", icon = "dup") { m.duplicateBrush(id) },
-            MenuItem("Compartir", icon = "share") { act.shareBrush(id) },
-            null,
-            if (mine) MenuItem("Cambiar nombre", icon = "text") { m.editBrush = id; m.dialog = "renameBrush" } else null,
-            if (mine) MenuItem("Eliminar", icon = "trash") { m.editBrush = id; m.brushDelBack = false; m.dialog = "deleteBrush" }
-            else MenuItem("Restablecer", icon = "reset") { m.resetBrush(id) },
-        ), onClose = { menu = false })
+        Box {
+            IconBtn("dots", "Opciones de «$name»", Modifier.size(38.dp, 46.dp), iconSize = 18.dp, tint = Th.mu) { menu = true }
+            if (menu) DropMenu(listOf(
+                MenuItem("Editar", icon = "tune") { m.openEditor(id) },
+                MenuItem("Duplicar", icon = "dup") { m.duplicateBrush(id) },
+                MenuItem("Compartir", icon = "share") { act.shareBrush(id) },
+            ) + if (m.brushLib.isMine(id)) listOf(
+                MenuItem("Cambiar nombre", icon = "text") { m.editBrush = id; m.dialog = "renameBrush" },
+                null,
+                MenuItem("Eliminar", icon = "trash", danger = true) { m.editBrush = id; m.brushDelBack = false; m.dialog = "deleteBrush" },
+            ) else listOf(null, MenuItem("Restablecer", icon = "reset") { m.resetBrush(id) }), onClose = { menu = false })
+        }
     }
 }
 
@@ -269,6 +275,7 @@ private val TABS = listOf("forma" to "Forma", "trazo" to "Trazo", "afilado" to "
  * Editor de pinceles: arriba el nombre (en los propios) y una zona de prueba donde se dibuja con el pincel de verdad;
  * abajo, los ajustes por pestañas. Los cambios se ven al momento y se guardan solos.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
     val id = m.editBrush
@@ -284,10 +291,10 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
         Gap(w = 12.dp)
         Btn("Listo", icon = "check", pri = true, onClick = close)
     }) {
-        // nombre y tipo
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // nombre y tipo (en una ventana angosta, el nombre en su propia fila)
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             if (mine != null) {
-                BrushName(m, id, mine.name, Modifier.weight(1f))
+                BrushName(m, id, mine.name, Modifier.weight(1f).widthIn(min = 200.dp))
                 Seg(listOf("paint" to "Pinta", "erase" to "Borra", "smudge" to "Difumina"), when (mine.kind) { BrushKind.ERASE -> "erase"; BrushKind.SMUDGE -> "smudge"; else -> "paint" }) {
                     m.setBrushKind(id, when (it) { "erase" -> BrushKind.ERASE; "smudge" -> BrushKind.SMUDGE; else -> BrushKind.PAINT })
                 }
@@ -298,11 +305,9 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
                 }
             }
         }
-        Gap(h = 10.dp)
         TestPad(m, id, Modifier.fillMaxWidth().height(170.dp))
-        Gap(h = 10.dp)
         val pane: @Composable (Modifier) -> Unit = { mod ->
-            Column(mod.verticalScroll(rememberScrollState()).padding(start = 6.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(mod.scrolls().padding(start = 6.dp, end = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 when (tab) {
                     "forma" -> ShapeTab(m, act, id)
                     "trazo" -> StrokeTab(m, id)
@@ -315,20 +320,23 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
         }
         BoxWithConstraints {
             // en una ventana angosta, las pestañas van arriba y los nombres dejan más lugar a los deslizadores
-            if (maxWidth < 440.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Seg(TABS, tab) { tab = it }
-                CompositionLocalProvider(LabelWidth provides 104.dp) { pane(Modifier.fillMaxWidth().height(300.dp)) }
-            } else Row(Modifier.fillMaxWidth().height(340.dp)) {
-                Column(Modifier.width(150.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for ((k, label) in TABS) {
-                        Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(if (k == tab) Th.hi else Color.Transparent)
-                            .tap { tab = k }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                            Txt(label, color = if (k == tab) Th.ac else Th.ink, weight = if (k == tab) FontWeight.SemiBold else FontWeight.Normal)
+            val tight = maxWidth < 440.dp
+            CompositionLocalProvider(LabelWidth provides if (tight) 104.dp else if (maxWidth < 620.dp) 112.dp else 150.dp) {
+                if (tight) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Seg(TABS, tab) { tab = it }
+                    pane(Modifier.fillMaxWidth().height(300.dp))
+                } else Row(Modifier.fillMaxWidth().height(360.dp)) {
+                    Column(Modifier.width(150.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for ((k, label) in TABS) {
+                            Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (k == tab) Th.hi else Color.Transparent)
+                                .pick(k == tab, Role.Tab) { tab = k }.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                Txt(label, color = if (k == tab) Th.acTx else Th.ink, weight = if (k == tab) FontWeight.SemiBold else FontWeight.Normal)
+                            }
                         }
                     }
+                    Box(Modifier.padding(horizontal = 8.dp).width(1.dp).fillMaxSize().background(Th.ln))
+                    pane(Modifier.weight(1f))
                 }
-                Box(Modifier.padding(horizontal = 8.dp).width(1.dp).fillMaxSize().background(Th.ln))
-                pane(Modifier.weight(1f))
             }
         }
     }
@@ -339,7 +347,7 @@ fun BrushEditorDialog(m: AppModel, act: Actions, close: () -> Unit) {
 private fun BrushName(m: AppModel, id: String, now: String, modifier: Modifier) {
     val name = remember(id) { mutableStateOf(now) }
     fun save() { if (name.value.isNotBlank() && name.value.trim() != m.brushLib.get(id)?.name) m.renameBrush(id, name.value) }
-    Field(name.value, { name.value = it.take(60) }, modifier) { save() }
+    Field(name.value, { name.value = it.take(60) }, "Nombre del pincel", modifier) { save() }
     LaunchedEffect(id, name.value) { delay(600); save() }
     DisposableEffect(id) { onDispose { save() } }
 }
@@ -351,7 +359,7 @@ private val LabelWidth = compositionLocalOf { 150.dp }
 
 @Composable
 private fun ERow(label: String, v: Float, text: String, enabled: Boolean = true, onChange: (Float) -> Unit) {
-    Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.heightIn(min = 42.dp).sliderRow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(label, Modifier.width(LabelWidth.current), size = 13.5.sp, color = if (enabled) Th.mu else Th.mu.copy(alpha = .5f), fit = true)
         HSlider(v, Modifier.weight(1f), enabled = enabled) { x, _ -> onChange(x) }
         Txt(text, Modifier.widthIn(min = 58.dp), size = 13.sp)
@@ -365,15 +373,15 @@ private fun Note(text: String) = Para(text, Modifier.padding(vertical = 4.dp), s
 @Composable
 private fun ShapeTab(m: AppModel, act: Actions, id: String) {
     val b = m.brush[id] ?: return
-    Txt("Punta", Modifier.padding(top = 4.dp, bottom = 6.dp), weight = FontWeight.SemiBold)
+    Txt("Punta", Modifier.padding(top = 4.dp, bottom = 6.dp).semantics { heading() }, weight = FontWeight.SemiBold)
     val keys = Tips.builtin.map { it.first } + (if (b.tip.startsWith("img:")) listOf(b.tip) else emptyList())
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (k in keys) TipTile(m, k, b.tip == k, b.hardness) { m.setBrush(id) { it.tip = k } }
-        Column(Modifier.size(76.dp, 88.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, Th.ln, RoundedCornerShape(10.dp))
-            .tap { act.importTip(id) }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(Modifier.size(TILE_W, TILE_H).clip(RoundedCornerShape(10.dp)).border(1.dp, Th.mu.copy(alpha = .5f), RoundedCornerShape(10.dp))
+            .tap { act.importTip(id) }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon("image", size = 26.dp, color = Th.mu)
             Gap(h = 4.dp)
-            Para("Importar imagen", size = 11.sp)
+            Txt("Importar imagen", size = 12.sp, color = Th.mu, fit = true, align = TextAlign.Center)
         }
     }
     if (b.tip.startsWith("img:")) Line(Modifier.padding(top = 6.dp)) {
@@ -392,11 +400,15 @@ private fun ShapeTab(m: AppModel, act: Actions, id: String) {
     }
 }
 
+/** Las puntas: las de fábrica y «Importar imagen» caben en una fila del editor. */
+private val TILE_W = 72.dp
+private val TILE_H = 88.dp
+
 /** Una punta para elegir: su imagen (o la redonda con su dureza) y su nombre. */
 @Composable
 private fun TipTile(m: AppModel, key: String, on: Boolean, hardness: Float, onClick: () -> Unit) {
-    Column(Modifier.size(76.dp, 88.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .18f) else Th.pn)
-        .border(1.5.dp, if (on) Th.ac else Th.ln, RoundedCornerShape(10.dp)).tap(onClick = onClick).padding(6.dp),
+    Column(Modifier.size(TILE_W, TILE_H).clip(RoundedCornerShape(10.dp)).background(if (on) Th.ac.copy(alpha = .16f) else Th.pn)
+        .border(1.5.dp, if (on) Th.ac else Th.ln, RoundedCornerShape(10.dp)).pick(on, onClick = onClick).padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Th.st), contentAlignment = Alignment.Center) {
             if (key.isEmpty()) Canvas(Modifier.size(44.dp)) {
@@ -410,7 +422,7 @@ private fun TipTile(m: AppModel, key: String, on: Boolean, hardness: Float, onCl
             }
         }
         Gap(h = 3.dp)
-        Txt(Tips.name(key), size = 11.sp, color = if (on) Th.ac else Th.mu, fit = true)
+        Txt(Tips.name(key), size = 12.sp, color = if (on) Th.ink else Th.mu, fit = true)
     }
 }
 
@@ -525,7 +537,7 @@ private fun TestPad(m: AppModel, id: String, modifier: Modifier) {
         }
         LaunchedEffect(b, kind, pad.strokes.size, pad.current, w, h, m.color) { render() }
         pad.img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-        Box(Modifier.fillMaxSize().pointerInput(id) {
+        Box(Modifier.fillMaxSize().semantics { contentDescription = "Zona de prueba: aquí se dibuja con el pincel" }.pointerInput(id) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val pts = arrayListOf(PenPoint(down.position.x, down.position.y, down.pressure.coerceIn(.05f, 1f), down.uptimeMillis))
@@ -543,8 +555,8 @@ private fun TestPad(m: AppModel, id: String, modifier: Modifier) {
                 pad.current = null
             }
         })
-        if (pad.strokes.isEmpty() && pad.current == null) Txt("Prueba el pincel aquí", Modifier.align(Alignment.BottomStart).padding(10.dp), size = 12.sp,
-            color = Color(0xFF8A8B92))
-        else Btn("Limpiar", icon = "clear", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp), height = 32.dp) { pad.strokes.clear(); pad.current = null }
+        if (pad.strokes.isEmpty() && pad.current == null) Txt("Prueba el pincel aquí", Modifier.align(Alignment.BottomStart).padding(horizontal = 12.dp, vertical = 10.dp),
+            size = 13.sp, color = if (rgbColor(paper).luminance() > .3f) Color(0xFF505158) else Color(0xFFD0D1D7))
+        else Btn("Limpiar", icon = "clear", modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { pad.strokes.clear(); pad.current = null }
     }
 }

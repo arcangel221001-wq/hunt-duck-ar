@@ -5,9 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Gravity
-import android.view.View
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +12,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
@@ -35,7 +33,6 @@ import io.github.arcangel221001wq.trazo.engine.LayerInfo
 import io.github.arcangel221001wq.trazo.engine.LiquifyBrush
 import io.github.arcangel221001wq.trazo.engine.LiquifyMode
 import io.github.arcangel221001wq.trazo.engine.PenPoint
-import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
 import io.github.arcangel221001wq.trazo.ui.Th
 import io.github.arcangel221001wq.trazo.engine.AdjKind
@@ -50,7 +47,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.io.FileOutputStream
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -66,49 +62,14 @@ class UiScreensTest {
 
     private val out = File("build/ui-shots").also { it.mkdirs() }
 
-    private val noAct = object : Actions {
-        override fun openImage(asLayer: Boolean) {}
-        override fun openProject() {}
-        override fun saveProject() {}
-        override fun shareImage() {}
-        override fun exportImage(jpg: Boolean) {}
-        override fun applyFullscreen(on: Boolean) {}
-        override fun exportPsd() {}
-        override fun takePhoto() {}
-        override fun importTip(brushId: String, invert: Boolean) {}
-        override fun importBrush() {}
-        override fun shareBrush(id: String) {}
-    }
+    private val noAct = NoActions()
 
-    /** Las ventanas abiertas (la actividad, diálogos y menús), en orden. */
-    private fun windows(): List<View> {
-        val wmg = Class.forName("android.view.WindowManagerGlobal").getMethod("getInstance").invoke(null)
-        val f = wmg.javaClass.getDeclaredField("mViews"); f.isAccessible = true
-        @Suppress("UNCHECKED_CAST") return ArrayList(f.get(wmg) as List<View>)
-    }
-
-    /** Dibuja la actividad y encima cada ventana (diálogo o menú) en su lugar, y guarda el PNG. */
     private fun shot(name: String, windowsExpected: Int = 1) {
         rule.waitForIdle()
         shadowOf(Looper.getMainLooper()).idle()
-        val main = rule.activity.window.decorView
-        val ws = windows().filter { it.isShown && it.width > 0 }
-        assertTrue("$name: se esperaban $windowsExpected ventanas y hay ${ws.size}", ws.size >= windowsExpected)
-        val bm = Bitmap.createBitmap(main.width, main.height, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bm)
-        rule.runOnUiThread {
-            main.draw(c)
-            for (v in ws) {
-                if (v === main) continue
-                val lp = v.layoutParams as? WindowManager.LayoutParams ?: continue
-                if ((lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0) c.drawColor(Color.argb((lp.dimAmount * 255).toInt(), 0, 0, 0))
-                val hg = lp.gravity and Gravity.HORIZONTAL_GRAVITY_MASK; val vg = lp.gravity and Gravity.VERTICAL_GRAVITY_MASK
-                val x = (if (hg == Gravity.CENTER_HORIZONTAL) (main.width - v.width) / 2 else 0) + lp.x
-                val y = (if (vg == Gravity.CENTER_VERTICAL) (main.height - v.height) / 2 else 0) + lp.y
-                c.save(); c.translate(x.toFloat(), y.toFloat()); v.draw(c); c.restore()
-            }
-        }
-        FileOutputStream(File(out, "$name.png")).use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val n = windows().size
+        assertTrue("$name: se esperaban $windowsExpected ventanas y hay $n", n >= windowsExpected)
+        rule.runOnUiThread { rule.activity.picture() }.savePng(File(out, "$name.png"))
     }
 
     private fun model(): AppModel {
@@ -138,11 +99,11 @@ class UiScreensTest {
         // una pantalla de 120 Hz (antes de que se arme el indicador)
         shadowOf(rule.activity.window.decorView.display).setRefreshRate(120f)
         m.doc = fakeDoc(); m.zoomText = "35 %"; m.screen = Screen.CANVAS; m.selectTool("paint")
-        // Acciones → Preferencias: la sección nueva va arriba
+        // Acciones → Preferencias → Rendimiento, que va al final
         m.setPref("actTab", "prefs")
         m.studio.pop = "actions"
-        shot("30-preferencias-aceleracion")
-        rule.onNodeWithText("Modo de alto rendimiento").performClick()
+        shot("30-preferencias")
+        rule.onNodeWithText("Modo de alto rendimiento").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue("modo encendido y guardado", m.hwAccel && m.rt.boost && m.prefB("hwAcc", false))
         // sin GPU en la prueba no hay sesión de rendimiento: el hilo de dibujo lo avisa
@@ -154,7 +115,7 @@ class UiScreensTest {
         m.maxHz = 120f; m.refreshHz = 120f; m.hintOn = true
         shot("30b-modo-encendido")
         rule.onNodeWithText("Pantalla a 120 Hz", substring = true).assertExists()
-        rule.onNodeWithText("Mostrar rendimiento (Hz y FPS)").performClick()
+        rule.onNodeWithText("Mostrar rendimiento (Hz y FPS)").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue("indicador encendido", m.showPerf && m.rt.onPerf != null)
         m.studio.pop = null
@@ -176,7 +137,7 @@ class UiScreensTest {
         m.gpu = GpuInfo("GPU de prueba", "OpenGL ES 3.2 (pruebas)", 16384, true)
         m.dialog = "gpu"
         shot("32-info-gpu", 2)
-        rule.onNodeWithText("al ritmo de la pantalla (sesión de rendimiento)").assertExists()
+        rule.onNodeWithText("Al ritmo de la pantalla (sesión de rendimiento)").assertExists()
         m.dialog = null
         // apagado, todo vuelve a como estaba
         m.useHwAccel(false); m.useShowPerf(false)
@@ -329,14 +290,14 @@ class UiScreensTest {
         val m = model()
         rule.setContent { App(m, noAct) }
         shot("01-galeria-vacia")
-        rule.onNodeWithText("Lienzo nuevo").performClick()
-        shot("01b-lienzo-nuevo", 2)
+        rule.onNodeWithText("Nuevo dibujo").performClick()
+        shot("01b-nuevo-dibujo", 2)
         rule.onNodeWithText("Cuadrado").performClick()
         rule.waitForIdle()
         // sin GPU, crear el dibujo se queda esperando al hilo de dibujo: se vuelve a la galería y se espera su lista
         m.screen = Screen.GALLERY
         rule.waitForIdle(); Thread.sleep(400); shadowOf(Looper.getMainLooper()).idle(); rule.waitForIdle()
-        // obras de ejemplo (sin miniatura)
+        // dibujos de ejemplo (sin miniatura)
         m.gallery.clear()
         m.gallery.addAll(listOf(DrawingMeta("a", "Retrato", 2480, 3508, 1L, null), DrawingMeta("b", "Paisaje", 2960, 1848, 2L, null),
             DrawingMeta("c", "Bocetos", 2048, 2048, 3L, null), DrawingMeta("d", "Cómic", 1988, 3075, 4L, null), DrawingMeta("e", "Póster", 3840, 2160, 5L, null)))
@@ -401,7 +362,7 @@ class UiScreensTest {
         m.studio.pop = "colors"
         for (t in listOf("Clásico", "Armonía", "Valores", "Paletas", "Disco")) { rule.onNodeWithText(t).performClick(); shot("04-color-$t") }
         m.studio.pop = "actions"
-        for (t in listOf("Lienzo", "Compartir", "Preferencias", "Ayuda", "Añadir")) { rule.onNodeWithText(t).performClick(); shot("05-acciones-$t") }
+        for (t in listOf("Lienzo", "Compartir", "Preferencias", "Ayuda", "Agregar")) { rule.onNodeWithText(t).performClick(); shot("05-acciones-$t") }
         m.studio.pop = "brushes"
         rule.onNodeWithText("Ajustes").performClick()
         shot("06-ajustes-pincel")

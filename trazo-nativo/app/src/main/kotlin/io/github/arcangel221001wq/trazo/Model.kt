@@ -25,6 +25,9 @@ import org.json.JSONObject
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
+/** Las herramientas del anillo de la rueda, mientras no se elijan otras. */
+internal val WHEEL_TOOLS = listOf("pincel", "pluma", "lapiz", "rotulador", "aero", "borrador", "dedo", "cubeta", "gotero", "vertices")
+
 /**
  * El estado de la app que ve la interfaz (Compose) y el puente con el motor, que vive en el hilo de dibujo. Todo lo de aquí se usa
  * desde el hilo principal; al motor se le manda con [RenderThread.post] y lo que espera al disco va en [onDisk].
@@ -150,8 +153,8 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     var shPointed by prefs.state("shPt", false)
     /** Vértices: los nuevos pasan en curva (si no, hacen punta). */
     var vtxCurve by prefs.state("vtxCv", false)
-    /** Rueda de color: tamaño (%), herramientas del anillo y modo. */
-    var wheelSize by prefs.state("cwS", 100)
+    /** Rueda de color: tamaño (%, o 0 mientras no se elija uno, ver wheelPercent), herramientas del anillo y modo. */
+    var wheelSize by prefs.state("cwS", 0)
     val wheelTools = mutableStateListOf<String>()
     var wheelMode by prefs.state("cwm", "sw")
 
@@ -220,8 +223,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
         setPref("pid", paintId)
         store.io.execute { store.importDir.listFiles()?.forEach { it.delete() } }
         prefList("recent")?.filterIsInstance<Int>()?.take(24)?.let(recent::addAll)
-        wheelTools.addAll(prefList("cwT")?.filterIsInstance<String>()
-            ?: listOf("pincel", "pluma", "lapiz", "rotulador", "aero", "borrador", "dedo", "cubeta", "gotero", "vertices"))
+        wheelTools.addAll(prefList("cwT")?.filterIsInstance<String>() ?: WHEEL_TOOLS)
         if (showPerf) rt.onPerf = perfSink
         rt.start()
         rt.setBoost(hwAccel)
