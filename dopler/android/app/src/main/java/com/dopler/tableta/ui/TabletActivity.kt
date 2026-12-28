@@ -66,6 +66,9 @@ class TabletUi {
     var touchOn by mutableStateOf(true)
     var held by mutableStateOf(emptySet<String>())
     var items by mutableStateOf(emptyList<MenuItem>())
+    /** Los atajos de deshacer y rehacer, para mostrarlos en las fichas del menú. */
+    var undoChord by mutableStateOf("mod+z")
+    var redoChord by mutableStateOf("mod+shift+z")
     var os by mutableIntStateOf(Wire.OS_OTHER)
     var connected by mutableStateOf(false)
     /** Se está mostrando la pantalla de la PC. */
@@ -310,6 +313,8 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         ink.showCursor = settings.showCursor
         ink.showTouches = settings.showTouches
         ui.items = settings.menuItems
+        ui.undoChord = settings.undoChord
+        ui.redoChord = settings.redoChord
         ui.wheel = settings.wheel
         ui.iconStyle = settings.iconStyle
         ui.wheelSize = settings.wheelSize
@@ -699,7 +704,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
         ui.eraser = !ui.eraser
         penConfig.eraserMode = ui.eraser
         controller.pen.refresh()
-        feedback(if (ui.eraser) "Borrador activado" else "Borrador desactivado")
+        feedback(if (ui.eraser) "Lápiz borrador activado" else "Lápiz borrador desactivado")
     }
 
     /** Si la PC no acepta táctil (macOS), los dedos solo se mandan en modo touchpad (como mouse). */

@@ -1,8 +1,8 @@
 package com.dopler.tableta.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,17 +23,17 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,7 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,7 +120,7 @@ fun SlotEditor(
     Scrim(onClick = onCancel) {
         BoxWithConstraints {
             val maxH = maxHeight * 0.92f
-            DialogPanel(Modifier.padding(12.dp).widthIn(max = 780.dp).fillMaxWidth().heightIn(max = maxH)) {
+            DialogPanel(Modifier.padding(12.dp).widthIn(max = 780.dp).fillMaxWidth().heightIn(max = maxH), title = "Editar ranura") {
                 Column(Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -150,8 +150,8 @@ fun SlotEditor(
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("Qué hace", fontSize = 15.sp) })
-                        FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("Icono", fontSize = 15.sp) })
+                        ChoiceChip(tab == 0, "Qué hace") { tab = 0 }
+                        ChoiceChip(tab == 1, "Icono") { tab = 1 }
                     }
                     Spacer(Modifier.height(8.dp))
                     Box(Modifier.weight(1f, fill = false)) {
@@ -205,11 +205,11 @@ private fun ActionPicker(
     var cat by remember { mutableStateOf(initialCat) }
     Column {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = cat == ActCat.PROFILE, onClick = { cat = ActCat.PROFILE }, label = { Text(presetName) })
-            FilterChip(selected = cat == ActCat.MENU, onClick = { cat = ActCat.MENU }, label = { Text("Mi menú de botones") })
-            FilterChip(selected = cat == ActCat.COMMON, onClick = { cat = ActCat.COMMON }, label = { Text("Comunes") })
-            FilterChip(selected = cat == ActCat.DOPLER, onClick = { cat = ActCat.DOPLER }, label = { Text("Dopler") })
-            FilterChip(selected = cat == ActCat.CUSTOM, onClick = { cat = ActCat.CUSTOM }, label = { Text("Atajo propio") })
+            ChoiceChip(cat == ActCat.PROFILE, presetName) { cat = ActCat.PROFILE }
+            ChoiceChip(cat == ActCat.MENU, "Mi menú de botones") { cat = ActCat.MENU }
+            ChoiceChip(cat == ActCat.COMMON, "Comunes") { cat = ActCat.COMMON }
+            ChoiceChip(cat == ActCat.DOPLER, "Dopler") { cat = ActCat.DOPLER }
+            ChoiceChip(cat == ActCat.CUSTOM, "Atajo propio") { cat = ActCat.CUSTOM }
         }
         Spacer(Modifier.height(8.dp))
         when (cat) {
@@ -231,34 +231,31 @@ private fun ActionPicker(
 
 @Composable
 private fun ActionGrid(items: List<MenuItem>, current: Action, os: Int, style: IconStyle, onChoose: (MenuItem) -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(168.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(items) { m ->
+    TileGrid(items, minCellWidth = 168.dp, spacing = 8.dp) { m, width, mod ->
             val selected = m.action == current
             Surface(
+                selected = selected,
                 onClick = { onChoose(m) },
                 shape = RoundedCornerShape(14.dp),
-                color = if (selected) Coral.copy(alpha = 0.28f) else PanelHi,
-                modifier = Modifier.fillMaxWidth().height(60.dp),
+                color = if (selected) ActiveFill else PanelHi,
+                contentColor = Ink,
+                border = if (selected) BorderStroke(1.5.dp, Coral) else null,
+                modifier = mod.heightIn(min = 64.dp),
             ) {
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SlotGlyph(SlotIcon.decode(m.icon) ?: Wheels.defaultIcon(m.action), style, 24.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(m.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FitText(m.label, width - 58.dp, 15.sp, lineHeight = 19.sp)
                         val detail = when (val a = m.action) {
                             is Action.Keys -> KeyChord.pretty(a.chord, os)
                             is Action.Hold -> "mantener " + KeyChord.pretty(a.chord, os)
                             else -> ""
                         }
-                        if (detail.isNotEmpty()) Text(detail, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (detail.isNotEmpty()) Text(detail, fontSize = 12.sp, lineHeight = 16.sp, color = if (selected) ActiveDetail else Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-        }
     }
 }
 
@@ -298,7 +295,7 @@ private fun CustomShortcut(current: Action, os: Int, onCustom: (Action, String) 
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (ex in KeyChord.examples) {
-                FilterChip(selected = false, onClick = {
+                SuggestionChip(onClick = {
                     chord = ex
                     apply(ex, hold)
                 }, label = { Text(ex) })
@@ -320,14 +317,14 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
     var cat by remember { mutableStateOf<IconCat?>(null) }
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (t in IconTab.entries) FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.label) })
+            for (t in IconTab.entries) ChoiceChip(tab == t, t.label) { tab = t }
         }
         Spacer(Modifier.height(8.dp))
         when (tab) {
             IconTab.ICONS -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Estilo:", color = Muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically))
-                    for (s in IconStyle.entries) FilterChip(selected = style == s, onClick = { onStyle(s) }, label = { Text(s.label) })
+                    for (s in IconStyle.entries) ChoiceChip(style == s, s.label) { onStyle(s) }
                 }
                 OutlinedTextField(
                     value = query,
@@ -339,8 +336,8 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
                 )
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { FilterChip(selected = cat == null, onClick = { cat = null }, label = { Text("Todos") }) }
-                    items(IconCat.entries) { c -> FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c.label) }) }
+                    item { ChoiceChip(cat == null, "Todos") { cat = null } }
+                    items(IconCat.entries) { c -> ChoiceChip(cat == c, c.label) { cat = c } }
                 }
                 val found = remember(query, cat) { WheelIcons.search(query, cat) }
                 if (found.isEmpty()) Hint("No hay iconos con «$query».", Modifier.padding(8.dp))
@@ -399,10 +396,10 @@ private fun IconPicker(icon: SlotIcon, style: IconStyle, onStyle: (IconStyle) ->
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (t in listOf("Esc", "F5", "1:1", "Tab", "Supr", "A", "B", "1", "2", "3", "+", "−", "?", "!")) {
-                        FilterChip(selected = icon.type == SlotIcon.Type.TEXT && icon.value == t, onClick = {
+                        ChoiceChip(icon.type == SlotIcon.Type.TEXT && icon.value == t, t) {
                             text = t
                             onIcon(SlotIcon(SlotIcon.Type.TEXT, t))
-                        }, label = { Text(t) })
+                        }
                     }
                 }
             }
@@ -417,7 +414,7 @@ private fun Choice(selected: Boolean, onClick: () -> Unit, content: @Composable 
             .size(54.dp)
             .background(if (selected) Coral.copy(alpha = 0.22f) else Color(0xFF2E2E33), RoundedCornerShape(14.dp))
             .border(if (selected) 2.dp else 0.dp, if (selected) Coral else Color.Transparent, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         content()

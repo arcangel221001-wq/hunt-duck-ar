@@ -174,19 +174,21 @@ rueda la cierra. La rueda se corre sola para caber entera en la pantalla.
   cargar la rueda de otro programa. Al elegir el perfil de un programa en *Ajustes*
   también cambian la rueda y el menú de botones.
 
-**Menú de botones.** Botones grandes con tus herramientas y atajos, y además: borrador
-sí/no, tacto en la PC sí/no, cambiar de monitor, ajustes y desconectar. Se abre desde
+**Menú de botones.** Botones grandes con tus herramientas y atajos, y además: lápiz
+borrador sí/no, tacto en la PC sí/no, cambiar de monitor, ajustes y desconectar. Se abre desde
 el centro de la rueda o con el botón Atrás. Para cambiar los botones: *Editar menú* (o
 *Menú de botones* en la pantalla de inicio). Cada botón (y cada icono de la rueda)
 manda un atajo (`b`, `mod+z`, `mod+shift+s`, `espacio`, `[`…; `mod` es Ctrl en Windows
 y Linux, y Cmd en Mac) o lo mantiene presionado hasta que lo vuelves a tocar (útil para
-Espacio = mover el lienzo).
+Espacio = mover el lienzo). Si quitas un botón por error, toca *Deshacer* en el aviso de
+abajo.
 
 **Ajustes** (en la app): perfil del programa de dibujo y atajos de deshacer/rehacer;
 acción de cada gesto; modo de los dedos; rechazo de palma (espera después del lápiz,
 tamaño máximo de un dedo, bordes); curva de presión y fuerza mínima; botón lateral;
 inclinación; zona activa (toda la tableta o la misma proporción que el monitor);
-orientación; y qué se muestra en la tableta.
+orientación; y qué se muestra en la tableta. *Restablecer todos los ajustes* y *Olvidar
+las PCs emparejadas* preguntan antes; al restablecer, las PCs emparejadas se conservan.
 
 **Pantalla de la PC** (PC con Windows 10 u 11). Al conectarte, la tableta muestra el
 monitor elegido y la zona activa toma su forma, para que el lápiz caiga justo donde
@@ -306,7 +308,7 @@ configuración del usuario: `%AppData%\Dopler` en Windows, `~/.config/Dopler` en
   cambia; en la PC, el programa de dibujo debe usar Windows Ink (sección 4).
 - **El lápiz no llega a las esquinas o los círculos salen ovalados:** en *Ajustes →
   Zona activa* elige *Misma proporción que el monitor*, y en el menú de botones elige el
-  monitor correcto (*Monitor ▸*).
+  monitor correcto (*Cambiar monitor*).
 - **Se siente retraso por Wi-Fi:** usa el cable USB (o Wi-Fi de 5 GHz). El menú de
   botones muestra la conexión y el tiempo de ida y vuelta.
 - **Gestos por accidente:** en *Ajustes → Gestos* baja la duración máxima del toque o

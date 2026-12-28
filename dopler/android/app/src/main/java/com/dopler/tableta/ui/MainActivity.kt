@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,19 +31,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -178,107 +192,170 @@ class MainActivity : ComponentActivity() {
         return t to Wire.DEFAULT_PORT
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Home() {
-        val settings = DoplerApp.instance.settings
-        var address by remember { mutableStateOf(settings.lastHost) }
-        var addressError by remember { mutableStateOf<String?>(null) }
-
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Dopler", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Coral)
-                        Hint("Tu tableta como tableta de dibujo para la PC: lápiz con presión e inclinación, tacto y gestos.")
-                    }
-                }
-
-                Section("PCs encontradas") {
-                    if (found.isEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Hint("Buscando… Abre el programa Dopler en tu PC. Por Wi-Fi, las dos deben estar en la misma red; por cable, conéctalo con la depuración USB activada.")
-                        }
-                        if (showTips) {
-                            Spacer(Modifier.height(14.dp))
-                            NotFoundTips()
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            for (pc in found) PcRow(pc) { open(pc.host, pc.port, pc.name) }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Hint(tabletNetworkText())
-                }
-
-                Section("Cable USB (menos retraso)") {
-                    CableStatus()
-                    Spacer(Modifier.height(12.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = { open("127.0.0.1", Wire.DEFAULT_PORT, "PC por USB") }) { Text("Conectar por USB") }
-                        if (!cable.debugging) {
-                            OutlinedButton(onClick = { UsbCable.openDebuggingSettings(this@MainActivity, cable.developerOptions) }) {
-                                Text("Activar la depuración USB")
+        // Aquí y no en la sección: lo escrito no se pierde si cambia el diseño (al girar la tableta).
+        var address by rememberSaveable { mutableStateOf(DoplerApp.instance.settings.lastHost) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // En una tableta horizontal todo cabe en dos columnas, sin desplazarse.
+            val twoColumns = maxWidth >= 1000.dp
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    Modifier.widthIn(max = if (twoColumns) 1240.dp else 760.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Header()
+                    if (twoColumns) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                PcsSection()
+                                AddressSection(address) { address = it }
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                CableSection()
+                                ToolsSection()
                             }
                         }
+                    } else {
+                        PcsSection()
+                        CableSection()
+                        AddressSection(address) { address = it }
+                        ToolsSection()
                     }
+                    Hint(
+                        (if (stylus) "✓ Lápiz detectado (S Pen u otro con presión). " else "No se detectó un lápiz activo: también funciona con el dedo, pero sin presión. ") +
+                            "Versión ${BuildConfig.VERSION_NAME}.",
+                    )
                 }
-
-                Section("Conectar por dirección IP") {
-                    Hint("Si tu red no deja buscar equipos, escribe la IP que muestra el programa de la PC.")
-                    Spacer(Modifier.height(10.dp))
-                    val go = {
-                        val a = parseAddress(address)
-                        if (a == null) {
-                            addressError = "Escribe una dirección como 192.168.1.20"
-                        } else {
-                            addressError = null
-                            open(a.first, a.second, a.first)
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = address,
-                            onValueChange = {
-                                address = it
-                                addressError = null
-                            },
-                            label = { Text("IP de la PC") },
-                            singleLine = true,
-                            isError = addressError != null,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { go() }),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Button(onClick = go) { Text("Conectar") }
-                    }
-                    addressError?.let { Text(it, color = Bad, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
-                    if (addressError == null) {
-                        LocalNetwork.otherNetworkHint(parseAddress(address)?.first ?: "", locals)?.let {
-                            Text(it, color = Coral, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
-                }
-
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, PenTestActivity::class.java)) }) { Text("Probar lápiz y gestos") }
-                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, WheelEditorActivity::class.java)) }) { Text("Rueda de 4 dedos") }
-                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, MenuEditorActivity::class.java)) }) { Text("Menú de botones") }
-                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) { Text("Ajustes") }
-                }
-
-                Hint(
-                    (if (stylus) "✓ Lápiz detectado (S Pen u otro con presión). " else "No se detectó un lápiz activo: también funciona con el dedo, pero sin presión. ") +
-                        "Versión ${BuildConfig.VERSION_NAME}.",
-                )
             }
+        }
+    }
+
+    @Composable
+    private fun Header() {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Dopler", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Coral, modifier = Modifier.semantics { heading() })
+                Hint("Tu tableta como tableta de dibujo para la PC: lápiz con presión e inclinación, tacto y gestos.")
+            }
+            Spacer(Modifier.width(12.dp))
+            TextButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Ajustes", fontSize = 16.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun PcsSection() {
+        Section("PCs encontradas") {
+            if (found.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Hint("Buscando… Abre el programa Dopler en tu PC. Por Wi-Fi, las dos deben estar en la misma red; por cable, conéctalo con la depuración USB activada.")
+                }
+                if (showTips) {
+                    Spacer(Modifier.height(14.dp))
+                    NotFoundTips()
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (pc in found) PcRow(pc) { open(pc.host, pc.port, pc.name) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Hint(tabletNetworkText())
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun CableSection() {
+        Section("Cable USB (menos retraso)") {
+            CableStatus()
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { open("127.0.0.1", Wire.DEFAULT_PORT, "PC por USB") }) {
+                    Icon(Icons.Rounded.Usb, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Conectar por USB")
+                }
+                if (!cable.debugging) {
+                    OutlinedButton(onClick = { UsbCable.openDebuggingSettings(this@MainActivity, cable.developerOptions) }) {
+                        Text("Activar la depuración USB")
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun AddressSection(address: String, onAddress: (String) -> Unit) {
+        var addressError by remember { mutableStateOf<String?>(null) }
+        Section("Conectar por dirección IP") {
+            Hint("Si tu red no deja buscar equipos, escribe la IP que muestra el programa de la PC.")
+            Spacer(Modifier.height(10.dp))
+            val go = {
+                val a = parseAddress(address)
+                if (a == null) {
+                    addressError = "Escribe una dirección como 192.168.1.20"
+                } else {
+                    addressError = null
+                    open(a.first, a.second, a.first)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = {
+                        onAddress(it)
+                        addressError = null
+                    },
+                    label = { Text("IP de la PC") },
+                    placeholder = { Text("192.168.1.20") },
+                    singleLine = true,
+                    isError = addressError != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { go() }),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                Button(onClick = go) { Text("Conectar") }
+            }
+            addressError?.let { Text(it, color = Bad, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp)) }
+            if (addressError == null) {
+                LocalNetwork.otherNetworkHint(parseAddress(address)?.first ?: "", locals)?.let {
+                    Text(it, color = Coral, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun ToolsSection() {
+        Section("Probar y personalizar") {
+            Hint("Prueba el lápiz y los gestos, y elige qué hay en la rueda de 4 dedos y en el menú de botones.")
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToolButton("Probar lápiz y gestos", Icons.Rounded.Gesture, PenTestActivity::class.java)
+                ToolButton("Rueda de 4 dedos", Icons.Rounded.DonutLarge, WheelEditorActivity::class.java)
+                ToolButton("Menú de botones", Icons.Rounded.GridView, MenuEditorActivity::class.java)
+            }
+        }
+    }
+
+    @Composable
+    private fun ToolButton(text: String, icon: ImageVector, screen: Class<*>) {
+        OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, screen)) }) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text)
         }
     }
 
@@ -332,7 +409,7 @@ class MainActivity : ComponentActivity() {
     private fun NotFoundTips() {
         val start = locals.firstOrNull { it.isLan && it.prefix == 24 }?.networkText()?.removeSuffix("x")
         val sameStart = if (start != null) " (que empiece con $start)" else ""
-        Surface(shape = RoundedCornerShape(16.dp), color = PanelHi, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = RoundedCornerShape(16.dp), color = PanelHi, contentColor = Ink, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("¿No aparece tu PC?", fontWeight = FontWeight.SemiBold, color = Coral)
                 Hint("• En la PC abre Dopler y deja su ventana abierta: debe decir «Esperando a la tableta…».")
@@ -346,13 +423,14 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PcRow(pc: FoundPc, onClick: () -> Unit) {
-        Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = PanelHi, modifier = Modifier.fillMaxWidth()) {
+        Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = PanelHi, contentColor = Ink, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(44.dp).background(if (pc.usb) Indigo else Coral, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (pc.usb) "USB" else "Wi‑Fi", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Bg)
+                    // Decorativo: el texto de abajo dice si es por cable o por Wi-Fi.
+                    Icon(if (pc.usb) Icons.Rounded.Usb else Icons.Rounded.Wifi, contentDescription = null, tint = Bg, modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {

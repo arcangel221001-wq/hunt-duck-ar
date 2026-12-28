@@ -23,13 +23,13 @@ class DoplerApp : Application() {
         val prefs = getSharedPreferences("dopler", Context.MODE_PRIVATE)
         settings = Settings(prefs)
 
-        val stored = prefs.getString("device_id", null)
+        val stored = prefs.getString(Settings.DEVICE_ID, null)
         deviceId = if (stored != null && stored.length == 32) {
             stored.hexToBytes()
         } else {
             ByteArray(16).also {
                 SecureRandom().nextBytes(it)
-                prefs.edit().putString("device_id", it.toHex()).apply()
+                prefs.edit().putString(Settings.DEVICE_ID, it.toHex()).apply()
             }
         }
 

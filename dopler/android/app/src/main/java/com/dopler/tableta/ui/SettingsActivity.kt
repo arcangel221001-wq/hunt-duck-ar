@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,16 +12,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -40,7 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dopler.tableta.DoplerApp
@@ -71,16 +70,19 @@ class SettingsActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Opciones con explicación: una fila por opción. Toda la fila es el botón de
+ * radio, y TalkBack la lee con su texto («Touchpad, seleccionado»).
+ */
 @Composable
 private fun <T> ChoiceList(options: List<T>, selected: T, label: (T) -> String, detail: (T) -> String? = { null }, onSelect: (T) -> Unit) {
-    Column {
+    Column(Modifier.selectableGroup()) {
         for (o in options) {
             Row(
-                Modifier.fillMaxWidth().selectable(selected = o == selected, onClick = { onSelect(o) }).padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = o == selected, role = Role.RadioButton, onClick = { onSelect(o) }).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = o == selected, onClick = { onSelect(o) })
-                Spacer(Modifier.width(8.dp))
+                RadioButton(selected = o == selected, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(label(o), fontSize = 16.sp)
                     detail(o)?.let { Hint(it) }
@@ -113,10 +115,10 @@ private val gestureChoices = listOf("undo", "redo", "menu", "grid", "none", "key
 private fun gestureLabel(k: String) = when (k) {
     "undo" -> "Deshacer"
     "redo" -> "Rehacer"
-    "menu" -> "Abrir la rueda de herramientas"
-    "grid" -> "Abrir el menú de botones"
+    "menu" -> "Rueda de herramientas"
+    "grid" -> "Menú de botones"
     "none" -> "Nada"
-    else -> "Un atajo de teclado…"
+    else -> "Atajo de teclado…"
 }
 
 @Composable
@@ -147,8 +149,8 @@ private fun GestureSetting(fingers: Int) {
             else -> Action.None
         },
     )
-    Text("Toque con $fingers dedos", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
-    ChoiceList(gestureChoices, kind, ::gestureLabel) {
+    GroupTitle("Toque con $fingers dedos")
+    ChoiceChips(gestureChoices, kind, ::gestureLabel) {
         kind = it
         save()
     }
@@ -211,191 +213,192 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
     var autoUsb by remember { mutableStateOf(s.autoUsb) }
     var undoKey by remember { mutableIntStateOf(0) }
     var forgotten by remember { mutableStateOf(false) }
+    var askForget by remember { mutableStateOf(false) }
+    var askReset by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ajustes", fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onBack) { Text("Listo") }
-            }
-
-            Section("Programa de dibujo") {
-                Hint("Define los atajos de deshacer y rehacer, el menú de botones y la rueda de 4 dedos iniciales.")
-                ChoiceList(Presets.all.map { it.id }, preset, { Presets.byId(it).name }) { askPreset = it }
-                androidx.compose.runtime.key(undoKey) {
-                    ChordField("Atajo para deshacer", s.undoChord) { s.undoChord = it }
-                    Spacer(Modifier.height(8.dp))
-                    ChordField("Atajo para rehacer", s.redoChord) { s.redoChord = it }
-                }
-                Hint("«mod» es Ctrl en Windows y Linux, y Cmd en Mac.")
-            }
-
-            Section("Gestos con los dedos") {
-                Hint("Toca la pantalla con varios dedos a la vez y levántalos rápido. Mientras el lápiz está cerca, los dedos se ignoran.")
-                GestureSetting(2)
-                GestureSetting(3)
-                GestureSetting(4)
-                SliderRow("Duración máxima del toque", tapMax, 150f..500f, "${tapMax.roundToInt()} ms", "Más corto = menos gestos por accidente.") {
-                    tapMax = it
-                    s.tapMaxMs = it.roundToInt()
-                }
-            }
-
-            Section("Dedos en la PC") {
-                ChoiceList(TouchMode.entries, touchMode, { it.label }, { it.description }) {
-                    touchMode = it
-                    s.touchMode = it
-                }
-                if (touchMode == TouchMode.TOUCHPAD) {
-                    SliderRow("Velocidad del cursor", tpSpeed, 0.5f..4f, "%.1f×".format(tpSpeed)) {
-                        tpSpeed = it
-                        s.touchpadSpeed = it
-                    }
-                }
-            }
-
-            Section("Rechazo de palma") {
-                SwitchRow("Ignorar los dedos cuando el lápiz está cerca", penBlocks, "Recomendado: la mano que dibuja no hace nada.") {
-                    penBlocks = it
-                    s.penBlocksTouch = it
-                }
-                SliderRow("Espera después de usar el lápiz", cooldown, 0f..1500f, "${cooldown.roundToInt()} ms", steps = 14) {
-                    cooldown = it
-                    s.penCooldownMs = it.roundToInt()
-                }
-                SliderRow("Tamaño máximo de un dedo", maxFinger, 10f..40f, "${maxFinger.roundToInt()} mm", "Un contacto más grande se toma como palma.") {
-                    maxFinger = it
-                    s.maxFingerMm = it
-                }
-                SliderRow("Ignorar los bordes", edge, 0f..15f, if (edge < 0.5f) "no" else "${edge.roundToInt()} mm", "Para cuando sostienes la tableta con la mano.") {
-                    edge = it
-                    s.edgeMarginMm = it
-                }
-            }
-
-            Section("Lápiz") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        SliderRow("Sensibilidad a la presión", sens, -1f..1f, if (sens < -0.05f) "firme" else if (sens > 0.05f) "suave" else "normal") {
-                            sens = it
-                            s.pressureSensitivity = it
-                        }
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    CurvePreview(pMin, pMax, sens)
-                }
-                SliderRow("Ignorar presión por debajo de", pMin, 0f..0.3f, "${(pMin * 100).roundToInt()} %") {
-                    pMin = it
-                    s.pressureMin = it
-                }
-                SliderRow("Presión completa con", pMax, 0.5f..1f, "${(pMax * 100).roundToInt()} %", "Bájalo si cuesta llegar al trazo más grueso.") {
-                    pMax = it
-                    s.pressureMax = it
-                }
-                SliderRow("Fuerza mínima para empezar a trazar", activation, 0f..0.2f, if (activation < 0.005f) "la del sistema" else "${(activation * 100).roundToInt()} %", "Evita puntos sueltos al acercar el lápiz.") {
-                    activation = it
-                    s.activation = it
-                }
-                SwitchRow("Inclinación", tilt, "Envía la inclinación del lápiz (si la tableta la detecta).") {
-                    tilt = it
-                    s.tiltEnabled = it
-                }
-                Text("Botón lateral (S Pen)", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
-                ChoiceList(SideButton.entries, side, { it.label }) {
-                    side = it
-                    s.sideButton = it
-                }
-                if (side == SideButton.KEYS) ChordField("Atajo mientras se mantiene", s.sideChord) { s.sideChord = it }
-                Hint("En Samsung, si el botón abre «Air command», desactiva en Ajustes → S Pen la opción de abrirlo con el botón.")
-            }
-
-            Section("Pantalla de la PC") {
-                SwitchRow(
-                    "Ver la pantalla de la PC en la tableta",
-                    mirror,
-                    "Dibuja viendo la imagen ahí mismo, como en un monitor de dibujo. El trazo aparece al instante en la tableta y la imagen de la PC lo alcanza enseguida.",
-                ) {
-                    mirror = it
-                    s.mirrorScreen = it
-                }
-                if (mirror) {
-                    Text("Calidad de la imagen", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
-                    ChoiceList(MirrorQuality.entries, mirrorQuality, { it.label }, { it.description }) {
-                        mirrorQuality = it
-                        s.mirrorQuality = it
-                    }
-                    Hint("Por cable USB hay menos retraso que por Wi-Fi. La PC necesita Dopler 1.1 en Windows.")
-                }
-            }
-
-            Section("Pantalla de la tableta") {
-                Text("Zona activa", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                ChoiceList(AreaMode.entries, areaMode, { it.label }, { it.description }) {
-                    areaMode = it
-                    s.areaMode = it
-                }
-                if (mirror) Hint("Con la pantalla de la PC, la zona siempre tiene la forma del monitor: así el lápiz cae justo donde ves.")
-                Text("Orientación", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
-                ChoiceList(Orientation.entries, orientation, { it.label }) {
-                    orientation = it
-                    s.orientation = it
-                }
-                Text("Botón del menú en pantalla (se toca con el dedo)", fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
-                ChoiceList(Corner.entries, corner, { it.label }) {
-                    corner = it
-                    s.menuCorner = it
-                }
-                SwitchRow("Mostrar el trazo en la tableta", showInk, "Una estela breve para ver qué dibujas.") {
-                    showInk = it
-                    s.showInk = it
-                }
-                SwitchRow("Mostrar el cursor del lápiz", showCursor) {
-                    showCursor = it
-                    s.showCursor = it
-                }
-                SwitchRow("Mostrar los toques (diagnóstico)", showTouches, "Azul: enviado · gris: esperando · rojo: palma ignorada.") {
-                    showTouches = it
-                    s.showTouches = it
-                }
-                SwitchRow("Atenuar la pantalla al dibujar", dim, "Ahorra batería: igual miras el monitor.") {
-                    dim = it
-                    s.dimScreen = it
-                }
-                SwitchRow("Vibrar con los gestos", haptics) {
-                    haptics = it
-                    s.haptics = it
-                }
-                SwitchRow("Botones de volumen: deshacer y rehacer", volume, "Bajar = deshacer, subir = rehacer.") {
-                    volume = it
-                    s.volumeKeys = it
-                }
-            }
-
-            Section("Conexión") {
-                SwitchRow(
-                    "Conectarse sola por cable USB",
-                    autoUsb,
-                    "Al conectar el cable (con la depuración USB activa) se conecta por él, aunque esté usando Wi-Fi: el cable tiene menos retraso.",
-                ) {
-                    autoUsb = it
-                    s.autoUsb = it
-                }
-                SwitchRow("Usar UDP por Wi-Fi", udp, "Más rápido. Desactívalo solo si la red bloquea UDP (todo irá por TCP).") {
-                    udp = it
-                    s.useUdp = it
-                }
+    Page("Ajustes", onBack) {
+        Section("Programa de dibujo") {
+            Hint("Define los atajos de deshacer y rehacer, el menú de botones y la rueda de 4 dedos iniciales.")
+            ChoiceChips(Presets.all.map { it.id }, preset, { Presets.byId(it).name }) { if (it != preset) askPreset = it }
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.runtime.key(undoKey) {
+                ChordField("Atajo para deshacer", s.undoChord) { s.undoChord = it }
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = {
-                    app.forgetPairings()
-                    forgotten = true
-                }) { Text(if (forgotten) "Listo: se pedirá PIN otra vez" else "Olvidar las PCs emparejadas") }
+                ChordField("Atajo para rehacer", s.redoChord) { s.redoChord = it }
             }
+            Hint("«mod» es Ctrl en Windows y Linux, y Cmd en Mac.")
+        }
 
-            OutlinedButton(onClick = {
-                s.resetAll()
-                onReset()
-            }) { Text("Restablecer todos los ajustes") }
-            Spacer(Modifier.height(24.dp))
+        Section("Gestos con los dedos") {
+            Hint("Toca la pantalla con varios dedos a la vez y levántalos rápido. Mientras el lápiz está cerca, los dedos se ignoran.")
+            GestureSetting(2)
+            GestureSetting(3)
+            GestureSetting(4)
+            SliderRow("Duración máxima del toque", tapMax, 150f..500f, "${tapMax.roundToInt()} ms", "Más corto = menos gestos por accidente.") {
+                tapMax = it
+                s.tapMaxMs = it.roundToInt()
+            }
+        }
+
+        Section("Dedos en la PC") {
+            ChoiceList(TouchMode.entries, touchMode, { it.label }, { it.description }) {
+                touchMode = it
+                s.touchMode = it
+            }
+            if (touchMode == TouchMode.TOUCHPAD) {
+                SliderRow("Velocidad del cursor", tpSpeed, 0.5f..4f, "%.1f×".format(tpSpeed)) {
+                    tpSpeed = it
+                    s.touchpadSpeed = it
+                }
+            }
+        }
+
+        Section("Rechazo de palma") {
+            SwitchRow("Ignorar los dedos cuando el lápiz está cerca", penBlocks, "Recomendado: la mano que dibuja no hace nada.") {
+                penBlocks = it
+                s.penBlocksTouch = it
+            }
+            SliderRow("Espera después de usar el lápiz", cooldown, 0f..1500f, "${cooldown.roundToInt()} ms", steps = 14) {
+                cooldown = it
+                s.penCooldownMs = it.roundToInt()
+            }
+            SliderRow("Tamaño máximo de un dedo", maxFinger, 10f..40f, "${maxFinger.roundToInt()} mm", "Un contacto más grande se toma como palma.") {
+                maxFinger = it
+                s.maxFingerMm = it
+            }
+            SliderRow("Ignorar los bordes", edge, 0f..15f, if (edge < 0.5f) "no" else "${edge.roundToInt()} mm", "Para cuando sostienes la tableta con la mano.") {
+                edge = it
+                s.edgeMarginMm = it
+            }
+        }
+
+        Section("Lápiz") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SliderRow("Sensibilidad a la presión", sens, -1f..1f, if (sens < -0.05f) "firme" else if (sens > 0.05f) "suave" else "normal") {
+                        sens = it
+                        s.pressureSensitivity = it
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                CurvePreview(pMin, pMax, sens)
+            }
+            SliderRow("Ignorar presión por debajo de", pMin, 0f..0.3f, "${(pMin * 100).roundToInt()} %") {
+                pMin = it
+                s.pressureMin = it
+            }
+            SliderRow("Presión completa con", pMax, 0.5f..1f, "${(pMax * 100).roundToInt()} %", "Bájalo si cuesta llegar al trazo más grueso.") {
+                pMax = it
+                s.pressureMax = it
+            }
+            SliderRow("Fuerza mínima para empezar a trazar", activation, 0f..0.2f, if (activation < 0.005f) "la del sistema" else "${(activation * 100).roundToInt()} %", "Evita puntos sueltos al acercar el lápiz.") {
+                activation = it
+                s.activation = it
+            }
+            SwitchRow("Inclinación", tilt, "Envía la inclinación del lápiz (si la tableta la detecta).") {
+                tilt = it
+                s.tiltEnabled = it
+            }
+            GroupTitle("Botón lateral (S Pen)")
+            ChoiceList(SideButton.entries, side, { it.label }) {
+                side = it
+                s.sideButton = it
+            }
+            if (side == SideButton.KEYS) ChordField("Atajo mientras se mantiene", s.sideChord) { s.sideChord = it }
+            Hint("En Samsung, si el botón abre «Air command», desactiva en Ajustes → S Pen la opción de abrirlo con el botón.")
+        }
+
+        Section("Pantalla de la PC") {
+            SwitchRow(
+                "Ver la pantalla de la PC en la tableta",
+                mirror,
+                "Dibuja viendo la imagen ahí mismo, como en un monitor de dibujo. El trazo aparece al instante en la tableta y la imagen de la PC lo alcanza enseguida.",
+            ) {
+                mirror = it
+                s.mirrorScreen = it
+            }
+            if (mirror) {
+                GroupTitle("Calidad de la imagen")
+                ChoiceList(MirrorQuality.entries, mirrorQuality, { it.label }, { it.description }) {
+                    mirrorQuality = it
+                    s.mirrorQuality = it
+                }
+                Hint("Por cable USB hay menos retraso que por Wi-Fi. La PC necesita Dopler 1.1 en Windows.")
+            }
+        }
+
+        Section("Pantalla de la tableta") {
+            GroupTitle("Zona activa")
+            ChoiceList(AreaMode.entries, areaMode, { it.label }, { it.description }) {
+                areaMode = it
+                s.areaMode = it
+            }
+            if (mirror) Hint("Con la pantalla de la PC, la zona siempre tiene la forma del monitor: así el lápiz cae justo donde ves.")
+            GroupTitle("Orientación")
+            ChoiceChips(Orientation.entries, orientation, { it.label }) {
+                orientation = it
+                s.orientation = it
+            }
+            GroupTitle("Botón del menú en pantalla (se toca con el dedo)")
+            ChoiceChips(Corner.entries, corner, { it.label }) {
+                corner = it
+                s.menuCorner = it
+            }
+            SwitchRow("Mostrar el trazo en la tableta", showInk, "Una estela breve para ver qué dibujas.") {
+                showInk = it
+                s.showInk = it
+            }
+            SwitchRow("Mostrar el cursor del lápiz", showCursor) {
+                showCursor = it
+                s.showCursor = it
+            }
+            SwitchRow("Mostrar los toques (diagnóstico)", showTouches, "Azul: enviado · gris: esperando · rojo: palma ignorada.") {
+                showTouches = it
+                s.showTouches = it
+            }
+            SwitchRow("Atenuar la pantalla al dibujar", dim, "Ahorra batería: igual miras el monitor.") {
+                dim = it
+                s.dimScreen = it
+            }
+            SwitchRow("Vibrar con los gestos", haptics) {
+                haptics = it
+                s.haptics = it
+            }
+            SwitchRow("Botones de volumen: deshacer y rehacer", volume, "Bajar = deshacer, subir = rehacer.") {
+                volume = it
+                s.volumeKeys = it
+            }
+        }
+
+        Section("Conexión") {
+            SwitchRow(
+                "Conectarse sola por cable USB",
+                autoUsb,
+                "Al conectar el cable (con la depuración USB activa) se conecta por él, aunque esté usando Wi-Fi: el cable tiene menos retraso.",
+            ) {
+                autoUsb = it
+                s.autoUsb = it
+            }
+            SwitchRow("Usar UDP por Wi-Fi", udp, "Más rápido. Desactívalo solo si la red bloquea UDP (todo irá por TCP).") {
+                udp = it
+                s.useUdp = it
+            }
+            Spacer(Modifier.height(8.dp))
+            if (forgotten) {
+                Hint("✓ Listo: cada PC pedirá su PIN la próxima vez.")
+            } else {
+                OutlinedButton(onClick = { askForget = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Bad)) {
+                    Text("Olvidar las PCs emparejadas")
+                }
+            }
+        }
+
+        Section("Restablecer") {
+            Hint("Vuelve todos estos ajustes, el menú de botones y la rueda de 4 dedos a como estaban al instalar Dopler. Las PCs emparejadas se conservan.")
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = { askReset = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Bad)) {
+                Text("Restablecer todos los ajustes")
+            }
         }
     }
 
@@ -414,6 +417,30 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
                 }) { Text("Usar") }
             },
             dismissButton = { TextButton(onClick = { askPreset = null }) { Text("Cancelar") } },
+        )
+    }
+    if (askForget) {
+        ConfirmDialog(
+            title = "¿Olvidar las PCs emparejadas?",
+            text = "La próxima vez que te conectes, cada PC pedirá otra vez su PIN de 6 números.",
+            confirm = "Olvidar",
+            onConfirm = {
+                app.forgetPairings()
+                forgotten = true
+            },
+            onDismiss = { askForget = false },
+        )
+    }
+    if (askReset) {
+        ConfirmDialog(
+            title = "¿Restablecer todos los ajustes?",
+            text = "Se pierden tus gestos, el lápiz, la pantalla, el menú de botones y la rueda de 4 dedos. No se puede deshacer.",
+            confirm = "Restablecer",
+            onConfirm = {
+                s.resetAll()
+                onReset()
+            },
+            onDismiss = { askReset = false },
         )
     }
 }

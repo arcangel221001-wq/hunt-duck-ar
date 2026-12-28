@@ -24,10 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +44,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -114,7 +121,6 @@ private fun WheelEditor(onBack: () -> Unit) {
                 style = style,
                 animate = animate,
                 closeOnPick = closeOnPick,
-                onBack = onBack,
                 onResize = { inner, outer -> save(wheel.resized(inner, outer)) },
                 onSize = {
                     size = it
@@ -138,14 +144,19 @@ private fun WheelEditor(onBack: () -> Unit) {
                 onEditMenu = { context.startActivity(Intent(context, MenuEditorActivity::class.java)) },
             )
         }
+        // El título y «Listo» quedan fijos arriba, como en las otras pantallas.
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 preview(Modifier.weight(1f).fillMaxHeight())
-                options(Modifier.width(min(480.dp, w * 0.46f)).fillMaxHeight())
+                Column(Modifier.width(min(480.dp, w * 0.46f)).fillMaxHeight()) {
+                    ScreenHeader("Rueda de 4 dedos", onBack, Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp))
+                    options(Modifier.fillMaxWidth().weight(1f))
+                }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                preview(Modifier.fillMaxWidth().height(h * 0.5f))
+                ScreenHeader("Rueda de 4 dedos", onBack, Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp))
+                preview(Modifier.fillMaxWidth().height(h * 0.42f))
                 options(Modifier.fillMaxWidth().weight(1f))
             }
         }
@@ -205,7 +216,6 @@ private fun Options(
     style: IconStyle,
     animate: Boolean,
     closeOnPick: Boolean,
-    onBack: () -> Unit,
     onResize: (Int, Int) -> Unit,
     onSize: (WheelSize) -> Unit,
     onStyle: (IconStyle) -> Unit,
@@ -215,11 +225,7 @@ private fun Options(
     onLoadPreset: () -> Unit,
     onEditMenu: () -> Unit,
 ) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Rueda de 4 dedos", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("Listo") }
-        }
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Hint(
             "Toca la tableta con 4 dedos y la rueda se abre donde tocaste. Toca un icono para usarlo, o desliza el dedo " +
                 "hasta él y suéltalo. Para cambiar qué hace un icono y cómo se ve, mantenlo presionado (aquí basta con tocarlo).",
@@ -230,15 +236,10 @@ private fun Options(
             Hint("Las ranuras nuevas quedan vacías: tócalas para elegir qué hacen.")
         }
         Section("Aspecto") {
-            Text("Tamaño", fontSize = 16.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (z in WheelSize.entries) FilterChip(selected = size == z, onClick = { onSize(z) }, label = { Text(z.label) })
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("Estilo de los iconos", fontSize = 16.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (st in IconStyle.entries) FilterChip(selected = style == st, onClick = { onStyle(st) }, label = { Text(st.label) })
-            }
+            GroupTitle("Tamaño")
+            ChoiceChips(WheelSize.entries, size, { it.label }, onSelect = onSize)
+            GroupTitle("Estilo de los iconos")
+            ChoiceChips(IconStyle.entries, style, { it.label }, onSelect = onStyle)
             SwitchRow("Animación al abrir y cerrar", animate, "Sin ella aparece y desaparece al instante.", onAnimate)
             if (animate) OutlinedButton(onClick = onReplay) { Text("Ver la animación") }
         }
@@ -250,20 +251,31 @@ private fun Options(
                 onCloseOnPick,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = onLoadPreset) { Text("Cargar la de un programa") }
-            OutlinedButton(onClick = onEditMenu) { Text("Menú de botones") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onLoadPreset) { Text("Cargar rueda de un programa") }
+            OutlinedButton(onClick = onEditMenu) { Text("Editar menú de botones") }
         }
-        Spacer(Modifier.height(12.dp))
     }
 }
 
+/** Cuántas ranuras tiene un anillo, con − y + que TalkBack lee con su nombre. */
 @Composable
 private fun Stepper(label: String, value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
+    val ring = label.lowercase()
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 16.sp, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = { onChange(value - 1) }, enabled = value > min) { Text("−", fontSize = 18.sp) }
-        Text("$value", fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.widthIn(min = 44.dp).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        OutlinedButton(onClick = { onChange(value + 1) }, enabled = value < max) { Text("+", fontSize = 18.sp) }
+        OutlinedIconButton(onClick = { onChange(value - 1) }, enabled = value > min) {
+            Icon(Icons.Rounded.Remove, contentDescription = "Una ranura menos en el $ring")
+        }
+        Text(
+            "$value",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 44.dp).padding(horizontal = 8.dp).semantics { contentDescription = "$value ranuras en el $ring" },
+        )
+        OutlinedIconButton(onClick = { onChange(value + 1) }, enabled = value < max) {
+            Icon(Icons.Rounded.Add, contentDescription = "Una ranura más en el $ring")
+        }
     }
 }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.dopler.tableta"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.1"
+        versionCode = 6
+        versionName = "1.4.0"
         // La app está en español; no hace falta empaquetar las traducciones de las bibliotecas a otros idiomas.
         resourceConfigurations += listOf("es", "en")
     }

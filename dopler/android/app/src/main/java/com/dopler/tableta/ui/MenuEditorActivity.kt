@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +18,29 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,17 +48,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dopler.tableta.DoplerApp
 import com.dopler.tableta.settings.Action
+import com.dopler.tableta.settings.IconStyle
 import com.dopler.tableta.settings.KeyChord
 import com.dopler.tableta.settings.MenuItem
 import com.dopler.tableta.settings.Presets
+import com.dopler.tableta.settings.SlotIcon
+import com.dopler.tableta.settings.Wheels
+import kotlinx.coroutines.launch
 
 /** Editor del menú de botones: herramientas y atajos con su nombre. */
 class MenuEditorActivity : ComponentActivity() {
@@ -65,7 +86,7 @@ private enum class Kind(val label: String) {
     HOLD("Mantener atajo"),
     UNDO("Deshacer"),
     REDO("Rehacer"),
-    ERASER("Borrador sí/no"),
+    ERASER("Lápiz borrador sí/no"),
     TOUCH("Tacto sí/no"),
     MONITOR("Cambiar monitor"),
     MIRROR("Pantalla de la PC sí/no"),
@@ -87,50 +108,77 @@ private fun kindOf(a: Action) = when (a) {
     Action.Menu, Action.Grid, Action.None -> Kind.KEYS
 }
 
-private fun describe(a: Action) = when (a) {
+private fun describe(a: Action, undo: String, redo: String) = when (a) {
     is Action.Keys -> KeyChord.pretty(a.chord)
     is Action.Hold -> "mantener " + KeyChord.pretty(a.chord)
+    Action.Undo -> "Deshacer · " + KeyChord.pretty(undo)
+    Action.Redo -> "Rehacer · " + KeyChord.pretty(redo)
     else -> kindOf(a).label
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MenuEditor(onBack: () -> Unit) {
     val s = DoplerApp.instance.settings
     var items by remember { mutableStateOf(s.menuItems) }
     var editing by remember { mutableStateOf<Int?>(null) } // -1 = nuevo
     var askPreset by remember { mutableStateOf(false) }
+    val style = remember { s.iconStyle }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     fun save(list: List<MenuItem>) {
         items = list
         s.menuItems = list
     }
+    fun move(from: Int, to: Int) = save(items.toMutableList().apply { add(to, removeAt(from)) })
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Menú de botones", fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = onBack) { Text("Listo") }
-            }
-            Hint("Se abre desde el centro de la rueda de 4 dedos o con el botón Atrás. Cada botón manda un atajo de teclado a la PC: elige herramientas, zoom, capas, lo que uses. Lo que pongas aquí también se puede poner en la rueda.")
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = { editing = -1 }) { Text("Agregar botón") }
+    /** Quitar no pregunta: deja deshacerlo unos segundos. */
+    fun remove(i: Int) {
+        val gone = items.getOrNull(i) ?: return
+        save(items.toMutableList().apply { removeAt(i) })
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar("Se quitó «${gone.label}»", actionLabel = "Deshacer", duration = SnackbarDuration.Long)
+            if (r == SnackbarResult.ActionPerformed) save(items.toMutableList().apply { add(i.coerceAtMost(size), gone) })
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Page("Menú de botones", onBack) {
+            Hint(
+                "Se abre desde el centro de la rueda de 4 dedos o con el botón Atrás. Cada botón manda un atajo de teclado a la PC " +
+                    "(herramientas, zoom, capas…) y también se puede poner en la rueda. Toca un botón para cambiarlo.",
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { editing = -1 }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Agregar botón")
+                }
                 OutlinedButton(onClick = { askPreset = true }) { Text("Cargar perfil de programa") }
             }
-            if (items.isEmpty()) Hint("No hay botones todavía.")
-            items.forEachIndexed { i, item ->
-                Surface(shape = RoundedCornerShape(16.dp), color = Panel, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.label, fontSize = 17.sp)
-                            Hint(describe(item.action))
-                        }
-                        TextButton(onClick = { if (i > 0) save(items.toMutableList().apply { add(i - 1, removeAt(i)) }) }, enabled = i > 0) { Text("↑") }
-                        TextButton(onClick = { if (i < items.size - 1) save(items.toMutableList().apply { add(i + 1, removeAt(i)) }) }, enabled = i < items.size - 1) { Text("↓") }
-                        TextButton(onClick = { editing = i }) { Text("Editar") }
-                        TextButton(onClick = { save(items.toMutableList().apply { removeAt(i) }) }) { Text("Quitar", color = Bad) }
+            if (items.isEmpty()) {
+                Hint("No hay botones todavía. Toca «Agregar botón» o carga el perfil de tu programa de dibujo.")
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items.forEachIndexed { i, item ->
+                        ItemRow(
+                            item = item,
+                            detail = describe(item.action, s.undoChord, s.redoChord),
+                            style = style,
+                            first = i == 0,
+                            last = i == items.lastIndex,
+                            onEdit = { editing = i },
+                            onUp = { move(i, i - 1) },
+                            onDown = { move(i, i + 1) },
+                            onRemove = { remove(i) },
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 600.dp)) { data ->
+            Snackbar(data, containerColor = Color(0xFF3A3A50), contentColor = Ink, actionColor = Coral)
         }
     }
 
@@ -168,6 +216,39 @@ private fun MenuEditor(onBack: () -> Unit) {
     }
 }
 
+/** Un botón del menú: tocar la fila lo edita; las flechas lo mueven y el bote lo quita. */
+@Composable
+private fun ItemRow(
+    item: MenuItem,
+    detail: String,
+    style: IconStyle,
+    first: Boolean,
+    last: Boolean,
+    onEdit: () -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Panel, contentColor = Ink, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clickable(onClickLabel = "editar", onClick = onEdit).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(44.dp).background(PanelHi, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                SlotGlyph(SlotIcon.decode(item.icon) ?: Wheels.defaultIcon(item.action), style, 24.dp)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.label, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Hint(detail)
+            }
+            IconButton(onClick = onUp, enabled = !first) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Subir «${item.label}»") }
+            IconButton(onClick = onDown, enabled = !last) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "Bajar «${item.label}»") }
+            IconButton(onClick = onRemove) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Quitar «${item.label}»", tint = Bad) }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ItemDialog(initial: MenuItem?, onDismiss: () -> Unit, onSave: (MenuItem) -> Unit) {
@@ -194,9 +275,7 @@ private fun ItemDialog(initial: MenuItem?, onDismiss: () -> Unit, onSave: (MenuI
                 OutlinedTextField(value = label, onValueChange = { label = it.take(40) }, label = { Text("Nombre (p. ej. Pincel)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
                 Text("Qué hace", fontWeight = FontWeight.Medium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (k in Kind.entries) FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.label) })
-                }
+                ChoiceChips(Kind.entries, kind, { it.label }) { kind = it }
                 if (needsChord) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -212,9 +291,10 @@ private fun ItemDialog(initial: MenuItem?, onDismiss: () -> Unit, onSave: (MenuI
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    // Atajos para escribir el atajo: agregan una tecla (no son opciones que se eligen).
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (ex in listOf("mod", "shift", "alt", "espacio", "mod+z", "[", "]")) {
-                            FilterChip(selected = false, onClick = { chord = if (chord.isBlank() || ex.contains('+')) ex else "$chord+$ex" }, label = { Text(ex) })
+                            SuggestionChip(onClick = { chord = if (chord.isBlank() || ex.contains('+')) ex else "$chord+$ex" }, label = { Text(ex) })
                         }
                     }
                     if (kind == Kind.HOLD) Hint("Queda presionado hasta que vuelvas a tocar el botón (útil para Espacio = mover lienzo).")

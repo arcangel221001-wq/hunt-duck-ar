@@ -238,5 +238,21 @@ class Settings(private val p: SharedPreferences) {
         gestures = (2..4).any { gesture(it) != Action.None }
     }
 
-    fun resetAll() = put { clear() }
+    /**
+     * Todo a como estaba al instalar, menos la identidad de la tableta: las PCs
+     * la reconocen por ella, y sin ella cada PC volvería a pedir el PIN.
+     */
+    fun resetAll() {
+        val id = p.getString(DEVICE_ID, null)
+        // clear() se aplica antes que el resto de este mismo cambio.
+        put {
+            clear()
+            if (id != null) putString(DEVICE_ID, id)
+        }
+    }
+
+    companion object {
+        /** La identidad de la tableta ante las PCs (la crea DoplerApp la primera vez). */
+        const val DEVICE_ID = "device_id"
+    }
 }

@@ -171,7 +171,7 @@ object Wheels {
 
     /** Acciones de Dopler que se pueden poner en la rueda. */
     val doplerActions: List<Pair<String, Action>> = listOf(
-        "Borrador sí/no" to Action.EraserToggle,
+        "Lápiz borrador sí/no" to Action.EraserToggle,
         "Tacto en la PC sí/no" to Action.TouchToggle,
         "Pantalla de la PC sí/no" to Action.MirrorToggle,
         "Cambiar de monitor" to Action.NextMonitor,
