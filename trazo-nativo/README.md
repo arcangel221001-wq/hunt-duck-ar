@@ -9,7 +9,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2». La app «Trazo» de antes (la web sola) ya no hace
   falta: su versión completa viene dentro (ver abajo cómo pasar los dibujos).
-- La 2.9 se instala **encima de la 2.8 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
+- La 2.10 se instala **encima de la 2.9 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
   dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora y en dos tabletas Android **virtuales**. No se probó en
@@ -18,32 +18,102 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
 >   control que detiene la prueba si se usa mal OpenGL;
-> - **la app, 191 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+> - **la app, 229 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
-> - **la versión completa, 118 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
+> - **la versión completa, 172 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
 >   (`../trazo-rueda-color/pruebas/LEEME.md`);
 > - **ir y volver de una versión a la otra,** desde los dos lados: con cambios, sin cambios, cambiado en las dos, borrado en una,
 >   dañado, sin espacio, tocando el botón dos veces o «Atrás» mientras pasa;
-> - **contra la 2.7:** 882 imágenes del motor (853 idénticas; las demás son errores corregidos o redondeos de 1 a 3 niveles) y
->   86 capturas de la interfaz;
+> - **el motor contra el de la 2.7:** 882 imágenes (853 idénticas; las demás son errores corregidos o redondeos de 1 a 3
+>   niveles). Se comparó con la 2.8, y desde entonces no cambió;
 > - la lectura de pinceles de Photoshop (.abr), comparada campo por campo y píxel por píxel con otro lector de código
 >   abierto (ag-psd), con archivos .abr de prueba de cada versión del formato hechos para eso (`engine/src/test/abr-fixtures`),
 >   y con archivos cortados o dañados al azar;
 > - el .trazo entre las dos versiones, en los dos sentidos, y los dibujos tal como los guardaba la 2.7, abiertos y vueltos a
 >   guardar con la 2.8;
-> - la versión tablet en nueve formas de ventana (en vertical, en media pantalla, en un tercio, muy baja y con la letra del
->   sistema al 130 y al 200 %): ningún botón queda cortado, sin ancho ni debajo de otro;
-> - archivos grandes, en las dos versiones: un .abr de 269 MB (solo y dentro de un .zip) y un proyecto de 191 MB (en la
->   versión tablet, con 512 MB de memoria);
-> - **Android 10 virtual,** con la app reducida como se entrega: dibujar con lápiz, licuar, girar, instalarla encima sin perder
->   dibujos, que Android la cierre a mitad de algo y volver; foto (de un archivo y de la cámara), PNG, PSD, compartir, guardar y
->   abrir .trazo; la tableta en vertical, una ventana de media pantalla, la letra grande y «Atrás»; y la versión completa
->   (WebView 113): dibujar, texto con el teclado, 3D, abrir una foto, importar pinceles y exportar; y el botón del lienzo, para
->   ir y volver de una versión a la otra con cambios, sin cambios y con el dibujo cambiado en las dos, también en un tercio de la
->   pantalla;
-> - **Android 14 virtual:** la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y volver). La
->   versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
+> - **la interfaz de la versión tablet, pantalla por pantalla:** 73 pantallas (paneles, barras, cuadros y menús) en ocho ventanas
+>   (acostada, en vertical, en media pantalla y en un tercio; oscura y clara; con la letra normal y al 130 %). En cada una, todo
+>   lo que se toca mide lo suficiente, se ve entero, dice cómo se llama y no pisa a otro botón, y todos los textos se leen bien
+>   sobre su fondo, sin cortarse; y cada deslizador y cada interruptor enseña lo que se elige con él. Lo mismo, en la versión
+>   completa, en tres ventanas;
+> - archivos grandes, en las dos versiones, con la 2.8: un .abr de 269 MB (solo y dentro de un .zip) y un proyecto de 191 MB (en
+>   la versión tablet, con 512 MB de memoria);
+> - **Android 10 virtual,** con la app reducida como se entrega. Con la 2.10: instalarla encima de la 2.9 sin perder dibujos;
+>   dibujar con lápiz; foto en una capa, un ajuste, capas, PNG, JPG, PSD, .trazo y compartir; los nombres de los botones, la rueda
+>   de color, los cuadros y los paneles con el teclado en pantalla, el texto, mover y agrandar algo pequeño, la pantalla completa y
+>   la interfaz clara; la versión completa (WebView 113): dibujar, sus listas y sus menús, el código de color con el teclado; ir y
+>   volver entre las dos con el mismo dibujo, el mismo color y la pantalla completa; y cerrarla de golpe y volver a abrirla.
+>   Con la 2.8 y la 2.9, además: licuar, la cámara, la tableta en vertical, media pantalla y un tercio, la letra grande, y en la
+>   versión completa el 3D, importar pinceles y exportar;
+> - **Android 14 virtual,** con la 2.8: la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y
+>   volver). La versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
+
+## Novedades de la 2.10: más fácil de ver, de tocar y de entender
+
+Se revisó la interfaz de las dos versiones, pantalla por pantalla, como lo haría un profesional de UX y UI, y se corrigió lo que
+se encontró. Las funciones, los dibujos, los pinceles y los archivos son los mismos.
+
+### En las dos versiones
+
+- **Se lee mejor.** El texto sobre el naranja ahora es oscuro (en blanco costaba leerlo), los grises y los rojos tienen más
+  contraste, también con la interfaz clara, y no quedan letras diminutas.
+- **Se toca mejor.** Botones, deslizadores y casillas son más grandes, y todo se aclara mientras lo aprietas.
+- **¿Qué hace este botón?** Mantenlo apretado, o acércale el S Pen sin tocarlo, y sale su nombre. Así no hace nada más.
+- **La rueda de color se ve entera.** Con la tableta acostada quedaba cortada arriba y abajo. Mientras no le elijas un tamaño, es
+  la más grande que cabe, y si la abres junto a un borde se corre lo que haga falta. El tamaño que hayas elegido se respeta.
+- **El teclado no tapa lo que escribes.** Los cuadros y los paneles se acomodan arriba de él, con sus botones a la vista. Un
+  nombre se escribe de una vez: el cuadro se abre con el cursor puesto y el nombre elegido, y la tecla ✓ lo guarda.
+- **Lo pequeño también se puede mover y cambiar de tamaño.** Antes, al transformar algo de unos milímetros, los puntos quedaban
+  uno encima del otro. Ahora el marco se abre para que quepa el dedo, y si lo agarras cerca del centro, se mueve. Lo mismo, con
+  las formas. Nada salta al agarrarlo.
+- **Es una sola app:** al pasar de una versión a la otra sigues con el mismo color y con la pantalla completa como estaba.
+- **En pantalla completa, nada se mueve** al abrir un cuadro, un menú o el teclado.
+- **La ayuda va por temas:** toca uno para leerlo.
+- **Los botones que terminan** («Listo», «Aplicar», «Crear») están siempre a la vista, a la derecha. Los que borran para siempre
+  van en rojo.
+
+### Versión tablet
+
+- **Al deslizar una lista ya no cambias valores sin querer.** Antes, si el dedo pasaba sobre un deslizador (en el editor de
+  pinceles, por ejemplo), lo movía. Ahora hay que ir hacia los lados, o tocarlo.
+- **Las listas que siguen se desvanecen en el borde**, para que se note que hay más.
+- **Lo que está elegido se marca igual en toda la app,** y las opciones y el modo de una capa dicen arriba de qué capa son.
+- **El nombre del dibujo se cambia también desde el lienzo:** toca el nombre, en la barra de arriba, o usa Acciones → Lienzo →
+  «Cambiar el nombre del dibujo». Antes, solo en la galería.
+- **«Nuevo dibujo»:** primero van las medidas y después los «Tamaños listos».
+- **«Agregar texto»** muestra lo que escribes como va a quedar: con su letra (también la condensada, la negrita y la cursiva) y a la
+  izquierda, al centro o a la derecha. Cada letra se elige viéndola.
+- **La interfaz clara es clara entera:** también lo que rodea al papel, que seguía casi negro. Y la hora y la batería se leen (eran
+  blancas sobre un fondo casi blanco).
+- **Un PSD con el mismo nombre que otro** se guarda como «dibujo (1).psd». En Android 10 quedaba «dibujo.psd (1)», y otras apps no
+  lo reconocían.
+- **Ajustes:** «Restablecer» deja el ajuste como al empezar, sin salir de él.
+- **Ajustes de gestos y de la rueda:** también tiene «Restablecer».
+- **Preferencias** va por temas: la interfaz, los paneles fijos, el lápiz y los gestos, y el rendimiento.
+- **Cada cosa se llama igual en todos lados y dice qué hace:** «Agregar» (antes, a veces «Añadir»), «Voltear» (antes «Reflejar H»
+  y «Reflejar V»), «Suavizar» (antes «Bilineal» y «Vecino»), «Bote de pintura» (antes «Relleno»), «Difuminar» (en la rueda decía
+  «Dedo»), «Estirar el dibujo al tamaño nuevo» (antes «Remuestrear»), «Ancho ↔ alto» (antes «Girar»), «Cerrar forma» y «Abrir
+  forma», «Quitar vértice».
+- **En una ventana angosta o con la letra grande** nada se corta ni se pisa: la barra lateral se corre si la barra de una forma la
+  taparía, y «+», «Listo» y «Aplicar» quedan siempre a la vista.
+
+### Versión completa
+
+- **La barra de opciones** deja siempre a la vista la herramienta y sus acciones («Cancelar», «Aplicar»…). Si lo del medio no
+  cabe, una flecha lleva a lo que sigue.
+- **Los cuadros** ya no dejan sus botones fuera de la pantalla, y lo de atrás no recibe toques mientras están abiertos.
+- **Los menús, la lista de cada grupo de herramientas y el panel de color y capas** caben enteros en la ventana.
+- **Las listas para elegir** (el modo, la letra, las unidades…) son de la app: grafito, con lo elegido marcado y cada letra con su
+  forma. Antes eran las blancas del sistema, y «Atrás» no las cerraba.
+- **Cerrar un menú o una lista tocando el lienzo** ya no deja un punto en el dibujo.
+- **Recortar:** el marco no salta al agarrar un borde o una esquina.
+- **Mientras se abre** dice «Abriendo…», y no deja la pantalla vacía.
+- **Eliminar un grupo de pinceles** pregunta antes, y el botón va en rojo.
+- Los nombres son los mismos que en la versión tablet: «Difuminar» (antes «Dedo»), «Girar la vista», «Voltear la vista», «Ruido». Lo
+  que ya tenías en el menú radial sigue ahí.
+- **Desenfocar, enfocar y la esponja** siguen al lápiz sin atrasarse: trabajan solo la zona del pincel.
+- El nombre del dibujo se cambia también en Archivo → «Cambiar nombre…», y al transformar se ven las medidas desde el principio.
 
 ## Novedades de la 2.9: un botón en el lienzo para pasar de una versión a la otra
 
@@ -407,6 +477,7 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 ```sh
 ./gradlew :engine:test              # motor en GPU real (EGL sin ventana + llvmpipe)
 ./gradlew :app:testDebugUnitTest    # usa la app, compone cada pantalla y guarda capturas en app/build/ui-shots
+TRAZO_CAPTURAS=/una/carpeta ./gradlew :app:testDebugUnitTest --tests '*Revision*'   # la revisión de la interfaz, con sus capturas
 ./gradlew assembleRelease           # APK sin firmar en app/build/outputs/apk/release
 node ../trazo-rueda-color/pruebas/todas.js   # la versión completa, en Chromium
 ```
@@ -429,7 +500,7 @@ repositorio).
 - **Herramientas de formas:** rectángulo, elipse, línea y polígono, con relleno opcional, y la herramienta **Vértices**.
 - **Bote de pintura** y **cuentagotas** (también con el botón del lápiz).
 - **Rechazo de la palma** y modo del dedo: automático, dibujar o solo mover.
-- **Guardado automático**, proyectos **.trazo de la versión web**, PNG y JPG en Imágenes/Trazo, compartir y recibir imágenes.
+- **Guardado automático**, proyectos **.trazo de la versión web**, PNG y JPG en Imágenes › Trazo, compartir y recibir imágenes.
 
 ## Qué falta
 

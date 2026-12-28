@@ -227,7 +227,7 @@ private fun Bitmap.writeTo(out: OutputStream, jpg: Boolean) {
     if (!ok) throw IOException("no se pudo escribir la imagen")
 }
 
-/** Guarda la imagen en Imágenes/Trazo. */
+/** Guarda la imagen en Imágenes › Trazo. */
 fun Store.exportToGallery(name: String, jpg: Boolean): Uri {
     val bm = renderImage(jpg)
     val r = ctx.contentResolver

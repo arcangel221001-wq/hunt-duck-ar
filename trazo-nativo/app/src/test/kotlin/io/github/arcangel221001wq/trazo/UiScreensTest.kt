@@ -20,6 +20,7 @@ import io.github.arcangel221001wq.trazo.ui.PANEL_HEAD
 import io.github.arcangel221001wq.trazo.ui.PANEL_MIN_W
 import io.github.arcangel221001wq.trazo.ui.PANEL_TOP
 import io.github.arcangel221001wq.trazo.ui.PanelBox
+import io.github.arcangel221001wq.trazo.ui.aboveKeys
 import io.github.arcangel221001wq.trazo.ui.SIDE_W
 import io.github.arcangel221001wq.trazo.ui.dockHeights
 import io.github.arcangel221001wq.trazo.ui.layoutPanels
@@ -574,6 +575,11 @@ class UiScreensTest {
         assertEquals(PanelBox(400f, 200f, 400f, 300f), resizeBox(start, -100f, 0f, -1, emptyList(), 1280f, 800f, true, 200f))
         assertEquals(PanelBox(500f, 200f, PANEL_MIN_W, 200f), resizeBox(start, -1000f, -1000f, 1, emptyList(), 1280f, 800f, true, 200f))
         assertEquals(PanelBox(500f, 200f, 300f, 380f), resizeBox(start, 300f, 80f, 0, emptyList(), 1280f, 800f, true, 200f))
+        // con el teclado abierto: sube, y si no entra se achica; el que ya queda arriba no se mueve
+        assertEquals(start, aboveKeys(start, 800f, 0f)); assertEquals(start, aboveKeys(start, 800f, 296f))
+        assertEquals(PanelBox(500f, 146f, 300f, 300f), aboveKeys(start, 800f, 350f))
+        assertEquals(PanelBox(500f, 52f, 300f, 244f), aboveKeys(start, 800f, 500f))
+        assertEquals("nunca menos que el título", PanelBox(500f, 52f, 300f, PANEL_HEAD), aboveKeys(start, 800f, 780f))
         // lo que tapan: la columna de la derecha cuenta, un panel en el medio no
         assertEquals(0f to 366f, panelReach(listOf(PanelBox(922f, 56f, 350f, 300f), PanelBox(500f, 300f, 200f, 200f)), 1280f, true))
         assertEquals(374f to 0f, panelReach(listOf(PanelBox(66f, 56f, 300f, 300f)), 1280f, true))

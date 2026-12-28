@@ -10,8 +10,13 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.webkit.MimeTypeMap
 import android.webkit.WebSettings
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.ui.Th
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -79,6 +84,16 @@ class ActividadTest {
         a.openImage(false); answer(a, Uri.fromFile(image("otra.png", 33, 44)))
         m.waitFor("el dibujo nuevo") { m.doc?.w == 33 }
         assertEquals(2, m.store.list().size + if (m.saved) 0 else 1)
+    }
+
+    /** Con un tipo que este Android no usa para «.psd», un segundo PSD con el mismo nombre quedaría «Prueba.psd (1)», sin su terminación. */
+    @Test fun losArchivosConservanSuTerminacion() {
+        shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("psd", "image/x-photoshop")
+        val m = model(); val a = start().get(); m.start("Prueba")
+        fun asked(run: () -> Unit) = run { run(); shadowOf(a).nextStartedActivityForResult.intent.let { it.type to it.getStringExtra(Intent.EXTRA_TITLE) } }
+        assertEquals("image/x-photoshop" to "Prueba.psd", asked { a.exportPsd() })
+        // el que Android no conoce, con el tipo general
+        assertEquals("application/octet-stream" to "Prueba.trazo", asked { a.saveProject() })
     }
 
     /** Mientras se elige la imagen (o se saca la foto), Android cierra la app: al volver, va al mismo dibujo, como capa. */
@@ -269,6 +284,72 @@ class ActividadTest {
         back(); assertEquals("la herramienta, como «Listo»", "paint", m.tool); assertNull(m.studio.xfQuad); assertEquals("se puede deshacer", "Transformar", m.rt.get { it.info().undoLabel })
         assertEquals(Screen.CANVAS, m.screen)
         back(); m.waitFor("la galería") { m.screen == Screen.GALLERY && m.saved }
+    }
+
+    /** La hora y la batería se leen: oscuras sobre la interfaz clara, y claras sobre la oscura y sobre la versión completa. */
+    @Test fun laHoraSeLeeSobreLaInterfazClara() {
+        val m = model(); val a = start().get(); m.settle(); idle()
+        fun dark() = WindowCompat.getInsetsController(a.window, a.window.decorView).let { listOf(it.isAppearanceLightStatusBars, it.isAppearanceLightNavigationBars).distinct().single() }
+        try {
+            assertFalse(dark())
+            Th.light = true; idle(); assertTrue(dark())
+            a.openFull(false); m.waitFor("la completa") { a.isFull }; idle(); assertFalse("la completa es siempre oscura", dark())
+            a.showTablet(null); idle(); assertTrue(dark())
+        } finally { Th.light = false }
+        idle(); assertFalse(dark())
+    }
+
+    /** Pasar de una versión a la otra no cambia el color con el que se dibuja ni la pantalla completa. */
+    @Test fun elColorYLaPantallaCompletaSonLosMismos() {
+        val m = model(); val a = start().get(); m.settle()
+        fun page() = shadowOf(a.studio!!.web!!)
+        fun loaded() = page().webViewClient.onPageFinished(a.studio!!.web!!, FullStudio.START)
+        fun js() = page().lastEvaluatedJavascript
+        m.setColor(0x3366CC); m.fullscreen = true
+        a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
+        assertTrue(a.studio!!.immersive); assertNull("todavía está cargando", js())
+        loaded(); assertEquals("window.trazoEntrar&&trazoEntrar('#3366cc',true)", js())
+        // si la página se cierra sola y se vuelve a abrir, ya recuerda su color
+        a.studio!!.crash(); loaded(); assertEquals("window.trazoEntrar&&trazoEntrar('',true)", js())
+        // el botón de la página, y volver con otro color
+        val b = page().getJavascriptInterface("TrazoAndroid") as FullStudio.Bridge
+        b.setImmersive(false); idle(); assertFalse(m.fullscreen); assertFalse(a.studio!!.immersive)
+        b.color("#AA2233"); b.color("rojo"); b.color(null); b.modo("tablet"); idle()
+        assertFalse(a.isFull); assertEquals(0xAA2233, m.color); assertEquals(0xAA2233, m.rt.get { it.color })
+        // y otra vez allá, con la página ya abierta
+        m.setColor(0x000F0F); m.fullscreen = true; a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
+        assertEquals("window.trazoEntrar&&trazoEntrar('#000f0f',true)", js())
+    }
+
+    /** Al abrir la app en la versión completa, la página sigue con el último color que se usó en ella. */
+    @Test fun alAbrirEnLaCompletaNoLeCambiaElColor() {
+        val m = model(); m.setPref("modo", "completa"); m.setColor(0x3366CC); m.fullscreen = true
+        val a = start().get(); m.waitFor("la completa") { a.isFull }; idle()
+        val w = a.studio!!.web!!; shadowOf(w).webViewClient.onPageFinished(w, FullStudio.START)
+        assertEquals("window.trazoEntrar&&trazoEntrar('',true)", shadowOf(w).lastEvaluatedJavascript)
+    }
+
+    /** Quien solo tenía en pantalla completa la versión completa la sigue teniendo, ahora en las dos. */
+    @Test fun laPantallaCompletaDeAntesSeConserva() {
+        prefs.edit().putBoolean("web.imm", true).commit(); assertTrue(model().fullscreen)
+        prefs.edit().putBoolean("full", false).commit(); assertFalse("manda la que se eligió", model().fullscreen)
+    }
+
+    /** En pantalla completa, lo que el sistema abre encima (la cortina de avisos, un menú suyo) hace volver las barras: la página no se mueve. */
+    @Test fun loQueAbreElSistemaNoMueveLaPagina() {
+        val m = model(); val c = start().windowFocusChanged(true); val a = c.get(); m.settle()
+        a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
+        val root = a.studio!!.root
+        fun bars(px: Int, keys: Int = 0): Pair<Int, Int> {
+            val i = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px, 0, 0)).setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keys)).build()
+            root.dispatchApplyWindowInsets(i.toWindowInsets()!!); idle()
+            return root.paddingTop to root.paddingBottom
+        }
+        assertEquals("con las barras a la vista, se aparta de ellas", 48 to 0, bars(48))
+        (shadowOf(a.studio!!.web!!).getJavascriptInterface("TrazoAndroid") as FullStudio.Bridge).setImmersive(true); idle()
+        assertEquals(0 to 0, bars(0))
+        c.windowFocusChanged(false); idle(); assertEquals("con algo encima", 0 to 0, bars(48))
+        c.windowFocusChanged(true); idle(); assertEquals("el teclado sí la achica", 0 to 700, bars(0, 700))
     }
 
     /** En segundo plano, Android cierra la página para tener memoria: no se vuelve a abrir hasta que se vuelve. */

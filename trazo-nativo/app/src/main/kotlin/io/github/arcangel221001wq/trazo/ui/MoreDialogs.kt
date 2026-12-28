@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -43,8 +44,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,7 +72,9 @@ private fun typeface(k: String, bold: Boolean, italic: Boolean): Typeface {
     return Typeface.create(base, st)
 }
 
-private fun family(k: String) = when (k) { "serif" -> FontFamily.Serif; "mono" -> FontFamily.Monospace; "hand" -> FontFamily.Cursive; else -> FontFamily.SansSerif }
+/** Para mostrar un texto con la misma letra con la que se dibuja. */
+private fun family(k: String, bold: Boolean = false, italic: Boolean = false) = FontFamily(typeface(k, bold, italic))
+private val FAMILIES by lazy { FONTS.associate { (k, _) -> k to family(k) } }
 
 /** El texto como imagen del tamaño del dibujo, centrado. */
 fun renderText(text: String, w: Int, h: Int, sizePx: Float, font: String, bold: Boolean, italic: Boolean, align: String, rgb: Int): Bitmap {
@@ -112,25 +115,27 @@ fun AddTextDialog(m: AppModel, close: () -> Unit) {
             }
         }
     }
+    val letter = remember(font, bold, italic) { family(font, bold, italic) }
     val touch = remember { MutableInteractionSource() }
     val focused by touch.collectIsFocusedAsState()
-    Dlg("Agregar texto", close, width = 560.dp, actions = {
+    Dlg("Agregar texto", close, width = 560.dp, outside = text.isBlank(), actions = {
         Btn("Cancelar", onClick = close); Btn("Agregar", icon = "text", pri = true, enabled = text.isNotBlank(), onClick = add)
     }) {
         BasicTextField(text, { text = it.take(2000) },
-            Modifier.fillMaxWidth().semantics { contentDescription = "El texto" }.heightIn(min = 90.dp, max = 200.dp).fieldBox(focused),
+            Modifier.fillMaxWidth().semantics { contentDescription = "El texto" }.heightIn(min = 90.dp, max = 200.dp).fieldBox(focused).readyToType(),
             textStyle = TextStyle(color = rgbColor(m.color).let { if (it.luminanceish() < .12f && !Th.light) Th.ink else it }, fontSize = 22.sp,
-                fontFamily = family(font), fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+                fontFamily = letter,
                 textAlign = when (align) { "left" -> TextAlign.Start; "right" -> TextAlign.End; else -> TextAlign.Center }),
-            cursorBrush = SolidColor(Th.ac), interactionSource = touch) { field ->
-            Box(Modifier.padding(12.dp)) {
-                if (text.isEmpty()) Txt("Escribe aquí", Modifier.fillMaxWidth().clearAndSetSemantics {}, size = 22.sp, color = Th.mu,
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences), cursorBrush = SolidColor(Th.ac), interactionSource = touch) { field ->
+            // el texto usa todo el ancho del recuadro: así «Centro» y «Derecha» se ven donde van
+            Box(Modifier.padding(12.dp), propagateMinConstraints = true) {
+                if (text.isEmpty()) Txt("Escribe aquí", Modifier.fillMaxWidth().clearAndSetSemantics {}, size = 22.sp, color = Th.mu, font = letter,
                     align = when (align) { "left" -> TextAlign.Start; "right" -> TextAlign.End; else -> TextAlign.Center })
                 field()
             }
         }
         Para("Se pone en una capa nueva, con el color actual, y queda listo para moverlo y cambiarle el tamaño.", size = 12.5.sp)
-        Seg(FONTS, font) { font = it }
+        Seg(FONTS, font, font = FAMILIES::getValue) { font = it }
         Line {
             Toggle("Negrita", bold) { bold = it }
             Toggle("Cursiva", italic) { italic = it }
@@ -181,12 +186,12 @@ fun CanvasSizeDialog(m: AppModel, close: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("Ancho", Modifier.widthIn(min = 48.dp), color = Th.mu, size = 13.5.sp)
-                    Field(w, { v -> w = v.filter { it in '0'..'9' }.take(4); followW() }, "Ancho en píxeles", Modifier.width(90.dp), number = true)
+                    Field(w, { v -> w = v.filter { it in '0'..'9' }.take(4); followW() }, "Ancho en píxeles", Modifier.width(90.dp), KeyboardType.Number)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt("Alto", Modifier.widthIn(min = 48.dp), color = Th.mu, size = 13.5.sp)
-                    Field(h, { v -> h = v.filter { it in '0'..'9' }.take(4); followH() }, "Alto en píxeles", Modifier.width(90.dp), number = true)
+                    Field(h, { v -> h = v.filter { it in '0'..'9' }.take(4); followH() }, "Alto en píxeles", Modifier.width(90.dp), KeyboardType.Number)
                     Txt("px", color = Th.mu, size = 13.sp)
                 }
                 Txt("%.1f × %.1f cm a %d ppp".format(nw / d.dpi * 2.54f, nh / d.dpi * 2.54f, d.dpi.roundToInt()), size = 12.5.sp, color = Th.mu)

@@ -154,7 +154,7 @@ class PanHandler(private val m: AppModel) : PenHandler {
     override fun cancel() {}
 }
 
-/** Rotar vista: arrastrar alrededor del centro (se ajusta cada 15°). Sus datos los usa solo el hilo de dibujo. */
+/** Girar la vista: arrastrar alrededor del centro (se ajusta cada 15°). Sus datos los usa solo el hilo de dibujo. */
 class RotateHandler(private val m: AppModel) : PenHandler {
     private var a0 = 0f
     private var r0 = 0f
@@ -294,14 +294,17 @@ class TransformHandler(private val m: AppModel) : PenHandler {
         val q = s.xfQuad ?: return
         from = q.copyOf()
         a = s.toDoc(x, y)
-        val r = 24 * m.dp
         val side = s.turnSide(q)
         val h = TransformGeom.handles(q, m.eng?.screenM ?: Affine.I, m.dp, side)
-        fun near(i: Int) = hypot(x - h[i * 2], y - h[i * 2 + 1]) < r
-        // asa de giro, esquinas, bordes (en ese orden de prioridad)
-        if (near(8)) { drag = Drag.TURN; s.turning = side; return }
-        for (i in 0 until 4) if (near(i)) { drag = Drag.CORNER; k = i; return }
-        for (i in 0 until 4) if (near(4 + i)) { drag = Drag.EDGE; k = i; return }
+        // el asa más cercana (0 a 3 las esquinas, 4 a 7 los bordes, 8 la de girar); si el centro queda más cerca que ella, se mueve
+        fun far(i: Int) = hypot(x - h[i * 2], y - h[i * 2 + 1])
+        val i = (0..8).minBy(::far)
+        if (far(i) >= 24 * m.dp || far(i) >= hypot(x - (h[0] + h[4]) / 2, y - (h[1] + h[5]) / 2)) return
+        when {
+            i == 8 -> { drag = Drag.TURN; s.turning = side }
+            i >= 4 -> { drag = Drag.EDGE; k = i - 4 }
+            else -> { drag = Drag.CORNER; k = i }
+        }
     }
 
     override fun move(pts: List<PenPoint>, pred: List<PenPoint>?) {
@@ -312,11 +315,14 @@ class TransformHandler(private val m: AppModel) : PenHandler {
         val dx = (b.x - a.x).toFloat(); val dy = (b.y - a.y).toFloat()
         var q = q0.copyOf()
         fun shift(vararg corners: Int) { for (i in corners) { q[i * 2] += dx; q[i * 2 + 1] += dy } }
+        // la esquina o el borde se corre lo mismo que el lápiz: tomar el asa un poco al lado no la hace saltar
+        val j = (k + 1) % 4
         when (drag) {
             Drag.MOVE -> shift(0, 1, 2, 3)
             Drag.CORNER -> if (s.xfMode == "distort") shift(k)
-                else TransformGeom.scaleCorner(q0, q, k, b.x.toFloat(), b.y.toFloat(), uniform = s.xfMode == "uniform")
-            Drag.EDGE -> if (s.xfMode == "distort") shift(k, (k + 1) % 4) else TransformGeom.stretchEdge(q0, q, k, b.x.toFloat(), b.y.toFloat())
+                else TransformGeom.scaleCorner(q0, q, k, q0[k * 2] + dx, q0[k * 2 + 1] + dy, uniform = s.xfMode == "uniform")
+            Drag.EDGE -> if (s.xfMode == "distort") shift(k, j)
+                else TransformGeom.stretchEdge(q0, q, k, (q0[k * 2] + q0[j * 2]) / 2 + dx, (q0[k * 2 + 1] + q0[j * 2 + 1]) / 2 + dy)
             Drag.TURN -> {
                 val cx = (q0[0] + q0[2] + q0[4] + q0[6]) / 4; val cy = (q0[1] + q0[3] + q0[5] + q0[7]) / 4
                 q = TransformGeom.rotated(q0, snap((atan2(b.y - cy, b.x - cx) - atan2(a.y - cy, a.x - cx)).toFloat(), .035f))
@@ -343,10 +349,26 @@ object TransformGeom {
         return out
     }
 
-    /** Asas en pantalla: 4 esquinas, 4 medios de borde y el asa de giro, que sale por el borde [side] (18 números). */
+    /**
+     * Asas en pantalla: 4 esquinas, 4 medios de borde y el asa de giro, que sale por el borde [side] (18 números). Las de algo
+     * pequeño no se enciman: se separan de él hasta que el marco mide 80 dp, y en medio queda lugar para moverlo.
+     */
     fun handles(q: FloatArray, a: Affine, dp: Float, side: Int = 0): FloatArray {
         val out = FloatArray(18)
         for (i in 0 until 4) { out[i * 2] = a.mapX(q[i * 2], q[i * 2 + 1]); out[i * 2 + 1] = a.mapY(q[i * 2], q[i * 2 + 1]) }
+        // los lados del cuadro: u, de la esquina 0 a la 1; v, de la 0 a la 3 (el que no mide nada, a escuadra con el otro)
+        var ux = (out[2] - out[0] + out[4] - out[6]) / 2; var uy = (out[3] - out[1] + out[5] - out[7]) / 2
+        var vx = (out[6] - out[0] + out[4] - out[2]) / 2; var vy = (out[7] - out[1] + out[5] - out[3]) / 2
+        val lu = hypot(ux, uy); val lv = hypot(vx, vy)
+        if (lu < .01f && lv < .01f) { ux = 1f; uy = 0f; vx = 0f; vy = 1f }
+        else if (lu < .01f) { ux = vy / lv; uy = -vx / lv; vx /= lv; vy /= lv }
+        else if (lv < .01f) { ux /= lu; uy /= lu; vx = -uy; vy = ux }
+        else { ux /= lu; uy /= lu; vx /= lv; vy /= lv }
+        val pu = ((80 * dp - lu) / 2).coerceAtLeast(0f); val pv = ((80 * dp - lv) / 2).coerceAtLeast(0f)
+        for (i in 0 until 4) {
+            val su = if (i == 1 || i == 2) pu else -pu; val sv = if (i >= 2) pv else -pv
+            out[i * 2] += ux * su + vx * sv; out[i * 2 + 1] += uy * su + vy * sv
+        }
         for (i in 0 until 4) {
             val j = (i + 1) % 4
             out[8 + i * 2] = (out[i * 2] + out[j * 2]) / 2; out[9 + i * 2] = (out[i * 2 + 1] + out[j * 2 + 1]) / 2
@@ -372,7 +394,8 @@ object TransformGeom {
         val dx = px - ox; val dy = py - oy
         var su = (dx * ux + dy * uy) / (if (abs(ku) < 1e-3f) 1e-3f else ku)
         var sv = (dx * vx + dy * vy) / (if (abs(kv) < 1e-3f) 1e-3f else kv)
-        if (uniform) { val s = (su + sv) / 2; su = s; sv = s }
+        // sin deformar: lo que avanza sobre la diagonal (en algo delgado, el lado corto no lo hace crecer de golpe)
+        if (uniform) { val s = (dx * kx + dy * ky) / (kx * kx + ky * ky).coerceAtLeast(1e-6f); su = s; sv = s }
         su = su.coerceAtLeast(.01f); sv = sv.coerceAtLeast(.01f)
         for (i in 0 until 4) {
             val cx = q0[i * 2] - ox; val cy = q0[i * 2 + 1] - oy

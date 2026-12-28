@@ -23,6 +23,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -67,8 +68,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     private val pickBrushes = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.any(it, From.BRUSHES) } }
     private val pickTip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.tip(it, tipFor, false) } }
     private val takePic = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) photo?.let { opener.image(it, true, "Foto") } }
-    private val createProject = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> u?.let(::writeProject) }
-    private val createPsd = registerForActivityResult(ActivityResultContracts.CreateDocument("image/vnd.adobe.photoshop")) { u -> u?.let(::writePsd) }
+    private val createProject = registerForActivityResult(ActivityResultContracts.CreateDocument(plainType(".trazo"))) { u -> u?.let(::writeProject) }
+    private val createPsd = registerForActivityResult(ActivityResultContracts.CreateDocument(plainType(".psd"))) { u -> u?.let(::writePsd) }
 
     /** Lo que eligió la página de la versión completa. */
     private var webPick: ((Array<Uri>?) -> Unit)? = null
@@ -109,11 +110,16 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
                 }
             }
             App(m, this)
+            // la hora y la batería se leen también sobre la interfaz clara (la versión completa es siempre oscura)
+            val light = Th.light && !fullShown
+            LaunchedEffect(light) {
+                WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+            }
         }
         nativeView = content.getChildAt(0)
         onBackPressedDispatcher.addCallback(this, webBack)
         // se abre en la versión que se usó la última vez
-        if (m.pref("modo", "tablet") == "completa") showFull(null)
+        if (m.pref("modo", "tablet") == "completa") showFull(null, null)
         // (al volver desde «recientes» Android repite el pedido con que se abrió la app: ese archivo ya se importó)
         if (savedInstanceState == null) { if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleIntent(intent) }
         // Android cerró la app mientras estaba en segundo plano: se vuelve al dibujo
@@ -153,7 +159,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
         // las barras del sistema vuelven solas al abrir el teclado o un diálogo
-        if (if (isFull) studio?.immersive == true else m.fullscreen) applyFullscreen(true)
+        if (m.fullscreen) applyFullscreen(true)
+        studio?.let { ViewCompat.requestApplyInsets(it.root) }
         applyHwAccel(m.hwAccel)
     }
 
@@ -206,8 +213,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         override fun handleOnBackPressed() { val st = studio; if (st == null) moveTaskToBack(true) else st.back { moveTaskToBack(true) } }
     }
 
-    /** Muestra la versión completa; [carry] es un archivo (y su nombre) que se le pasa al abrirse. */
-    private fun showFull(carry: Pair<File, String>?) {
+    /** Muestra la versión completa; [carry] es un archivo (y su nombre) que se le pasa al abrirse, y [color], el que se estaba usando. */
+    private fun showFull(carry: Pair<File, String>?, color: Int? = m.color) {
         // (Android recreó la actividad mientras se guardaba el dibujo, que queda en la galería)
         if (isDestroyed) { carry?.first?.delete(); return }
         val st = studio ?: openStudio()
@@ -221,7 +228,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         fullShown = true
         webBack.isEnabled = true
         m.setPref("modo", "completa")
-        applyFullscreen(st.immersive)
+        applyFullscreen(m.fullscreen)
+        st.enter(color)
         ViewCompat.requestApplyInsets(st.root)
         if (carry != null) st.receive(carry.first, carry.second)
     }
@@ -317,7 +325,9 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         }
     }
 
-    override fun webImmersive(on: Boolean) { if (isFull) applyFullscreen(on) }
+    // la pantalla completa y el color son los mismos en las dos versiones
+    override fun webImmersive(on: Boolean) { m.fullscreen = on; applyFullscreen(on) }
+    override fun webColor(rgb: Int) = m.setColor(rgb)
 
     override fun pickForWeb(mimes: Array<String>, multiple: Boolean, done: (Array<Uri>?) -> Unit) {
         picked(emptyList())
@@ -333,6 +343,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     // ---------- la pantalla ----------
 
     override fun applyFullscreen(on: Boolean) {
+        studio?.immersive = on
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -436,7 +447,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
 
     override fun exportImage(jpg: Boolean) {
         val d = m.doc ?: return
-        export("Exportando…", "No se pudo exportar la imagen", { m.store.exportToGallery(d.name, jpg) }) { m.say("Imagen guardada en Imágenes/Trazo") }
+        export("Exportando…", "No se pudo exportar la imagen", { m.store.exportToGallery(d.name, jpg) }) { m.say("Imagen guardada en Imágenes › Trazo") }
     }
 
     override fun shareImage() {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -94,7 +98,8 @@ fun Popovers(m: AppModel, act: Actions) {
     val tear = p in s.pinnable
     var off by remember(p) { mutableStateOf(Offset.Zero) }
     val area = remember { arrayOfNulls<LayoutCoordinates>(2) }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { area[0] = it }.padding(top = 54.dp, start = 8.dp, end = 8.dp, bottom = 8.dp),
+    // con el teclado abierto se achica, para que no lo tape
+    Box(Modifier.fillMaxSize().onGloballyPositioned { area[0] = it }.imePadding().padding(top = 54.dp, start = 8.dp, end = 8.dp, bottom = 8.dp),
         contentAlignment = if (right) Alignment.TopEnd else Alignment.TopStart) {
         // dónde está sin lo arrastrado (lo arrastrado se suma al soltar: así no depende de que ya se haya dibujado)
         Box(Modifier.onGloballyPositioned { area[1] = it }.offset { IntOffset(off.x.roundToInt(), off.y.roundToInt()) }
@@ -523,25 +528,36 @@ private fun Swatches(cs: List<Int>, perRow: Int, round: Boolean = false, onHold:
     }
 }
 
-/** HSV que sigue al color de la app, pero conserva el tono cuando el color es gris. */
-@Composable
-private fun rememberHsv(m: AppModel): FloatArray {
-    val st = remember { floatArrayOf(0f, 0f, 0f, -1f) }
-    val c = m.color
-    if (st[3].toInt() != c) {
-        val h = hsvOf(c)
-        if (h[1] > .001f && h[2] > .001f) st[0] = h[0]
-        if (h[2] > .001f) st[1] = h[1]
-        st[2] = h[2]; st[3] = c.toFloat()
+/** Tono, saturación y brillo del color de la app: lo siguen si cambia por otro lado, pero se acuerdan del tono cuando es gris. */
+@Stable
+private class Hsv(private val m: AppModel) {
+    var h by mutableFloatStateOf(0f)
+        private set
+    var s by mutableFloatStateOf(0f)
+        private set
+    var v by mutableFloatStateOf(0f)
+        private set
+    /** El color del que salieron. */
+    private var of by mutableIntStateOf(-1)
+
+    fun follow(c: Int) {
+        if (of == c) return
+        of = c
+        val x = hsvOf(c)
+        if (x[1] > .001f && x[2] > .001f) h = x[0]
+        if (x[2] > .001f) s = x[1]
+        v = x[2]
     }
-    return st
+
+    fun set(h: Float = this.h, s: Float = this.s, v: Float = this.v, end: Boolean = false) {
+        this.h = h; this.s = s; this.v = v
+        val c = rgbOf(h, s, v); of = c
+        m.setColor(c, recentToo = end)
+    }
 }
 
-private fun setHsv(m: AppModel, hsv: FloatArray, h: Float = hsv[0], s: Float = hsv[1], v: Float = hsv[2], end: Boolean = false) {
-    hsv[0] = h; hsv[1] = s; hsv[2] = v
-    val c = rgbOf(h, s, v); hsv[3] = c.toFloat()
-    m.setColor(c, recentToo = end)
-}
+@Composable
+private fun rememberHsv(m: AppModel): Hsv = remember(m) { Hsv(m) }.also { it.follow(m.color) }
 
 /** Disco: anillo de tono afuera y cuadrado de saturación y brillo adentro. */
 @Composable
@@ -557,33 +573,32 @@ private fun DiscPicker(m: AppModel, diam: Dp = 260.dp) {
                 if (start) zone = if (d > R - ring - 6) 1 else 2
                 if (zone == 1) {
                     val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
-                    setHsv(m, hsv, h = (a + 360f) % 360f, end = end)
+                    hsv.set(h = (a + 360f) % 360f, end = end)
                 } else {
                     val half = (R - ring - 8) / 1.4142f
                     val s = ((p.x - (cx - half)) / (2 * half)).coerceIn(0f, 1f); val v = 1f - ((p.y - (cy - half)) / (2 * half)).coerceIn(0f, 1f)
-                    setHsv(m, hsv, s = s, v = v, end = end)
+                    hsv.set(s = s, v = v, end = end)
                 }
             }
-            detectDragGestures(onDragStart = { at(it, false, true) }, onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ -> at(c.position, false, false) }
+            detectDragGestures(onDragStart = { at(it, false, true) }, onDragEnd = { hsv.set(end = true) }) { c, _ -> at(c.position, false, false) }
         }.pointerInput(Unit) {
             detectTapGestures { p ->
                 val cx = size.width / 2f; val cy = size.height / 2f; val R = size.width / 2f; val ring = R * .2f
-                if (hypot(p.x - cx, p.y - cy) > R - ring - 6) { val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat(); setHsv(m, hsv, h = (a + 360f) % 360f, end = true) }
-                else { val half = (R - ring - 8) / 1.4142f; setHsv(m, hsv, s = ((p.x - (cx - half)) / (2 * half)).coerceIn(0f, 1f), v = 1f - ((p.y - (cy - half)) / (2 * half)).coerceIn(0f, 1f), end = true) }
+                if (hypot(p.x - cx, p.y - cy) > R - ring - 6) { val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat(); hsv.set(h = (a + 360f) % 360f, end = true) }
+                else { val half = (R - ring - 8) / 1.4142f; hsv.set(s = ((p.x - (cx - half)) / (2 * half)).coerceIn(0f, 1f), v = 1f - ((p.y - (cy - half)) / (2 * half)).coerceIn(0f, 1f), end = true) }
             }
         }) {
-            @Suppress("UNUSED_EXPRESSION") m.color
             val cx = size.width / 2; val cy = size.height / 2; val R = size.width / 2; val ring = R * .2f
             drawCircle(Brush.sweepGradient(List(13) { rgbColor(rgbOf(it * 30f, 1f, 1f)) }, Offset(cx, cy)), R - ring / 2, Offset(cx, cy), style = Stroke(ring))
             val half = (R - ring - 8) / 1.4142f
             val tl = Offset(cx - half, cy - half); val sz = Size(2 * half, 2 * half)
-            drawRect(rgbColor(rgbOf(hsv[0], 1f, 1f)), tl, sz)
+            drawRect(rgbColor(rgbOf(hsv.h, 1f, 1f)), tl, sz)
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), tl.x, tl.x + sz.width), tl, sz)
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), tl.y, tl.y + sz.height), tl, sz)
-            val a = Math.toRadians(hsv[0].toDouble())
+            val a = Math.toRadians(hsv.h.toDouble())
             val hx = cx + cos(a).toFloat() * (R - ring / 2); val hy = cy + sin(a).toFloat() * (R - ring / 2)
             drawCircle(Color.White, ring * .42f, Offset(hx, hy), style = Stroke(3f * density))
-            val sx = tl.x + hsv[1] * sz.width; val sy = tl.y + (1 - hsv[2]) * sz.height
+            val sx = tl.x + hsv.s * sz.width; val sy = tl.y + (1 - hsv.v) * sz.height
             drawCircle(Color.Black.copy(alpha = .5f), 9f * density, Offset(sx, sy), style = Stroke(4f * density))
             drawCircle(Color.White, 9f * density, Offset(sx, sy), style = Stroke(2.2f * density))
         }
@@ -598,35 +613,34 @@ private val HUES = List(7) { rgbColor(rgbOf(it * 60f, 1f, 1f)) }
 
 /** Tono, saturación y brillo; la pista de cada uno enseña hacia dónde va el color. */
 @Composable
-private fun HsvRows(m: AppModel, hsv: FloatArray) {
-    val (h, s, v) = hsv
-    Row2("Tono", h / 360f, "${h.roundToInt()}°", LABEL, HUES) { setHsv(m, hsv, h = it * 359.9f) }
-    Row2("Saturación", s, "${(s * 100).roundToInt()} %", LABEL, listOf(rgbColor(rgbOf(h, 0f, v)), rgbColor(rgbOf(h, 1f, v)))) { setHsv(m, hsv, s = it) }
-    BrightRow(m, hsv)
+private fun HsvRows(hsv: Hsv) {
+    val h = hsv.h; val s = hsv.s; val v = hsv.v
+    Row2("Tono", h / 360f, "${h.roundToInt()}°", LABEL, HUES) { hsv.set(h = it * 359.9f) }
+    Row2("Saturación", s, "${(s * 100).roundToInt()} %", LABEL, listOf(rgbColor(rgbOf(h, 0f, v)), rgbColor(rgbOf(h, 1f, v)))) { hsv.set(s = it) }
+    BrightRow(hsv)
 }
 
 @Composable
-private fun BrightRow(m: AppModel, hsv: FloatArray) =
-    Row2("Brillo", hsv[2], "${(hsv[2] * 100).roundToInt()} %", LABEL, listOf(Color.Black, rgbColor(rgbOf(hsv[0], hsv[1], 1f)))) { setHsv(m, hsv, v = it) }
+private fun BrightRow(hsv: Hsv) =
+    Row2("Brillo", hsv.v, "${(hsv.v * 100).roundToInt()} %", LABEL, listOf(Color.Black, rgbColor(rgbOf(hsv.h, hsv.s, 1f)))) { hsv.set(v = it) }
 
 /** Clásico: cuadrado grande y deslizadores de tono, saturación y brillo. */
 @Composable
 private fun ClassicPicker(m: AppModel) {
     val hsv = rememberHsv(m)
     Canvas(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(8.dp)).drawnPicker("Cuadro de color").pointerInput(Unit) {
-        detectDragGestures(onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ ->
-            setHsv(m, hsv, s = (c.position.x / size.width).coerceIn(0f, 1f), v = 1f - (c.position.y / size.height).coerceIn(0f, 1f))
+        detectDragGestures(onDragEnd = { hsv.set(end = true) }) { c, _ ->
+            hsv.set(s = (c.position.x / size.width).coerceIn(0f, 1f), v = 1f - (c.position.y / size.height).coerceIn(0f, 1f))
         }
-    }.pointerInput(Unit) { detectTapGestures { p -> setHsv(m, hsv, s = (p.x / size.width).coerceIn(0f, 1f), v = 1f - (p.y / size.height).coerceIn(0f, 1f), end = true) } }) {
-        @Suppress("UNUSED_EXPRESSION") m.color
-        drawRect(rgbColor(rgbOf(hsv[0], 1f, 1f)))
+    }.pointerInput(Unit) { detectTapGestures { p -> hsv.set(s = (p.x / size.width).coerceIn(0f, 1f), v = 1f - (p.y / size.height).coerceIn(0f, 1f), end = true) } }) {
+        drawRect(rgbColor(rgbOf(hsv.h, 1f, 1f)))
         drawRect(Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0f))))
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-        val p = Offset(hsv[1] * size.width, (1 - hsv[2]) * size.height)
+        val p = Offset(hsv.s * size.width, (1 - hsv.v) * size.height)
         drawCircle(Color.Black.copy(alpha = .5f), 9f * density, p, style = Stroke(4f * density))
         drawCircle(Color.White, 9f * density, p, style = Stroke(2.2f * density))
     }
-    Column { HsvRows(m, hsv) }
+    Column { HsvRows(hsv) }
 }
 
 /** Armonía: el color y sus compañeros según una regla. */
@@ -639,32 +653,31 @@ private fun HarmonyPicker(m: AppModel) {
         fun pickAt(p: Offset, size: IntSize) {
             val cx = size.width / 2f; val cy = size.height / 2f
             val a = Math.toDegrees(atan2(p.y - cy, p.x - cx).toDouble()).toFloat()
-            setHsv(m, hsv, h = (a + 360f) % 360f, s = (hypot(p.x - cx, p.y - cy) / cx).coerceIn(0f, 1f))
+            hsv.set(h = (a + 360f) % 360f, s = (hypot(p.x - cx, p.y - cy) / cx).coerceIn(0f, 1f))
         }
         Canvas(Modifier.size(240.dp).drawnPicker("Rueda de armonía").pointerInput(Unit) {
             fun at(p: Offset) = pickAt(p, size)
-            detectDragGestures(onDragEnd = { setHsv(m, hsv, end = true) }) { c, _ -> at(c.position) }
-        }.pointerInput(Unit) { detectTapGestures { pickAt(it, size); setHsv(m, hsv, end = true) } }) {
-            @Suppress("UNUSED_EXPRESSION") m.color
+            detectDragGestures(onDragEnd = { hsv.set(end = true) }) { c, _ -> at(c.position) }
+        }.pointerInput(Unit) { detectTapGestures { pickAt(it, size); hsv.set(end = true) } }) {
             val c = Offset(size.width / 2, size.height / 2); val R = size.width / 2
             drawCircle(Brush.sweepGradient(List(13) { rgbColor(rgbOf(it * 30f, 1f, 1f)) }, c), R, c)
             drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), c, R), R, c)
-            drawCircle(Color.Black.copy(alpha = 1f - hsv[2]), R, c)
+            drawCircle(Color.Black.copy(alpha = 1f - hsv.v), R, c)
             fun dot(h: Float, big: Boolean) {
-                val a = Math.toRadians(h.toDouble()); val r = hsv[1] * R
+                val a = Math.toRadians(h.toDouble()); val r = hsv.s * R
                 val p = Offset(c.x + cos(a).toFloat() * r, c.y + sin(a).toFloat() * r)
-                drawCircle(rgbColor(rgbOf(h, hsv[1], hsv[2])), (if (big) 12f else 9f) * density, p)
+                drawCircle(rgbColor(rgbOf(h, hsv.s, hsv.v)), (if (big) 12f else 9f) * density, p)
                 drawCircle(Color.White, (if (big) 12f else 9f) * density, p, style = Stroke(2.5f * density))
             }
-            for (o in offs) dot(hsv[0] + o, false)
-            dot(hsv[0], true)
+            for (o in offs) dot(hsv.h + o, false)
+            dot(hsv.h, true)
         }
     }
-    BrightRow(m, hsv)
+    BrightRow(hsv)
     HarmonyMode(mode) { mode = it; m.setPref("harm", it) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (h in listOf(0f) + offs) {
-            val c = rgbOf(hsv[0] + h, hsv[1], hsv[2])
+            val c = rgbOf(hsv.h + h, hsv.s, hsv.v)
             Box(Modifier.size(52.dp, 40.dp).clip(Th.r8).background(rgbColor(c)).border(1.dp, Th.mu.copy(alpha = .45f), Th.r8)
                 .semantics { contentDescription = "Color ${Store.hex(c).uppercase()}" }.tap { m.setColor(c, true) })
         }
@@ -696,7 +709,7 @@ private fun HarmonyMode(mode: String, onSelect: (String) -> Unit) {
 private fun ValuePicker(m: AppModel) {
     val hsv = rememberHsv(m)
     val c = m.color
-    Column { HsvRows(m, hsv) }
+    Column { HsvRows(hsv) }
     val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
     /** Un canal: su pista va de nada a todo, con los otros dos como están. */
     @Composable fun channel(name: String, now: Int, shift: Int) {
@@ -704,12 +717,13 @@ private fun ValuePicker(m: AppModel) {
         Row2(name, now / 255f, "$now", LABEL, listOf(rgbColor(rest), rgbColor(rest or (255 shl shift)))) { m.setColor(rest or ((it * 255).roundToInt() shl shift)) }
     }
     Column { channel("Rojo", r, 16); channel("Verde", g, 8); channel("Azul", b, 0) }
-    var hex by remember(c) { mutableStateOf(Store.hex(c).drop(1).uppercase()) }
+    val code = Store.hex(c).drop(1).uppercase()
+    var hex by remember(c) { mutableStateOf(code) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt("Código  #", color = Th.mu, size = 13.5.sp)
-        // se puede pegar con «#»; lo que no es un dígito no entra
+        // se puede pegar con «#»; lo que no es un dígito no entra, y si se deja a medias vuelve el del color
         Field(hex, { v -> hex = v.filter { it in "0123456789abcdefABCDEF" }.take(6); if (hex.length == 6) m.setColor(hex.toInt(16), true) },
-            "Código hexadecimal del color", Modifier.width(120.dp))
+            "Código hexadecimal del color", Modifier.width(120.dp).onFocusChanged { if (!it.hasFocus) hex = code }, KeyboardType.Ascii)
     }
 }
 

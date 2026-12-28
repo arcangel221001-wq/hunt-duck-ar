@@ -10,10 +10,10 @@ object Tools {
     val all = listOf(
         ToolDef("pincel", "Pincel", "brush"), ToolDef("pluma", "Pluma G", "nib"), ToolDef("lapiz", "Lápiz", "pencil"),
         ToolDef("rotulador", "Rotulador", "marker"), ToolDef("aero", "Aerógrafo", "air"), ToolDef("borrador", "Borrador", "eraser"),
-        ToolDef("dedo", "Dedo", "smudge"), ToolDef("cubeta", "Bote de pintura", "bucket"), ToolDef("gotero", "Cuentagotas", "picker"),
+        ToolDef("dedo", "Difuminar", "smudge"), ToolDef("cubeta", "Bote de pintura", "bucket"), ToolDef("gotero", "Cuentagotas", "picker"),
         ToolDef("vertices", "Vértices", "vtx"), ToolDef("frect", "Rectángulo", "frect"), ToolDef("fell", "Elipse", "fell"),
         ToolDef("flinea", "Línea", "fline"), ToolDef("fpoli", "Polígono", "fpoli"),
-        ToolDef("mano", "Mano", "hand"), ToolDef("rotvista", "Rotar vista", "rotview"), ToolDef("zoom", "Zoom", "zoom"),
+        ToolDef("mano", "Mano", "hand"), ToolDef("rotvista", "Girar la vista", "rotview"), ToolDef("zoom", "Zoom", "zoom"),
     )
     private val byId = all.associateBy { it.id }
     fun def(id: String) = byId[id] ?: all[1]

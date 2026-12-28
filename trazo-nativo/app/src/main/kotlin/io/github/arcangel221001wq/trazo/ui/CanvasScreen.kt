@@ -7,8 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -90,6 +95,7 @@ import io.github.arcangel221001wq.trazo.TransformGeom
 import io.github.arcangel221001wq.trazo.engine.*
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -119,6 +125,7 @@ interface Actions {
 /** Dónde está el lienzo en la ventana (para abrir la rueda donde se tocó). */
 object StageBox { var x = 0f; var y = 0f; var w = 0f; var h = 0f }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun App(m: AppModel, act: Actions) {
     // dónde no tapan las barras (para encajar el lienzo en la pantalla)
@@ -133,7 +140,9 @@ fun App(m: AppModel, act: Actions) {
             maxOf(if (s.rightHand) side else 0f, right * d), 0f)
     }
     // la interfaz está en español: aunque el sistema se lea de derecha a izquierda, cada barra queda en su lado
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { HintBox { Box(Modifier.fillMaxSize().background(Th.bg)) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalFullscreen provides m.fullscreen,
+        LocalTextSelectionColors provides TextSelectionColors(Th.ac, Th.ac.copy(alpha = .4f)),
+        LocalBringIntoViewSpec provides remember(d) { ClearOfFade(28 * d) }) { HintBox { Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
             if (m.screen == Screen.CANVAS) CanvasScreen(m, act) else Home(m, act)
@@ -218,7 +227,9 @@ fun Wordmark(size: Dp = 24.dp, text: Boolean = true, fontSize: TextUnit = 20.sp)
 @Composable
 fun CanvasScreen(m: AppModel, act: Actions) {
     val s = m.studio
-    Box(Modifier.fillMaxSize().background(Th.st).onGloballyPositioned {
+    val stage = Th.st
+    LaunchedEffect(stage) { m.paintStage(stage.toArgb() and 0xFFFFFF) }
+    Box(Modifier.fillMaxSize().background(stage).onGloballyPositioned {
         val p = it.positionInRoot(); StageBox.x = p.x; StageBox.y = p.y; StageBox.w = it.size.width.toFloat(); StageBox.h = it.size.height.toFloat()
         s.areaW = it.size.width / m.dp; s.areaH = it.size.height / m.dp
     }) {
@@ -541,6 +552,12 @@ fun CanvasOverlays(m: AppModel) {
             val side = s.turnSide(q)
             val h = TransformGeom.handles(q, a, dpx, side)
             val outline = Path().apply { moveTo(h[0], h[1]); lineTo(h[2], h[3]); lineTo(h[4], h[5]); lineTo(h[6], h[7]); close() }
+            // lo pequeño lleva las asas separadas: su borde de verdad va adentro, más fino
+            if ((0 until 4).any { hypot(h[it * 2] - a.mapX(q[it * 2], q[it * 2 + 1]), h[it * 2 + 1] - a.mapY(q[it * 2], q[it * 2 + 1])) > 1f }) {
+                val real = Path().apply { for (i in 0 until 4) { val x = a.mapX(q[i * 2], q[i * 2 + 1]); val y = a.mapY(q[i * 2], q[i * 2 + 1]); if (i == 0) moveTo(x, y) else lineTo(x, y) }; close() }
+                drawPath(real, Color.White.copy(alpha = .6f), style = Stroke(1.6f * dpx))
+                drawPath(real, Th.blue.copy(alpha = .8f), style = Stroke(.8f * dpx))
+            }
             drawPath(outline, Color.Black.copy(alpha = .5f), style = Stroke(3f * dpx))
             drawPath(outline, Th.blue, style = Stroke(1.6f * dpx))
             drawLine(Th.blue, Offset(h[8 + side * 2], h[9 + side * 2]), Offset(h[16], h[17]), 1.6f * dpx)

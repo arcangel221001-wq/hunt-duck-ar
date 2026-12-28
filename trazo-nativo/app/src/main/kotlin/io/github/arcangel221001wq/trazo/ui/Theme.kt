@@ -1,5 +1,10 @@
 package io.github.arcangel221001wq.trazo.ui
 
+import android.os.Build
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -9,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -43,18 +50,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +72,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -93,7 +105,11 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -106,10 +122,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -123,12 +143,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -169,9 +192,9 @@ fun rgbColor(c: Int) = Color(0xFF000000 or (c.toLong() and 0xFFFFFF))
 @Composable
 fun Txt(
     text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, color: Color = Th.ink, weight: FontWeight = FontWeight.Normal,
-    lines: Int = 1, fit: Boolean = false, align: TextAlign = TextAlign.Unspecified,
+    lines: Int = 1, fit: Boolean = false, align: TextAlign = TextAlign.Unspecified, font: FontFamily? = null,
 ) {
-    BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, lineHeight = size * 1.3f, textAlign = align),
+    BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, fontFamily = font, lineHeight = size * 1.3f, textAlign = align),
         maxLines = if (fit && ' ' in text) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis, autoSize = if (fit) Shrink(size) else null)
 }
 
@@ -388,6 +411,24 @@ private fun Modifier.fadeEnds(at: ScrollState, tall: Boolean = false) = graphics
     val a = minOf(w, at.value.toFloat()); val b = minOf(w, (at.maxValue - at.value).toFloat())
     if (a > 0f) fade(0f, a - w, a)
     if (b > 0f) fade(r - w, r + w - b, r - b)
+}
+
+/**
+ * Lo que se trae a la vista (el campo donde se escribe, o lo que se recorre con un teclado) queda fuera de lo que se desvanece. Lo que ya
+ * se ve entero no se mueve: si no, la lista no seguiría a un campo del final cuando el teclado la achica.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+class ClearOfFade(private val fade: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        if (offset >= 0f && offset + size <= containerSize) return 0f
+        val gap = minOf(fade, (containerSize - size) / 2).coerceAtLeast(0f)
+        val before = offset - gap; val after = offset + size + gap - containerSize
+        return when {
+            before >= 0f && after <= 0f || before < 0f && after > 0f -> 0f
+            abs(before) < abs(after) -> before
+            else -> after
+        }
+    }
 }
 
 /** Controles en una fila, centrados a lo alto; los que no caben pasan a la de abajo. */
@@ -621,34 +662,61 @@ fun Switch(on: Boolean, width: Dp = 40.dp) {
     }
 }
 
-/** Control segmentado: una opción de varias, la elegida en naranja. */
+/** Control segmentado: una opción de varias, la elegida en naranja. Con [font], cada una con su letra. */
 @Composable
-fun Seg(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+fun Seg(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, font: ((String) -> FontFamily)? = null, onSelect: (String) -> Unit) {
     Line(modifier.clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10).padding(3.dp).selectableGroup(), gap = 2.dp) {
         for ((k, label) in options) {
             val on = k == selected
             Box(Modifier.heightIn(min = 36.dp).clip(Th.r8).background(if (on) Th.ac else Color.Transparent).pick(on) { onSelect(k) }.padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center) { Txt(label, size = 13.5.sp, color = if (on) Th.onAc else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+                contentAlignment = Alignment.Center) { Txt(label, size = 13.5.sp, color = if (on) Th.onAc else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, font = font?.invoke(k)) }
         }
     }
 }
 
-/** Campo de texto de una línea; [name] dice qué se escribe (para el lector de pantalla). */
+/**
+ * Campo de texto de una línea; [name] dice qué se escribe (para el lector de pantalla) y [keys], con qué teclado (Ascii: un código). La tecla ✓
+ * llama a [onDone] y cierra el teclado. Al entrar en un número, en un código o en un campo [ready] (el que se abre con el teclado a la vista)
+ * queda todo elegido: lo que se escribe reemplaza lo que había.
+ */
 @Composable
 fun Field(
-    value: String, onChange: (String) -> Unit, name: String, modifier: Modifier = Modifier, number: Boolean = false, size: TextUnit = 14.sp,
-    onDone: (() -> Unit)? = null,
+    value: String, onChange: (String) -> Unit, name: String, modifier: Modifier = Modifier, keys: KeyboardType = KeyboardType.Text,
+    ready: Boolean = false, onDone: (() -> Unit)? = null,
 ) {
     val touch = remember { MutableInteractionSource() }
     val focused by touch.collectIsFocusedAsState()
+    // el texto lo manda [value] (quien usa el campo puede filtrar lo que se escribe); de aquí salen el cursor y lo elegido
+    var edit by remember { mutableStateOf(TextFieldValue(value)) }
+    var last by remember(value) { mutableStateOf(value) }
+    if (ready || keys != KeyboardType.Text) LaunchedEffect(focused) { if (focused) edit = TextFieldValue(value, TextRange(0, value.length)) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
-        value, onChange, modifier.semantics { contentDescription = name }.heightIn(min = 40.dp).fieldBox(focused),
-        singleLine = true, textStyle = TextStyle(color = Th.ink, fontSize = size), cursorBrush = SolidColor(Th.ac), interactionSource = touch,
-        keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text, imeAction = ImeAction.Done),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
+        edit.copy(text = value), { edit = it; if (it.text != last) { last = it.text; onChange(it.text) } },
+        modifier.semantics { contentDescription = name }.heightIn(min = 40.dp).fieldBox(focused).readyToType(ready),
+        singleLine = true, textStyle = TextStyle(color = Th.ink, fontSize = 14.sp), cursorBrush = SolidColor(Th.ac), interactionSource = touch,
+        keyboardOptions = KeyboardOptions(
+            when (keys) { KeyboardType.Text -> KeyboardCapitalization.Sentences; KeyboardType.Ascii -> KeyboardCapitalization.Characters; else -> KeyboardCapitalization.Unspecified },
+            autoCorrectEnabled = if (keys == KeyboardType.Ascii) false else null, keyboardType = keys, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone?.invoke(); focus.clearFocus(); keyboard?.hide() }),
         // el margen va por dentro: todo el recuadro abre el teclado, no solo el renglón
         decorationBox = { text -> Box(Modifier.padding(horizontal = 11.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) { text() } },
     )
+}
+
+/** El campo se abre listo para escribir, con el cursor puesto y el teclado a la vista (sale cuando la ventana del cuadro ya está adelante). */
+@Composable
+fun Modifier.readyToType(on: Boolean = true): Modifier {
+    if (!on) return this
+    val me = remember { FocusRequester() }
+    val window = LocalWindowInfo.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        withTimeoutOrNull(700) { snapshotFlow { window.isWindowFocused }.first { it } }
+        me.requestFocus(); keyboard?.show()
+    }
+    return focusRequester(me)
 }
 
 /** El recuadro de lo que se escribe. */
@@ -705,6 +773,7 @@ fun Menu(onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composabl
     val d = LocalDensity.current
     val at = remember(d) { with(d) { MenuPosition(5.dp.roundToPx(), 8.dp.roundToPx()) } }
     Popup(popupPositionProvider = at, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
+        KeepFullscreen()
         val shape = RoundedCornerShape(14.dp)
         Column(Modifier.shadow(16.dp, shape).clip(shape).background(Th.pn).border(1.dp, Th.ln, shape).then(modifier), content = content)
     }
@@ -725,10 +794,40 @@ internal class MenuPosition(private val gap: Int, private val edge: Int) : Popup
     }
 }
 
-/** Diálogo con título, contenido y botones (a la derecha, el principal). */
+/** Pantalla completa: las barras del sistema están escondidas. */
+val LocalFullscreen = staticCompositionLocalOf { false }
+
+/** La ventana de un cuadro o de un menú también esconde las barras del sistema: si no, vuelven mientras está abierta y todo lo de atrás salta. */
 @Composable
-fun Dlg(title: String, onClose: () -> Unit, width: Dp = 440.dp, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+private fun KeepFullscreen() {
+    val view = LocalView.current
+    if (LocalFullscreen.current) DisposableEffect(view) {
+        val root = view.rootView
+        if (Build.VERSION.SDK_INT >= 30) root.windowInsetsController?.run {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsets.Type.systemBars())
+        } else @Suppress("DEPRECATION") {
+            root.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+        onDispose { }
+    }
+}
+
+/**
+ * Diálogo con título, contenido y botones (a la derecha, el principal). Sin [outside], tocar afuera no lo cierra: para no perder por un roce
+ * lo que se escribió.
+ */
+@Composable
+fun Dlg(
+    title: String, onClose: () -> Unit, width: Dp = 440.dp, outside: Boolean = true, actions: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = outside)) {
+        // con el teclado abierto, la ventana se achica y el contenido se desliza: los botones quedan siempre a la vista (los cuadros de Android,
+        // si no, se corren hacia arriba y el teclado los tapa)
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(window) { @Suppress("DEPRECATION") window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); onDispose { } }
+        KeepFullscreen()
         HintBox {
             Column(
                 Modifier.padding(20.dp).widthIn(max = width).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Th.bg).border(1.dp, Th.ln, RoundedCornerShape(16.dp))

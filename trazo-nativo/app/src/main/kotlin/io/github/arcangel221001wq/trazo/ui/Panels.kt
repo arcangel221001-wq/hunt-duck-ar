@@ -12,12 +12,18 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -32,12 +38,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -145,6 +153,14 @@ fun fitBox(b: PanelBox, fold: Boolean, w: Float, h: Float, minH: Float): PanelBo
     return PanelBox(cl(b.x, 0f, w - pw), cl(b.y, PANEL_TOP - 4f, h - 4f - ph), pw, ph)
 }
 
+/** Con el teclado abierto ([keys]: cuánto tapa de abajo), el panel donde se escribe sube y, si aun así no entra, se achica. */
+fun aboveKeys(b: PanelBox, h: Float, keys: Float): PanelBox {
+    val end = h - keys - 4f
+    if (keys <= 0f || b.b <= end) return b
+    val ph = min(b.h, max(PANEL_HEAD, end - PANEL_TOP + 4f))
+    return PanelBox(b.x, max(PANEL_TOP - 4f, end - ph), b.w, ph)
+}
+
 /** Los bordes a los que se pega un panel: los costados, la barra lateral y los bordes de los otros paneles. */
 private class Guides(others: Collection<PanelBox>, w: Float, h: Float, sideLeft: Boolean) {
     val left = arrayListOf(8f).apply { if (sideLeft) add(SIDE_W + 8f); others.forEach { add(it.x); add(it.r + 8f) } }
@@ -242,14 +258,19 @@ fun PinnedPanels(m: AppModel, act: Actions) {
 }
 
 @Composable
-private fun FloatingPanel(m: AppModel, act: Actions, p: String, box: PanelBox, all: Map<String, PanelBox>) {
+private fun FloatingPanel(m: AppModel, act: Actions, p: String, home: PanelBox, all: Map<String, PanelBox>) {
     val s = m.studio
     val fold = p in s.folded
+    // mientras se escribe en él, por encima del teclado; al cerrarlo vuelve a su lugar
+    var typing by remember { mutableStateOf(false) }
+    val keys = WindowInsets.ime.exclude(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    val box = if (typing) aboveKeys(home, s.areaH, keys.getBottom(LocalDensity.current) / m.dp) else home
     // mientras se arrastra: el lugar (solo lo lee el desplazamiento, sin recomponer) y el tamaño
     var moveTo by remember { mutableStateOf<PanelBox?>(null) }
     var sizeTo by remember { mutableStateOf<PanelBox?>(null) }
     val resizeFrom = remember { arrayOfNulls<PanelBox>(1) }
     val cur by rememberUpdatedState(box)
+    val tall by rememberUpdatedState(home.h)
     val others by rememberUpdatedState(all.filterKeys { it != p }.values.toList())
     val sz = sizeTo ?: box
     fun commit(n: PanelBox) {
@@ -263,6 +284,7 @@ private fun FloatingPanel(m: AppModel, act: Actions, p: String, box: PanelBox, a
             .offset { val q = moveTo ?: sizeTo ?: box; IntOffset((q.x * density).roundToInt(), (q.y * density).roundToInt()) }
             .width(sz.w.dp).then(if (fold) Modifier else Modifier.height(sz.h.dp))
             .shadow(14.dp, shape).clip(shape).background(Th.pn).border(1.dp, Th.ln, shape)
+            .onFocusChanged { typing = it.hasFocus }
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(p) {
                 // arrastrar el título mueve el panel
@@ -279,7 +301,7 @@ private fun FloatingPanel(m: AppModel, act: Actions, p: String, box: PanelBox, a
                         acc += ch.positionChange() / density; ch.consume()
                         moveTo = moveBox(start, acc.x, acc.y, others, s.areaW, s.areaH, !s.rightHand)
                     }
-                    moveTo?.let { commit(it) }
+                    moveTo?.let { commit(it.copy(h = tall)) }
                     moveTo = null
                 }
             }

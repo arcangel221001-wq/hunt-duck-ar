@@ -38,11 +38,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.math.abs
 
 /**
  * Recorre todas las pantallas de la versión tablet, en ventanas de varios tamaños y con la interfaz oscura y la clara, y en cada una revisa
  * lo mismo: lo que se toca mide lo suficiente, se ve entero, dice cómo se llama y no pisa a otro botón; y los textos se leen bien sobre su
- * fondo, no son demasiado chicos y no quedan cortados.
+ * fondo, no son demasiado chicos y no quedan cortados. [RespuestaTest] hace el mismo camino moviendo todo lo que encuentra.
  */
 @RunWith(MesaRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -61,7 +62,11 @@ abstract class Recorrido {
     private fun tap(t: String) { rule.onAllNodesWithText(t).onFirst().performClick(); rest() }
     private fun press(name: String) { rule.onAllNodesWithContentDescription(name).onFirst().performClick(); rest() }
 
-    protected fun tour(light: Boolean) {
+    /** En vez de mirar cómo se ve cada pantalla, mover sus controles (ver [answer]). */
+    private var answers = false
+
+    protected fun tour(light: Boolean, answers: Boolean = false) {
+        this.answers = answers
         m.studio.lightUi = light; Th.light = light
         rule.setContent { App(m, act) }
         look("galería vacía")
@@ -154,7 +159,33 @@ abstract class Recorrido {
     private val shots by lazy { System.getenv("TRAZO_CAPTURAS")?.takeIf { it.isNotEmpty() }?.let { File(it, test.methodName).also { d -> d.mkdirs() } } }
     private var count = 0
 
+    /** Cada deslizador enseña el valor que se elige con él, y cada interruptor cambia al tocarlo. Todo queda como estaba. */
+    private fun answer(where: String) {
+        rest()
+        fun all() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress) or
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNodes()
+        for (id in all().filter { SemanticsProperties.Disabled !in it.config }.map { it.id }) {
+            fun config() = all().firstOrNull { it.id == id }?.config
+            val name = nameOf(all().firstOrNull { it.id == id } ?: continue)
+            fun value() = config()?.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current
+            fun put(v: Float) { config()?.getOrNull(SemanticsActions.SetProgress)?.action?.let { a -> rule.runOnUiThread { a(v) }; rest() } }
+            fun on() = config()?.getOrNull(SemanticsProperties.ToggleableState)
+            fun flip() { config()?.getOrNull(SemanticsActions.OnClick)?.action?.let { a -> rule.runOnUiThread { a() }; rest() } }
+            val was = value()
+            if (was != null) {
+                val to = if (was < .5f) .8f else .2f
+                put(to); value()?.let { if (abs(it - to) > .1f) say(where, "«$name» se pone en $to y muestra $it") }
+                put(was)
+            } else {
+                val before = on()
+                flip(); if (on() == before) say(where, "«$name» no cambia al tocarlo")
+                flip(); on()?.let { if (it != before) say(where, "«$name» no vuelve a como estaba") }
+            }
+        }
+    }
+
     private fun look(where: String) {
+        if (answers) { answer(where); return }
         rest()
         shots?.let { rule.runOnUiThread { rule.activity.picture() }.savePng(File(it, "%02d-%s.png".format(count++, where.replace(Regex("[^\\p{L}0-9]+"), "-")))) }
         val touch = rule.onAllNodes(hasClickAction() or SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).fetchSemanticsNodes()
@@ -265,6 +296,11 @@ class RevisionTest : Recorrido() {
     @Test @Config(qualifiers = "w753dp-h1205dp-port-xhdpi") fun vertical() = tour(light = false)
     @Test @Config(qualifiers = "w597dp-h753dp-port-xhdpi") fun mediaPantalla() = tour(light = true)
     @Test @Config(qualifiers = "w400dp-h753dp-port-xhdpi") fun unTercio() = tour(light = false)
+}
+
+/** Lo que se toca cambia a la vista: ningún control se queda mostrando el valor de antes. */
+class RespuestaTest : Recorrido() {
+    @Test fun todoMuestraLoQueSeElige() = tour(light = false, answers = true)
 }
 
 /** El mismo recorrido con la letra grande de Android. */

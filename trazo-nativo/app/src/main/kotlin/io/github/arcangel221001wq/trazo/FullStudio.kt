@@ -47,8 +47,10 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class FullStudio(private val ctx: Context, private val host: Host) {
     interface Host {
-        /** Pantalla completa (la pide la página con su botón). */
+        /** Pantalla completa (la pide la página con su botón): es la misma en las dos versiones. */
         fun webImmersive(on: Boolean)
+        /** El color con el que se venía dibujando en la página, al salir de ella: la versión tablet sigue con el mismo. */
+        fun webColor(rgb: Int) {}
         /** Vuelve a la versión tablet; con [project] (un .trazo), lo abre allá. */
         fun showTablet(project: File?)
         /** ¿La versión tablet tiene el dibujo [id], con todo lo de la marca [mark]? (Se llama desde el hilo del puente. Ver [Pass].) */
@@ -68,8 +70,11 @@ class FullStudio(private val ctx: Context, private val host: Host) {
     val root: FrameLayout = FrameLayout(ctx).apply {
         setBackgroundColor(BG)
         ViewCompat.setOnApplyWindowInsetsListener(this) { v, ins ->
-            val b = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            v.setPadding(b.left, b.top, b.right, b.bottom)
+            // en pantalla completa, lo que el sistema abre encima (la cortina de avisos, un menú suyo) hace volver las barras: la página no se mueve
+            if (!immersive || v.hasWindowFocus()) {
+                val b = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+            }
             WindowInsetsCompat.CONSUMED
         }
     }
@@ -82,9 +87,8 @@ class FullStudio(private val ctx: Context, private val host: Host) {
     /** La app está en segundo plano. */
     private var paused = false
     private val visible get() = root.visibility == View.VISIBLE
-    /** Pantalla completa pedida por la página. */
-    var immersive = prefs.getBoolean("web.imm", false)
-        private set
+    /** Si está en pantalla completa (la recuerda la actividad, que también lo cambia desde la versión tablet). */
+    var immersive = false
 
     // ---------- la página: abrir, mostrar y cerrar ----------
 
@@ -146,6 +150,21 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         web?.requestFocus()
     }
 
+    /** El color que falta decirle a la página. */
+    private var color: Int? = null
+
+    /**
+     * Lo que es igual en las dos versiones, al mostrar esta: la pantalla completa y, si se viene de la otra, el color [rgb] con el que se
+     * dibujaba. Al abrir la app, o si la página se cierra y se vuelve a abrir, ella recuerda el suyo.
+     */
+    fun enter(rgb: Int?) { color = rgb; if (ready) greet() }
+
+    private fun greet() {
+        val hex = color?.let { "#%06x".format(it and 0xFFFFFF) }.orEmpty()
+        color = null
+        web?.evaluateJavascript("window.trazoEntrar&&trazoEntrar('$hex',$immersive)", null)
+    }
+
     /** Se oculta (se pasó a la versión tablet): se guarda lo que falte y se pausa. */
     fun hide() {
         flush()
@@ -198,6 +217,7 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         override fun onPageFinished(view: WebView, url: String?) {
             if (view !== web) return
             ready = true
+            greet()
             val p = pending.toList(); pending.clear()
             for ((u, n) in p) deliver(u, n)
         }
@@ -329,9 +349,12 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         @JavascriptInterface fun version(): String =
             runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
 
-        @JavascriptInterface fun setImmersive(on: Boolean) {
-            prefs.edit().putBoolean("web.imm", on).apply()
-            main.post { immersive = on; if (visible) host.webImmersive(on) }
+        @JavascriptInterface fun setImmersive(on: Boolean) { main.post { immersive = on; if (visible) host.webImmersive(on) } }
+
+        /** El color con el que se está dibujando («#rrggbb»), al pasar a la otra versión. */
+        @JavascriptInterface fun color(hex: String?) {
+            val rgb = hex?.takeIf(HEX::matches)?.drop(1)?.toInt(16) ?: return
+            main.post { host.webColor(rgb) }
         }
 
         /** Si se está dibujando (para volver directo al dibujo si Android cierra la app). */
@@ -412,13 +435,6 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         return (if (image) "Se guardó en Imágenes › Trazo: " else "Se guardó en Descargas › Trazo: ") + name
     }
 
-    /**
-     * El tipo con el que se guarda [name] en Descargas. Si [type] no es el de su terminación, uno general: si no, Android le agrega al
-     * nombre la que cree que falta («dibujo.trazo.json»).
-     */
-    private fun plainType(name: String, type: String): String =
-        if (MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) == type) type else "application/octet-stream"
-
     private fun share(t: Transfer) {
         try {
             val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", t.file)
@@ -445,6 +461,7 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         const val BASE = "https://$HOST/"
         const val START = BASE + "web/index.html"
         private val PAGE = setOf("/", "/web/", "/web/index.html", "/assets/index.html")
+        private val HEX = Regex("#[0-9a-fA-F]{6}")
         private val FONT = Regex("/web/fonts/[a-z0-9-]+\\.(css|woff2)")
         /** El fondo de la página (el grafito de Trazo). */
         const val BG = 0xFF232428.toInt()
@@ -481,3 +498,12 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         }
     }
 }
+
+/**
+ * El tipo con el que se guarda [name]: el que este Android conoce para su terminación, siempre que sea [type] (si se da), o uno general.
+ * Con otro, Android le agrega al nombre la terminación que cree que falta («dibujo.trazo.json») o, si se repite, pone el número después
+ * de la que tiene («dibujo.psd (1)»).
+ */
+fun plainType(name: String, type: String? = null): String =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())?.takeIf { type == null || it == type }
+        ?: "application/octet-stream"

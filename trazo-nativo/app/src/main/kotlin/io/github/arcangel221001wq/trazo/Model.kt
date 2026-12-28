@@ -102,7 +102,9 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     /** Por qué no se pudo guardar al salir (diálogo «unsaved»). */
     var unsaved by mutableStateOf("")
     var wheelAt by mutableStateOf<Pair<Float, Float>?>(null)
-    var fullscreen by prefs.state("full", false)
+    @Volatile private var stage = 0x17181B
+    /** Pantalla completa, en las dos versiones («web.imm» era la de la versión completa, cuando cada una tenía la suya). */
+    var fullscreen by prefs.state("full", prefs["web.imm", false])
     /** No hay OpenGL: por qué. */
     var glError by mutableStateOf<String?>(null)
     var gpu by mutableStateOf<GpuInfo?>(null)
@@ -243,6 +245,9 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
         sendInsets()
     }
 
+    /** El color que se ve alrededor del papel: el de la interfaz, oscura o clara. */
+    fun paintStage(rgb: Int) { stage = rgb; rt.post { it.workspace = rgb; it.redraw() } }
+
     private fun sendInsets() { val (l, t, r, b) = insets; rt.post { if (it.view.setInsets(l, t, r, b)) it.viewChanged() } }
     /** Lo que tapan las barras en cada borde del lienzo, en px (para encajar el dibujo en el espacio libre). */
     fun setInsets(l: Float, t: Float, r: Float, b: Float) { insets = floatArrayOf(l, t, r, b); sendInsets() }
@@ -250,7 +255,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     // ---------- avisos del motor (llegan en el hilo de dibujo) ----------
 
     override fun onEngine(e: Engine) {
-        e.workspace = 0x17181B
+        e.workspace = stage
         // las puntas y texturas propias se leen del disco cuando se pinta con ellas (pueden ser cientos)
         e.tipSource = { k -> brushLib.tip(k) }
         e.grainSource = { k -> brushLib.grain(k) }

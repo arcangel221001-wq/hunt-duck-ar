@@ -8,6 +8,7 @@ import io.github.arcangel221001wq.trazo.engine.*
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -102,6 +103,8 @@ class LienzoTest {
     /** Un punto del dibujo, en la pantalla. */
     private fun at(p: Pair<Float, Float>) = m.studio.toScreen(P2(p.first.toDouble(), p.second.toDouble()))
     private fun at(x: Int, y: Int) = at(x.toFloat() to y.toFloat())
+    /** Cuántos px de pantalla mide un px del dibujo. */
+    private fun zoom() = m.eng!!.screenM.let { hypot(it.a, it.b) }
     /** El color (0xRRGGBB) del píxel de la capa activa, o −1 si es transparente. */
     private fun px(x: Int, y: Int): Int = m.rt.get { e ->
         val b = e.readLayer(e.doc.layers[e.doc.cur]); val i = (y * e.doc.w + x) * 4
@@ -434,6 +437,72 @@ class LienzoTest {
         assertEquals(0xFF0000, px(30, 30)); assertEquals(-1, px(90, 75))
     }
 
+    /** Las asas de algo pequeño se separan de él: hay lugar para moverlo desde el medio y cada una se puede tocar. */
+    @Test fun loPequenoSePuedeMoverYEscalar() {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(70f to 50f, 76f to 54f)
+        m.selectTool("transform"); m.settle()
+        val s = m.studio
+        val q0 = s.xfQuad!!.copyOf()
+        fun knobs(q: FloatArray) = TransformGeom.handles(q, m.eng!!.screenM, m.dp, s.turnSide(q)).let { h -> List(9) { h[it * 2] to h[it * 2 + 1] } }
+        fun d(a: Pair<Float, Float>, b: Pair<Float, Float>) = hypot(a.first - b.first, a.second - b.second)
+        val h = knobs(q0)
+        for (i in 0 until 9) for (j in 0 until i) assertTrue("las asas $i y $j están encimadas", d(h[i], h[j]) > 30f)
+        val mid = at((q0[0] + q0[4]) / 2 to (q0[1] + q0[5]) / 2)
+        // moverlo desde el medio, tomándolo a un lado: el asa del borde está al alcance, pero el medio queda más cerca
+        val from = mid.first + 18f to mid.second
+        press(0, from, pen); line(from, from.first + 40f to from.second + 20f) { move(0 to it) }; lift(0)
+        val z = zoom(); val q1 = s.xfQuad!!.copyOf()
+        for (i in 0 until 4) { assertEquals("se mueve sin cambiar de tamaño", q0[i * 2] + 40f / z, q1[i * 2], .1f); assertEquals(q0[i * 2 + 1] + 20f / z, q1[i * 2 + 1], .1f) }
+        // agrandarlo desde la esquina de abajo a la derecha: la opuesta se queda quieta
+        val c = knobs(q1)[2]
+        press(0, c, pen); line(c, c.first + 30f to c.second + 20f) { move(0 to it) }; lift(0)
+        val q2 = s.xfQuad!!
+        assertEquals(q1[0], q2[0], .1f); assertEquals(q1[1], q2[1], .1f)
+        assertTrue("crece", q2[2] - q2[0] > (q1[2] - q1[0]) * 1.5f)
+        assertEquals("sin deformar", (q1[2] - q1[0]) / (q1[7] - q1[1]), (q2[2] - q2[0]) / (q2[7] - q2[1]), .05f)
+    }
+
+    /** Tomar un asa un poco al lado no hace saltar la esquina hasta el lápiz, y algo delgado no crece de golpe. */
+    @Test fun lasAsasNoSaltan() {
+        m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(30f to 58f, 110f to 62f)
+        m.selectTool("transform"); m.settle()
+        val s = m.studio; val z = zoom()
+        fun drag(i: Int, off: Float, dx: Float, dy: Float): Pair<FloatArray, FloatArray> {
+            val q0 = s.xfQuad!!.copyOf()
+            val a = TransformGeom.handles(q0, m.eng!!.screenM, m.dp, s.turnSide(q0)).let { it[i * 2] + off to it[i * 2 + 1] + off }
+            press(0, a, pen); line(a, a.first + dx to a.second + dy) { move(0 to it) }; lift(0)
+            return q0 to s.xfQuad!!.copyOf()
+        }
+        // la esquina se corre lo mismo que el lápiz, aunque se la tome a 12 px
+        s.setXfMode("free")
+        val (a0, a1) = drag(2, 12f, 20f, 8f)
+        assertEquals(a0[4] + 20f / z, a1[4], .2f); assertEquals(a0[5] + 8f / z, a1[5], .2f)
+        s.setQuad(a0); m.settle()
+        // el borde de la derecha, igual
+        val (b0, b1) = drag(5, 10f, 16f, 0f)
+        assertEquals(b0[2] + 16f / z, b1[2], .2f); assertEquals("solo cambia el ancho", b0[5], b1[5], .2f)
+        s.setQuad(a0); m.settle()
+        // uniforme: bajar 10 px la esquina de una franja delgada la agranda apenas
+        s.setXfMode("uniform")
+        val (c0, c1) = drag(2, 0f, 0f, 10f)
+        val k = (c1[2] - c1[0]) / (c0[2] - c0[0])
+        assertTrue("creció $k veces", k > 1f && k < 1.1f)
+    }
+
+    /** Una forma recién hecha y muy pequeña también se puede mover: sus nodos no la cubren entera. */
+    @Test fun unaFormaPequenaSeMueve() {
+        m.shWidth = 2f; m.selectTool("frect"); stroke(70f to 50f, 82f to 60f)
+        val g0 = m.shapes.geo!!
+        val mid = at(76f to 55f)
+        press(0, mid, pen); line(mid, mid.first + 30f to mid.second + 20f) { move(0 to it) }; lift(0)
+        val g1 = m.shapes.geo!!; val z = zoom()
+        for (i in g0.p.indices) { assertEquals(g0.p[i].x + 30 / z, g1.p[i].x, .1); assertEquals(g0.p[i].y + 20 / z, g1.p[i].y, .1) }
+        // y desde un nodo se cambia
+        val c = at(g1.p[2].x.toFloat() to g1.p[2].y.toFloat()).let { it.first + 6f to it.second + 6f }
+        press(0, c, pen); line(c, c.first + 20f to c.second + 10f) { move(0 to it) }; lift(0)
+        assertNotEquals(g1.p[2], m.shapes.geo!!.p[2]); assertEquals("los demás no se mueven todos", g1.p[0].x, m.shapes.geo!!.p[0].x, .01)
+    }
+
     /** Lo que ocupa todo el alto dejaba el asa de girar fuera de la vista: sale por el primer borde donde se pueda tocar, y ahí gira. */
     @Test fun elAsaDeGirarSaleDondeSeVe() {
         m.shWidth = 2f; m.shFill = true; m.selectTool("frect"); stroke(60f to 3f, 100f to H - 3f)
@@ -459,7 +528,8 @@ class LienzoTest {
         assertEquals("a la izquierda", 3, s.turnSide(q))
         s.hideUi = true; assertEquals(1, s.turnSide(q)); s.hideUi = false
         // y si no se ve en ninguno, arriba
-        m.setInsets(150f, 0f, 0f, 0f); assertEquals(0, s.turnSide(q))
+        s.modeBar = knob(3).let { (x, y) -> Rect(x - 20, y - 20, x + 20, y + 20) }
+        assertEquals(0, s.turnSide(q))
     }
 
     /** Distorsionar hasta cruzar las esquinas no se puede dibujar: se queda en la última forma buena. */

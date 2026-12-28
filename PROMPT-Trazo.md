@@ -1,9 +1,9 @@
-# Prompt de Trazo 2.9: la app completa y todas sus funciones
+# Prompt de Trazo 2.10: la app completa y todas sus funciones
 
 > **Cómo usarlo.** Copia todo desde «Tu papel» hasta el final y pégalo en una conversación nueva con una IA.
 > En la última sección, «Lo que necesito», escribe tu pedido: seguir programando la app, escribir el manual o la
 > ficha de la tienda, preparar un tutorial, planear pruebas en la tableta, etc.
-> El texto describe la app tal como está en la versión 2.9 (diciembre de 2026), con sus dos versiones.
+> El texto describe la app tal como está en la versión 2.10 (diciembre de 2026), con sus dos versiones.
 
 ---
 
@@ -21,7 +21,7 @@ Eres un experto en apps de dibujo para tabletas Android y conoces a fondo Trazo,
 Trazo es una app para dibujar, pintar y editar imágenes en tabletas Android con lápiz, pensada para una tableta
 Samsung con S Pen. Se instala como **Trazo 2**:
 
-- paquete `io.github.arcangel221001wq.trazo2`, versión 2.9 (código de versión 13);
+- paquete `io.github.arcangel221001wq.trazo2`, versión 2.10 (código de versión 14);
 - Android 10 o más nuevo;
 - funciona sin conexión, sin anuncios, sin analítica y sin cuentas.
 
@@ -42,7 +42,7 @@ el mismo en las dos galerías.
 - **Logotipo:** la palabra «Trazo» junto a un trazo curvo de una sola línea
   (SVG: `M3.5 16.5c2.6-5.2 5.4-7.6 8.3-4.6 2.6 2.7 5.2.6 8.7-5`).
 - **Colores:** tema grafito (fondo #232428, paneles #2D2E33) con acento naranja #FF5A36. Hay también una interfaz
-  clara (fondo #ECECEF, paneles #F8F8FA).
+  clara (fondo #ECECEF, paneles #F8F8FA). Alrededor del papel, #17181B en la oscura y #D9DADF en la clara.
 - **Todo propio:** Trazo tiene sus propios nombres de pinceles, paletas, degradados y herramientas, y sus propios
   iconos.
 - **No copiar:** ni logotipos, ni iconos, ni pinceles exactos, ni pantallas de otras apps. No van marcas de otras
@@ -52,6 +52,33 @@ el mismo en las dos galerías.
   «Crear pincel», «Vértices», «Rueda de color», «Menú radial», «Paneles fijos», «Versión tablet»,
   «Versión completa».
 - **Textos:** en español, de tú y claros. Los avisos dicen qué pasó y qué hacer.
+
+### Reglas de la interfaz
+
+Valen para las dos versiones, y para todo lo que se agregue:
+
+- **Se lee:** los textos tienen un contraste de 4,5 a 1 o más con su fondo, y los íconos, de 3 a 1. Sobre el naranja va texto
+  oscuro (#17181B). El naranja como texto es más claro en la interfaz oscura (#FF8B6E) y más oscuro en la clara (#B93312).
+- **Se toca:** lo que se usa con el dedo mide unos 44 dp (nunca menos de 34 × 36, salvo las muestras de color), se aclara mientras
+  se aprieta y no pisa a otro botón.
+- **Tiene nombre:** un botón que es solo un dibujo dice cómo se llama al mantenerlo apretado o al acercarle el S Pen, y también
+  para el lector de pantalla, que además dice si está prendido o elegido.
+- **Lo elegido se marca igual en todos lados:** en las barras y las pestañas, con fondo gris y naranja en el ícono y el texto; entre
+  opciones cortas, una pastilla naranja; en las listas y los cuadros, un borde naranja.
+- **Los botones que terminan** («Listo», «Aplicar», «Crear») van en naranja, a la derecha y siempre a la vista; «Cancelar», a su
+  izquierda; «Restablecer», al otro lado. Lo que borra para siempre va en rojo (#C93327) y pregunta antes.
+- **Una palabra para cada cosa:** «Agregar» (no «Añadir»), «dibujo» (no «obra»), «Color del papel», «Voltear», «Ancho» y «Alto»,
+  «Eliminar» para capas, pinceles y grupos, «Borrar» para dibujos, «Difuminar» (no «Dedo»), «Girar la vista». Si se cambia el
+  nombre de una opción de menú de la versión completa, el de antes se agrega a `RADN`: el menú radial las guarda por su nombre.
+- **El teclado no tapa nada:** el campo donde se escribe y los botones del cuadro quedan arriba de él. El cuadro de un nombre se
+  abre con el cursor puesto y el nombre elegido; al tocar un número queda elegido; la tecla ✓ termina.
+- **Nada salta ni deja marcas:** lo que se agarra (una esquina, un borde, un vértice) se mueve desde donde está; lo pequeño se
+  puede mover y agrandar; el toque que cierra un menú, una lista o un panel no dibuja.
+- **Las listas y los menús son de la app,** con sus colores, y «Atrás» cierra uno por vez. Nada de listas ni avisos del sistema.
+- **Lo que se ve es lo que va a quedar:** un texto se escribe con su letra y su alineación, y cada control enseña el valor que
+  tiene.
+- **Todo cabe:** en vertical, en media pantalla, en un tercio y con la letra grande de Android, sin textos cortados. Lo que no entra
+  se desliza, y se desvanece en el borde por donde sigue.
 
 ## 3. Cómo está hecha
 
@@ -70,23 +97,28 @@ el mismo en las dos galerías.
   - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
     que se corrigió y otras con acciones al azar.
   - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
-    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 191 pruebas.
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 229 pruebas. `RevisionTest` y
+    `RevisionConLetraGrandeTest` recorren 73 pantallas en ocho ventanas y revisan en cada una las reglas de la interfaz;
+    `RespuestaTest` mueve cada control de esas pantallas y mira que enseñe lo elegido.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
 
 ### Versión completa (web)
 
-- Un solo archivo, `trazo-rueda-color/index.html` (unos 510 KB), con todo el estudio en JavaScript, y sus tipografías
+- Un solo archivo, `trazo-rueda-color/index.html` (unos 530 KB), con todo el estudio en JavaScript, y sus tipografías
   con sus licencias en `trazo-rueda-color/fonts/`. Al compilar, Gradle copia los dos dentro de la app.
-- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 118 pruebas, 332 escenas y acciones al azar.
+- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 172 pruebas, 332 escenas y acciones al azar.
 - Dentro de Trazo 2 corre en una WebView. La página se sirve desde la propia app
   (`https://appassets.androidplatform.net/web/index.html`), sin Internet.
 - El puente de JavaScript **«TrazoAndroid»** le da a la página:
   - guardar en Imágenes › Trazo o en Descargas › Trazo;
   - compartir con otras apps;
-  - pantalla completa;
+  - pantalla completa (es la misma en las dos versiones);
+  - decirle a la app con qué color se estaba dibujando, al pasar a la versión tablet;
   - pasar archivos a la versión tablet y recibirlos de ella, por partes y de cualquier tamaño;
   - volver a un dibujo que la versión tablet ya tiene, sin pasarlo otra vez;
   - saber la versión de la app y si quedó un dibujo abierto.
+- La app llama a la página con `trazoRecibir` (un archivo), `trazoBack` («Atrás»), `trazoFlush` (guardar ya) y `trazoEntrar` (al
+  mostrarla: el color y la pantalla completa).
 - Si Android cierra la página para liberar memoria, la app la vuelve a abrir con lo último guardado y avisa
   («El lienzo se reinició…»).
 - La misma página funciona sola en un navegador y ahí se puede instalar como app web. En el navegador no aparecen el
@@ -104,6 +136,7 @@ el mismo en las dos galerías.
   - En la versión tablet está arriba en la galería, junto al logotipo.
   - En la versión completa está en el inicio.
   - La app se abre en la última versión que usaste.
+- **El color con el que dibujas y la pantalla completa** son los mismos en las dos, por cualquiera de los dos caminos.
 - **Es el mismo dibujo en las dos.** Pasa entero, como .trazo: capas, nombres, opacidad, visibilidad, modo de fusión, máscaras,
   tamaño y resolución. Tiene el mismo id en las dos galerías: al volver se actualiza el que ya estaba, sin dejar copias, y se
   sigue en el mismo lugar del lienzo. Deshacer empieza de nuevo, como al cerrar y abrir un dibujo.
@@ -129,20 +162,23 @@ el mismo en las dos galerías.
 
 ### 5.1 Galería
 
-- Tarjetas con la miniatura en la forma del dibujo. Tocar una la abre. Su menú: Abrir, Cambiar nombre…, Borrar….
-- **Seleccionar:** tocar varias obras para Duplicar o Borrar.
+- Tarjetas con la miniatura en la forma del dibujo, el nombre, el tamaño y la fecha. Tocar una la abre. Su menú («⋯»): Abrir,
+  Cambiar nombre…, Duplicar y Borrar….
+- **Seleccionar:** tocar varios dibujos para Duplicar o Borrar.
 - **Importar:** Pinceles (.abr o .trazopincel), Proyecto de Trazo (.trazo) o Imagen como dibujo nuevo.
-- **Foto:** saca una foto con la cámara y la abre como dibujo nuevo.
-- **«+»:** lienzos listos (Pantalla, Cuadrado, Horizontal, Vertical, Página A4, Página A5, Carta, Postal 4 × 6,
-  Cómic, Publicación vertical, Historia de móvil, Video Full HD) y «Tamaño personalizado…» (ancho, alto, resolución
-  en ppp, papel y nombre). Hasta 4096 px por lado.
+- **Tomar foto:** con la cámara; se abre como dibujo nuevo.
+- **«+»**, o «Nuevo dibujo» si la galería está vacía: lienzos listos (Pantalla, Cuadrado, 4K, Horizontal, Vertical, Página A4,
+  Página A5, Carta, Postal 4 × 6, Cómic, Publicación vertical, Historia de móvil, Video Full HD) y «Tamaño personalizado…»
+  (ancho y alto en px o mm, resolución en ppp, color del papel y nombre, o uno de los «Tamaños listos»). Hasta 4096 px por lado.
+- La ayuda («?») está también aquí.
 
 ### 5.2 Pantalla de dibujo
 
 - **Barra de arriba:**
   - a la izquierda: Galería, **Acciones** (llave), **Ajustes** (varita), **Selección** (lazo), **Transformar**
     (flecha) y **«Completa»**, que sigue el dibujo en la versión completa;
-  - a la derecha: **Pincel**, **Difuminar**, **Borrador**, **Capas** y el círculo de **Color**;
+  - en el medio, el nombre del dibujo: tocarlo lo cambia, y un punto al lado dice que hay cambios sin guardar (se guardan solos);
+  - a la derecha: **Pincel**, **Difuminar**, **Borrador**, **Capas** y el círculo del color, que abre **Colores**;
   - tocar otra vez Pincel, Difuminar o Borrador abre la biblioteca de pinceles. Difuminar y Borrar pueden usar
     cualquier pincel («Difuminar con…», «Borrar con…»).
 - **Barra lateral flotante:** tamaño, cuentagotas, opacidad, deshacer y rehacer. Va a la izquierda o a la derecha,
@@ -150,8 +186,10 @@ el mismo en las dos galerías.
 - **Zoom:** se ve el porcentaje; tocarlo ajusta el lienzo a la pantalla.
 - **Vista:** dos dedos mueven, giran y hacen zoom; también ajustar, 100 %, girar a 0° y voltear. Cada dibujo se abre
   como lo dejaste: zoom, giro, volteo y centro.
-- **Herramientas:** Pincel, Pluma G, Lápiz, Rotulador, Aerógrafo, Borrador, Dedo, Bote de pintura, Cuentagotas,
-  Vértices, Rectángulo, Elipse, Línea, Polígono, Mano, Rotar vista y Zoom. Hasta 12 de ellas van en el anillo de la
+- **En una ventana angosta** (media pantalla, un tercio) las barras se deslizan, con la ✕ y «Listo» siempre a la vista, y las
+  opciones de una capa salen en lugar de la lista.
+- **Herramientas:** Pincel, Pluma G, Lápiz, Rotulador, Aerógrafo, Borrador, Difuminar, Bote de pintura, Cuentagotas,
+  Vértices, Rectángulo, Elipse, Línea, Polígono, Mano, Girar la vista y Zoom. Hasta 12 de ellas van en el anillo de la
   rueda de color.
 
 ### 5.3 Pinceles
@@ -193,7 +231,7 @@ el mismo en las dos galerías.
 ### 5.4 Pinceles de Photoshop (.abr)
 
 - **Cómo importarlos:**
-  - con el botón de importar de la biblioteca (la flecha hacia abajo; también está en el panel fijo angosto);
+  - con el botón de importar de la biblioteca (una flecha que entra; también está en el panel fijo angosto);
   - con «Importar» › Pinceles, en la galería;
   - abriendo el archivo con Trazo 2 desde la app de archivos, o compartiéndolo con Trazo 2.
 - **Qué archivos sirven:** un **.abr** o un **.zip** con varios (en carpetas, dentro de otro .zip, con nombres hechos
@@ -233,13 +271,13 @@ el mismo en las dos galerías.
 
 ### 5.5 Color
 
-- **Panel de color**, con cinco modos:
+- **Panel Colores**, con cinco modos. Arriba, el color actual y el secundario: tocarlos los intercambia.
   - **Disco**;
   - **Clásico**;
   - **Armonía:** complementario, complementario dividido, análogo, triádico y tetrádico;
   - **Valores:** tono, saturación, brillo, rojo, verde, azul y hexadecimal;
-  - **Paletas:** Básica, Piel, Pastel, Tierra, Grises, Noche y «Mis colores» («Guardar el color» agrega el actual;
-    mantener un color lo quita).
+  - **Paletas:** «Mis colores» («Guardar el color» agrega el actual; mantener apretado uno lo quita), Básica, Piel, Pastel,
+    Tierra, Grises y Noche.
   - Abajo, el historial con los últimos 10 colores.
 - **Rellenar arrastrando el color:** arrastra el círculo de color al lienzo y se rellena esa zona. Sin soltar,
   desliza a los lados para cambiar el umbral.
@@ -250,17 +288,20 @@ el mismo en las dos galerías.
   - tocar un color lo elige; mantenerlo lo deja como color secundario;
   - se gira con el dedo y se agranda o achica pellizcando con dos dedos;
   - se abre y se cierra con animación.
+  - Se abre donde se tocó, pero entera: junto a un borde se corre lo que haga falta.
   - Su tamaño (del 60 % al 150 %) y sus herramientas se eligen en Acciones › Preferencias › «Ajustes de gestos y de
-    la rueda…», que también tiene «Probar la rueda».
+    la rueda…», que también tiene «Probar la rueda» y «Restablecer». Mientras no se elija un tamaño, es el más grande que se ve
+    entero.
 
 ### 5.6 Capas
 
-- Lista con miniaturas. Abajo, la fila del **color de fondo**.
+- Lista con miniaturas. Abajo, la fila **«Color del papel»**, que también lo muestra o lo oculta.
 - **Deslizar una capa a la izquierda:** Bloquear o Desbloquear, Duplicar, Eliminar.
 - **Mantenerla y arrastrarla** cambia el orden.
-- **Tocar la miniatura** abre sus opciones: Cambiar nombre, Seleccionar, Copiar, Rellenar capa, Borrar contenido,
-  Bloqueo alfa, Máscara de recorte, Invertir colores, Referencia, Combinar hacia abajo.
-- **Tocar la letra** abre el modo de fusión y la opacidad. Los 16 modos: Normal, Multiplicar, Trama, Superponer,
+- **Tocar la miniatura** de la capa elegida abre sus opciones, con el nombre de la capa arriba: Cambiar nombre, Duplicar, Combinar
+  hacia abajo; Seleccionar, Copiar, Rellenar capa, Invertir colores; Bloquear, Bloqueo alfa, Máscara de recorte, Referencia;
+  Borrar contenido y Eliminar.
+- **Tocar la letra** abre la opacidad y el modo de fusión. Los 16 modos: Normal, Multiplicar, Trama, Superponer,
   Oscurecer, Aclarar, Sobreexponer color, Subexponer color, Luz suave, Luz fuerte, Diferencia, Exclusión, Tono,
   Saturación, Color y Luminosidad.
 - La capa con máscara de recorte va corrida, con una flecha hacia la de abajo.
@@ -283,20 +324,21 @@ el mismo en las dos galerías.
   magenta · verde y amarillo · azul); Curvas (general, rojo, verde y azul); Mapa de degradado; Invertir colores.
 - **Efectos:** Opacidad, Desenfoque gaussiano, Desenfoque de movimiento (con ángulo), Nitidez, Ruido, Resplandor,
   Aberración cromática, Semitono (con tamaño) y Pixelar.
-- En los ajustes de color y los efectos, vista previa en vivo, con «Aplicar» o «Cancelar». Deslizar el dedo o el lápiz
-  a los lados sobre el lienzo cambia la intensidad.
+- En los ajustes de color y los efectos, vista previa en vivo, con «Restablecer», «Cancelar» y «Aplicar». Deslizar el dedo o el
+  lápiz a los lados sobre el lienzo cambia la intensidad.
 - Si hay una selección, el ajuste se aplica solo ahí.
 
 ### 5.8 Selección (el lazo)
 
 - Modos: Automática, Mano alzada (también un polígono, punto por punto con toques), Rectángulo y Elipse.
-- Acciones: Añadir, Quitar, Invertir, Todo, Copiar y pegar, Desvanecer, Rellenar, Deseleccionar.
+- Acciones: Agregar, Quitar, Invertir, Todo, Copiar y pegar, Desvanecer, Rellenar, Deseleccionar.
 - Se ve con un borde animado. La selección recorta los trazos, el relleno y los ajustes.
 
 ### 5.9 Transformar (la flecha)
 
 - Libre, Uniforme y Distorsionar, sobre la capa o sobre la selección.
-- Reflejar H, Reflejar V, Girar 45°, Ajustar, interpolación Bilineal o Vecino, Restablecer y Listo.
+- Voltear (Horizontal o Vertical), Girar 45°, Ajustar (al tamaño del lienzo), Suavizar (apagado, los píxeles quedan marcados),
+  Restablecer, Cancelar y Listo.
 - Una foto o un texto recién insertado queda listo para moverlo.
 - El asa de girar sale por arriba del cuadro o, si ahí la taparía una barra, por otro costado.
 
@@ -312,13 +354,13 @@ el mismo en las dos galerías.
 
 - **Rectángulo, Elipse, Línea y Polígono**, con relleno opcional. Quedan editables antes de aplicarlas.
 - **Vértices:**
-  - toca para poner puntos; toca el primero para cerrar la figura, o usa «Abrir» y «Cerrar»;
+  - toca para poner puntos; toca el primero para cerrar la figura, o usa «Cerrar forma» y «Abrir forma»;
   - cada vértice es **Punta** (la línea hace una esquina) o **Curva** (la línea pasa suave). En la pantalla, las
     puntas se ven como rombos y las curvas como círculos;
   - en la barra, sin un vértice elegido, «Punta | Curva» cambia todos, y también los que pongas después;
   - toca un vértice para elegirlo: a su lado sale una pastilla con «en punta», «en curva» y la papelera, que sigue
     al vértice al mover o hacer zoom;
-  - tocar dos veces un vértice lo cambia; «A todos» copia su tipo a los demás y «Quitar» lo borra;
+  - tocar dos veces un vértice lo cambia; «A todos» copia su tipo a los demás y «Quitar vértice» lo borra;
   - **Extremos** de una línea abierta: Redondos o En punta. Si el pincel tiene un afilado propio más largo, se usa
     ese;
   - «Perfecta» y «Listo».
@@ -326,32 +368,33 @@ el mismo en las dos galerías.
 
 ### 5.12 Texto
 
-- En Acciones › Añadir › Agregar texto.
+- En Acciones › Agregar › Agregar texto.
 - Tipos de letra: Sans, Condensada, Serif, Mono y Manuscrita. Negrita, cursiva, alineación (izquierda, centro,
-  derecha) y tamaño.
+  derecha) y tamaño. Se ve como va a quedar mientras se escribe.
 - Va a una capa nueva, con el color actual, listo para moverlo y escalarlo. Al ponerlo se vuelve imagen.
 
 ### 5.13 Acciones (la llave)
 
-- **Añadir:** Insertar una foto, Hacer una foto, Agregar texto, Cortar, Copiar, Copiar todo el lienzo y Pegar; y las
-  herramientas Rectángulo, Elipse, Línea, Polígono, Vértices, Relleno y Mover la vista.
+- **Agregar:** Insertar una foto, Tomar una foto, Agregar texto, Cortar, Copiar, Copiar todo el lienzo y Pegar; y las
+  herramientas Rectángulo, Elipse, Línea, Polígono, Vértices, Bote de pintura y «Mano: mover la vista».
 - **Lienzo:**
-  - Recortar y cambiar el tamaño: ancho, alto, remuestrear (estirar el dibujo), mantener la proporción, dónde queda
-    el dibujo, Original, Cuadrado, Girar, × 2 y ÷ 2;
+  - Cambiar el nombre del dibujo;
+  - Recortar y cambiar el tamaño: ancho, alto, «Estirar el dibujo al tamaño nuevo» (con «Mantener la proporción»), dónde queda
+    el dibujo, Original, Cuadrado, «Ancho ↔ alto», × 2 y ÷ 2;
   - Guía de dibujo (interruptor) y Editar la guía de dibujo;
   - Voltear el lienzo en horizontal o en vertical;
   - Color del papel: mostrarlo u ocultarlo (sin papel, el fondo es transparente) y usar el color actual;
-  - Información del lienzo: nombre, resolución, tamaño impreso, capas, memoria por capa, papel, deshacer y
+  - Información del lienzo: nombre, tamaño, resolución, tamaño impreso, capas, memoria por capa, papel, último cambio y
     guardado.
 - **Compartir:** Compartir imagen…, PNG en Imágenes, JPG en Imágenes, PSD (Photoshop y otras apps), Proyecto Trazo
   (.trazo) y Abrir este dibujo en la versión completa.
 - **Preferencias:**
-  - Aceleración por hardware: Modo de alto rendimiento, Mostrar rendimiento (Hz y FPS) e Información de la GPU;
-  - Interfaz clara, Barra lateral a la derecha, Largo de la barra y Pantalla completa;
-  - Mantener el dedo: cuentagotas; Formas rápidas al sostener el trazo; Cuatro dedos: Rueda u Ocultar todo;
-  - Siempre a la vista: Pinceles, Colores y Capas; Volver a acomodarlos al costado;
-  - Ajustes del S Pen… y Ajustes de gestos y de la rueda….
-- **Ayuda:** Gestos y atajos (con cómo funcionan las dos versiones) y Acerca de Trazo.
+  - La interfaz: Interfaz clara, Pantalla completa (en las dos versiones), Barra lateral a la derecha y Largo de la barra;
+  - Paneles fijos, siempre a la vista: Pinceles, Colores y Capas; Volver a acomodarlos al costado;
+  - Lápiz y gestos: Ajustes del S Pen…, Ajustes de gestos y de la rueda…, Mantener el dedo: cuentagotas, Formas rápidas al
+    sostener el trazo y Toque con cuatro dedos (Rueda u Ocultar todo);
+  - Rendimiento: Modo de alto rendimiento, Mostrar rendimiento (Hz y FPS) e Información de la GPU….
+- **Ayuda:** Gestos y atajos, por temas (con cómo funcionan las dos versiones), y Acerca de Trazo.
 
 ### 5.14 Guía de dibujo y simetría
 
@@ -368,6 +411,8 @@ el mismo en las dos galerías.
   y pegar (Cortar, Copiar, Copiar todo, Duplicar, Cortar y pegar, Pegar).
 - Pellizco rápido: encaja el lienzo en la pantalla.
 - Mantener un dedo quieto: cuentagotas con lupa.
+- Mantener apretado un botón, o acercarle el S Pen sin tocarlo: sale su nombre, y no hace nada más.
+- Deslizar una lista con el dedo sobre un deslizador mueve la lista; el valor cambia al ir a los lados o al tocarlo.
 - Toque con cuatro dedos: la rueda de color, u ocultar toda la interfaz (se elige en Preferencias).
 - «Atrás» cierra lo que esté abierto (un panel, la forma o la herramienta en uso) y, si no queda nada, vuelve a la
   galería.
@@ -384,14 +429,14 @@ el mismo en las dos galerías.
 
 ### 5.17 Paneles fijos
 
-- **Fijar:** la chincheta en el título de Pinceles, Color o Capas deja el panel fijo mientras dibujas (también en
-  Preferencias › Siempre a la vista). Pueden estar los tres a la vez y se reparten el alto.
+- **Fijar:** la chincheta en el título de Pinceles, Colores o Capas deja el panel fijo mientras dibujas (también en
+  Preferencias › Paneles fijos, siempre a la vista). Pueden estar los tres a la vez y se reparten el alto.
 - **Plegar:** la flecha deja solo el título. Su botón de la barra de arriba también lo pliega o lo despliega.
 - **Mover:** arrastra el título (donde están los puntitos). Cerca de un costado, de la barra lateral o de otro
   panel, el borde se pega.
 - **Tamaño:** con la franja de abajo; las esquinas cambian el ancho y el alto, y el medio solo el alto. El contenido
   se acomoda: el disco de color crece, y la biblioteca ancha muestra los grupos al costado.
-- **Despegar:** arrastra el título de Pinceles, Color o Capas abierto desde la barra, y queda fijo donde lo sueltes.
+- **Despegar:** arrastra el título de Pinceles, Colores o Capas abierto desde la barra, y queda fijo donde lo sueltes.
 - Se recuerdan el lugar, el tamaño y el costado de cada panel, también al girar la tableta. El último que tocas
   queda encima.
 - Los paneles pegados a un costado apartan el lienzo; los que quedan en el medio flotan encima del dibujo.
@@ -446,7 +491,9 @@ el mismo en las dos galerías.
   pantallas angostas, dentro del botón «Menú»), el nombre del dibujo (se cambia ahí mismo), si está guardado,
   deshacer, rehacer, pantalla completa y el botón del panel de color, capas e historia.
 - **Barra de opciones,** debajo: los ajustes de la herramienta elegida. Con los pinceles y el borrador trae también
-  «Formas» (enciende o apaga las formas rápidas) y «Simetría».
+  «Formas» (enciende o apaga las formas rápidas) y «Simetría». El nombre de la herramienta y sus acciones (Cancelar, Aplicar…)
+  están siempre a la vista; si lo del medio no cabe, una flecha lleva a lo que sigue.
+- Mantener apretado un botón, o acercarle el S Pen, dice su nombre.
 - **Columna de herramientas**, en dos columnas. Las que tienen un triangulito esconden más: mantenlas apretadas o
   tócalas otra vez. Abajo van:
   - el color principal y el secundario, intercambiar (X) y negro y blanco (D);
@@ -475,11 +522,11 @@ el mismo en las dos galerías.
     - Degradado: lineal, radial, angular o reflejado; principal → secundario, principal → transparente o negro →
       blanco; invertir, opacidad y modo.
     - Bote: tolerancia, contiguo, todas las capas, expandir y opacidad.
-11. **Desenfocar**, **Enfocar** y **Dedo**.
+11. **Desenfocar**, **Enfocar** y **Difuminar**.
 12. **Sobreexponer**, **Subexponer** y **Esponja** (O).
 13. **Texto** (T).
 14. **Formas** (U): Rectángulo, Elipse, Línea, Polígono y Vértices.
-15. **Mano** (H) y **Rotar vista** (R): gira de 15° en 15°; Restablecer giro; Voltear vista.
+15. **Mano** (H) y **Girar la vista** (R): gira de 15° en 15°; Restablecer el giro; Voltear la vista.
 16. **Zoom** (Z): tocar acerca; arrastrar a los lados hace un zoom continuo; Acercar, Alejar y Ajustar.
 
 ### 6.4 Pinceles
@@ -506,7 +553,8 @@ el mismo en las dos galerías.
   - en el centro, el color actual y el anterior;
   - deslizadores en anillo de HSL y RGB;
   - tocar un color lo elige (con un saltito); mantenerlo lo deja como secundario;
-  - se gira con el dedo, se pellizca para cambiar su tamaño, y se abre y se cierra con animación.
+  - se gira con el dedo, se pellizca para cambiar su tamaño, y se abre y se cierra con animación;
+  - se abre donde se tocó, pero entera. Mientras no se elija un tamaño, es el más grande que se ve entero.
   - En Archivo › Ajustes de gestos: Tamaño, Separación (el espacio entre el centro y los colores), «Herramientas de
     la rueda…» y «Probar la rueda de color».
 - **Menú radial:**
@@ -519,7 +567,7 @@ el mismo en las dos galerías.
 ### 6.6 Menús
 
 - **Archivo:** Inicio; Nuevo… (Ctrl+N); Abrir imagen… (Ctrl+O); Mis dibujos…; Colocar imagen como capa…; Guardar
-  ahora (Ctrl+S); Exportar como… (Mayús+Ctrl+S); Guardar proyecto (.trazo); Abrir proyecto (.trazo)…; Abrir en la
+  ahora (Ctrl+S); Cambiar nombre…; Exportar como… (Mayús+Ctrl+S); Guardar proyecto (.trazo); Abrir proyecto (.trazo)…; Abrir en la
   versión tablet; Instalar Trazo como app… (solo en el navegador); Ajustes del S Pen… (Ctrl+K); Ajustes de
   gestos…; Menú radial….
 - **Edición:** Deshacer (Ctrl+Z); Rehacer (Mayús+Ctrl+Z); Cortar (Ctrl+X); Copiar (Ctrl+C); Copiar combinado
@@ -542,15 +590,15 @@ el mismo en las dos galerías.
   (Mayús+Ctrl+I); Cargar desde la capa; Cargar desde la máscara; Expandir…; Contraer…; Borde…; Suavizar…; Calar…;
   Modo máscara rápida (Q).
 - **Filtro:** Desenfoque gaussiano…; Desenfoque de movimiento…; Máscara de enfoque…; Enfocar; Relieve…; Hallar
-  bordes; Solarizar; Añadir ruido…; Mosaico…; Remolino…; Nubes; Viñeta….
+  bordes; Solarizar; Ruido…; Mosaico…; Remolino…; Nubes; Viñeta….
 - **Vista:** Acercar (Ctrl++); Alejar (Ctrl+−); Ajustar a la pantalla (Ctrl+0); Tamaño real (100 %) (Ctrl+1);
-  Restablecer giro; Voltear vista (F); Cuadrícula (Ctrl+'); Simetría; Panel de color y capas; Pantalla completa;
+  Restablecer el giro; Voltear la vista (F); Cuadrícula (Ctrl+'); Simetría; Panel de color y capas; Pantalla completa;
   Menú radial.
-- **Ayuda:** Gestos y atajos…; Instalar en la tableta…; Acerca de Trazo.
+- **Ayuda:** Gestos y atajos… (por temas); Instalar en la tableta…; Acerca de Trazo.
 
 ### 6.7 Capas, máscaras y estilos
 
-- Botones del panel de capas: nueva capa, duplicar, añadir máscara, estilo de capa, combinar con la de abajo, entre
+- Botones del panel de capas: nueva capa, duplicar, agregar máscara, estilo de capa, combinar con la de abajo, entre
   otros.
 - Arrastrar una miniatura cambia el orden. Tocar dos veces el nombre lo cambia.
 - Cada capa: opacidad, modo de fusión, mostrar u ocultar, máscara de recorte y bloquear transparencia.
@@ -586,7 +634,7 @@ el mismo en las dos galerías.
   - Arrastrar un punto la ajusta, el borde la escala y el interior la mueve. Mientras arrastras se ve el largo y el
     ángulo, o el tamaño.
   - Con un dedo apoyado, o con «15°» encendido, los ángulos van de 15° en 15°.
-  - En las formas de vértices: el «+» de cada lado añade un vértice; elegir un vértice y tocar «Quitar punto» (o
+  - En las formas de vértices: el «+» de cada lado agrega un vértice; elegir un vértice y tocar «Quitar punto» (o
     Supr) lo quita; «Curva» une los vértices con una curva suave; «Cerrar» o «Abrir» unen o separan el último con el
     primero.
   - «Listo», Intro o tocar fuera la dejan; Esc, la papelera o deshacer la descartan; «Trazo libre» vuelve al trazo
@@ -640,7 +688,7 @@ el mismo en las dos galerías.
   - botón del S Pen: cuentagotas mientras lo aprietas, borrar mientras lo aprietas, nada, menú radial, rueda de
     color, deshacer, rehacer, pincel o borrador, o intercambiar colores;
   - las acciones posibles: Deshacer, Rehacer, Menú radial, Rueda de color, Cuentagotas, Pincel o borrador,
-    Intercambiar colores, Elegir pincel, Capa nueva, Panel de color y capas, Ajustar a la pantalla, Voltear vista y
+    Intercambiar colores, Elegir pincel, Capa nueva, Panel de color y capas, Ajustar a la pantalla, Voltear la vista y
     Pantalla completa;
   - también la rueda de color, las formas rápidas, «Configurar el menú radial…» y «Restablecer».
 - Pellizcar con dos dedos siempre mueve, gira y hace zoom.
@@ -648,10 +696,10 @@ el mismo en las dos galerías.
 ### 6.13 Atajos de teclado
 
 - **Herramientas:** V mover · M marco · L lazo · W varita · C recortar · I cuentagotas · J corrector · S tampón ·
-  B pincel · E borrador · G degradado · O sobreexponer · T texto · U formas · H mano · R rotar · Z zoom.
+  B pincel · E borrador · G degradado · O sobreexponer · T texto · U formas · H mano · R girar la vista · Z zoom.
   Mayús + letra cambia dentro del grupo.
 - **Otros:** X intercambia colores · D negro y blanco · [ y ] tamaño · 1 a 0 opacidad · espacio + arrastrar mueve la
-  vista · Q máscara rápida · F voltear vista.
+  vista · Q máscara rápida · F voltear la vista.
 - Y los de cada menú (Ctrl+Z, Ctrl+T, Ctrl+J, Ctrl+D, Mayús+Ctrl+I, Ctrl+L, Ctrl+M, Ctrl+U…).
 
 ### 6.14 Guardar y exportar
@@ -722,7 +770,7 @@ el mismo en las dos galerías.
 - Abrir archivos PSD (la versión tablet solo los exporta).
 - Una galería común: cada versión tiene la suya (un dibujo que pasa de una a la otra es el mismo en las dos).
 - No se probó en una tableta real ni con pinceles reales de Photoshop. Las pruebas son automáticas, y la app se usó en tabletas
-  virtuales: con Android 10 (las dos versiones) y con Android 14 (la versión tablet).
+  virtuales: con Android 10 (las dos versiones) y, la 2.8, con Android 14 (la versión tablet).
 
 ## 11. Si vas a programar
 
@@ -734,9 +782,10 @@ el mismo en las dos galerías.
   no los pierda.
 - La versión completa es `trazo-rueda-color/index.html`, y la compilación la copia a la app. No cambies los nombres
   de los métodos del puente «TrazoAndroid» (`version`, `setImmersive`, `setEditor`, `soltar`, `modo`, `volver`,
-  `begin`, `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
+  `color`, `begin`, `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
 - Corre las pruebas del motor, de la app y de la versión completa antes de entregar, y mira las capturas de
   `app/build/ui-shots`. Cada error corregido tiene su prueba: si cambias algo y una falla, el error volvió.
+- Una pantalla nueva tiene que cumplir las reglas de la interfaz (sección 2): agrégala al recorrido de `RevisionTest.kt`.
 - Respeta las reglas de marca de la sección 2 y escribe la interfaz en español.
 - Di con claridad lo que no se pudo probar en una tableta real.
 

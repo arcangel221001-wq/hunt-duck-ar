@@ -275,7 +275,9 @@ class ShapeTool(private val m: AppModel) {
             val s = toScr(h); val d = hypot(s[0] - x, s[1] - y)
             if (d < bd) { bd = d; best = i }
         }
-        if (best >= 0) return NodeDrag(best)
+        // en una forma pequeña las asas la cubren entera: si se toca más cerca del centro que de ellas, se mueve
+        if (best >= 0 && (mode == "vtx" || !nearCenter(g, x, y, bd))) return NodeDrag(best)
+        if (best >= 0) return MoveAll()
         if (g.vertexKind) {
             val n = g.p.size
             for (j in 0 until (if (g.t == "poly") n else n - 1)) {
@@ -293,6 +295,13 @@ class ShapeTool(private val m: AppModel) {
         }
         if (near || (!g.open && inside(pts, toDoc(x, y)))) return MoveAll()
         return null
+    }
+
+    /** Si [g] mide menos de 72 dp en la pantalla y su centro queda a menos de [d] px de ahí. */
+    private fun nearCenter(g: Geo, x: Float, y: Float, d: Float): Boolean {
+        val pts = Shapes.outline(g).map(::toScr)
+        val l = pts.minOf { it[0] }; val r = pts.maxOf { it[0] }; val t = pts.minOf { it[1] }; val b = pts.maxOf { it[1] }
+        return maxOf(r - l, b - t) < 72 * m.dp && hypot((l + r) / 2 - x, (t + b) / 2 - y) < d
     }
 
     private fun inside(poly: List<P2>, q: P2): Boolean {

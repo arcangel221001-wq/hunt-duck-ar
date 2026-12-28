@@ -5,5 +5,7 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">false</item>
+        <!-- las listas y las asas del texto de la versión completa las dibuja el sistema -->
+        <item name="android:colorAccent">@color/ac</item>
     </style>
 </resources>

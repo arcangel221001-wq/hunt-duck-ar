@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
@@ -175,9 +176,10 @@ private fun approxText(k: String) = when (k) {
 @Composable
 fun TextDialog(title: String, value: String, close: () -> Unit, onOk: (String) -> Unit) {
     var v by remember { mutableStateOf(value) }
-    val ok = { val n = v.trim(); if (n.isNotEmpty()) onOk(n.take(60)); close() }
+    // sin nada escrito no se cierra: «Listo» está apagado y la tecla ✓ hace lo mismo
+    val ok = { if (v.isNotBlank()) { onOk(v.trim().take(60)); close() } }
     Dlg(title, close, width = 380.dp, actions = { Btn("Cancelar", onClick = close); Btn("Listo", pri = true, enabled = v.isNotBlank(), onClick = ok) }) {
-        Field(v, { v = it.take(60) }, title, Modifier.fillMaxWidth(), onDone = ok)
+        Field(v, { v = it.take(60) }, title, Modifier.fillMaxWidth(), ready = true, onDone = ok)
     }
 }
 
@@ -212,11 +214,13 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
     val pw = px(w); val ph = px(h)
     val less = maxOf(pw, ph) > m.maxSide
     val (fw, fh) = fitCanvas(pw, ph, m.maxSide)
+    // en milímetros se escriben decimales
+    val keys = if (mm) KeyboardType.Decimal else KeyboardType.Number
     val create = { close(); m.newDrawing(fw, fh, d, paper, name.trim().ifEmpty { "Sin título" }) }
     Dlg("Nuevo dibujo", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Crear", icon = "plus", pri = true, onClick = create) }) {
         Line {
-            Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = numeric(it, 7); pi = -1 }, "Ancho", Modifier.width(86.dp), number = true)
-            Txt("Alto", color = Th.mu, size = 13.5.sp); Field(h, { h = numeric(it, 7); pi = -1 }, "Alto", Modifier.width(86.dp), number = true)
+            Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = numeric(it, 7); pi = -1 }, "Ancho", Modifier.width(86.dp), keys)
+            Txt("Alto", color = Th.mu, size = 13.5.sp); Field(h, { h = numeric(it, 7); pi = -1 }, "Alto", Modifier.width(86.dp), keys)
             Seg(listOf("px" to "px", "mm" to "mm"), if (mm) "mm" else "px") { u ->
                 val nm = u == "mm"
                 if (nm != mm) {
@@ -226,7 +230,7 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
             }
         }
         Line {
-            Txt("Resolución", color = Th.mu, size = 13.5.sp); Field(dpi, { dpi = numeric(it, 5) }, "Resolución en puntos por pulgada", Modifier.width(70.dp), number = true)
+            Txt("Resolución", color = Th.mu, size = 13.5.sp); Field(dpi, { dpi = numeric(it, 5) }, "Resolución en puntos por pulgada", Modifier.width(70.dp), KeyboardType.Decimal)
             Txt("ppp", color = Th.mu, size = 13.5.sp)
             Seg(listOf("72", "150", "300", "600").map { it to it }, dpi) { dpi = it }
         }

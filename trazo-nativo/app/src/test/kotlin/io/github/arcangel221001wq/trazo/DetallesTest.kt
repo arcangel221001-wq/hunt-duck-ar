@@ -1,5 +1,7 @@
 package io.github.arcangel221001wq.trazo
 
+import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
@@ -7,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -20,10 +23,20 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.gl.Shown
 import io.github.arcangel221001wq.trazo.ui.App
+import io.github.arcangel221001wq.trazo.ui.ClearOfFade
+import io.github.arcangel221001wq.trazo.ui.Th
+import io.github.arcangel221001wq.trazo.ui.renderText
 import io.github.arcangel221001wq.trazo.ui.wheelPercent
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -46,9 +59,10 @@ import kotlin.math.roundToInt
 @Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-xhdpi")
 class DetallesTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    private val m by lazy { AppModel(RuntimeEnvironment.getApplication(), MesaGpu()) }
+    private val gpu = MesaGpu()
+    private val m by lazy { AppModel(RuntimeEnvironment.getApplication(), gpu) }
 
-    @After fun close() { m.settle(); m.close(); m.rt.join(5000) }
+    @After fun close() { Th.light = false; m.settle(); m.close(); m.rt.join(5000) }
 
     private fun rest() { repeat(3) { rule.waitForIdle(); m.settle() }; rule.waitForIdle() }
     private fun gallery() { rule.setContent { App(m, NoActions()) }; rest() }
@@ -185,11 +199,161 @@ class DetallesTest {
 
     /** Todo el recuadro de un campo sirve para empezar a escribir, también su borde. */
     @Test fun elBordeDeUnCampoTambienSeToca() {
-        canvas(); m.dialog = "renameDoc"; rest()
-        val field = rule.onNode(hasSetTextAction())
-        assertFalse(field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true)
+        canvas(); m.dialog = "canvas"; rest()
+        val field = rule.onNodeWithContentDescription("Alto en píxeles")
+        assertFalse(field.focused())
         field.performTouchInput { click(Offset(width - 5f, 5f)) }; rest()
-        assertTrue(field.fetchSemanticsNode().config[SemanticsProperties.Focused])
+        assertTrue(field.focused())
+    }
+
+    /** Tono, saturación y brillo siguen al color aunque cambie por otro lado (el código, el historial, el cuentagotas). */
+    @Test fun losValoresSiguenAlColor() {
+        canvas(); m.setPref("colTab", "value"); m.studio.pop = "colors"; rest()
+        val hex = rule.onNodeWithContentDescription("Código hexadecimal del color")
+        hex.performClick(); rest(); type(hex, "FF5A36")
+        for (t in listOf("11°", "79 %", "100 %", "255", "90", "54")) rule.onNodeWithText(t).assertIsDisplayed()
+        // un gris no tiene tono: se queda el de antes, y vuelve con la saturación
+        m.setColor(0x808080); rest()
+        for (t in listOf("11°", "0 %", "50 %")) rule.onNodeWithText(t).assertIsDisplayed()
+        tap("Clásico"); m.setColor(0x0000FF); rest()
+        rule.onNodeWithText("240°").assertIsDisplayed()
+    }
+
+    /** «Agregar texto» muestra lo escrito donde va a quedar: pegado a la izquierda, al centro o a la derecha de todo el recuadro. */
+    @Test fun elTextoSeVeAlineado() {
+        canvas(); m.dialog = "text"; rest()
+        val field = rule.onNodeWithContentDescription("El texto")
+        field.performTextInput("Hola"); rest()
+        val wide = field.fetchSemanticsNode().size.width
+        for ((name, at) in listOf("Izquierda" to 0f, "Centro" to .5f, "Derecha" to 1f)) {
+            tap(name)
+            val l = mutableListOf<TextLayoutResult>()
+            field.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(l)
+            val free = l[0].size.width - (l[0].getLineRight(0) - l[0].getLineLeft(0))
+            assertTrue("$name: el texto usa todo el ancho (${l[0].size.width} de $wide)", l[0].size.width > wide * .9f)
+            assertEquals(name, free * at, l[0].getLineLeft(0), 2f)
+        }
+    }
+
+    /** …y con la letra con la que se va a dibujar, también la condensada, la negrita y la cursiva. */
+    @Test fun elTextoSeVeConSuLetra() {
+        canvas(); m.dialog = "text"; rest()
+        val field = rule.onNodeWithContentDescription("El texto")
+        field.performTextInput("Milímetro"); rest()
+        /** Cuánto mide de ancho, en el cuadro y en el dibujo. */
+        fun wide(font: String, bold: Boolean = false, italic: Boolean = false): Pair<Float, Float> {
+            val l = mutableListOf<TextLayoutResult>()
+            field.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(l)
+            val bm = renderText("Milímetro", 1200, 200, 100f, font, bold, italic, "left", 0); val px = IntArray(1200 * 200); bm.getPixels(px, 0, 1200, 0, 0, 1200, 200)
+            val xs = px.indices.filter { px[it] ushr 24 > 60 }.map { it % 1200 }
+            return (l[0].getLineRight(0) - l[0].getLineLeft(0)) / l[0].layoutInput.style.fontSize.value / l[0].layoutInput.density.density to (xs.max() - xs.min()) / 100f
+        }
+        val sans = wide("sans")
+        /** Lo ancho que es al lado de la común, igual en el cuadro que en el dibujo. */
+        fun check(name: String, now: Pair<Float, Float>) {
+            val a = now.first / sans.first
+            assertEquals(name, now.second / sans.second, a, .05f); assertTrue("$name es otra letra: $a", abs(a - 1) > .02f)
+        }
+        for ((name, k) in listOf("Condensada" to "cond", "Serif" to "serif", "Mono" to "mono", "Manuscrita" to "hand")) { tap(name); check(name, wide(k)) }
+        tap("Sans"); tap("Negrita"); check("Negrita", wide("sans", bold = true))
+    }
+
+    /** Con la interfaz clara, lo que rodea al papel también es claro, y sigue así si la GPU se reinicia. */
+    @Test fun alrededorDelPapelSigueALaInterfaz() {
+        canvas()
+        fun stage() = m.rt.get { it.workspace }
+        for ((light, rgb) in listOf(false to 0x17181B, true to 0xD9DADF, false to 0x17181B, true to 0xD9DADF)) { Th.light = light; rest(); assertEquals(rgb, stage()) }
+        gpu.shows = { gpu.shows = { Shown.OK }; Shown.LOST }
+        m.rt.post { it.redraw() }; m.waitFor("el motor nuevo") { gpu.starts.get() == 2 }; rest()
+        assertEquals(0xD9DADF, stage())
+    }
+
+    private fun SemanticsNodeInteraction.focused() = fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+    /** Lo elegido en un campo: lo que se escriba lo reemplaza. */
+    private fun SemanticsNodeInteraction.chosen() = fetchSemanticsNode().config.let { c -> c[SemanticsProperties.EditableText].text.substring(c[SemanticsProperties.TextSelectionRange].min, c[SemanticsProperties.TextSelectionRange].max) }
+    /** Lo que mandaría un teclado: las letras y la tecla ✓. */
+    private fun type(field: SemanticsNodeInteraction, t: String) { field.performTextInput(t); rest(); field.performImeAction(); rest() }
+
+    /** Cambiar un nombre es escribirlo: el cuadro se abre con el cursor puesto y todo elegido, y la tecla ✓ lo guarda. */
+    @Test fun unNombreSeEscribeDeUnaVez() {
+        canvas(); m.dialog = "renameDoc"; rest(); rule.mainClock.advanceTimeBy(1000); rest()
+        val field = rule.onNode(hasSetTextAction())
+        assertTrue(field.focused()); assertEquals("Prueba", field.chosen())
+        // sin nada escrito no se cierra ni cambia
+        field.performTextInput(" "); rest(); field.performImeAction(); rest()
+        assertEquals("renameDoc", m.dialog); assertEquals("Prueba", m.doc!!.name)
+        field.performTextReplacement(""); rest(); type(field, "Retrato")
+        assertNull(m.dialog); m.waitFor("el nombre") { rule.waitForIdle(); m.doc!!.name == "Retrato" }
+    }
+
+    /** Al tocar un número queda todo elegido (se escribe encima), y la tecla ✓ termina de escribir. */
+    @Test fun unNumeroSeEscribeEncima() {
+        canvas(); m.dialog = "canvas"; rest()
+        val field = rule.onNodeWithContentDescription("Ancho en píxeles")
+        field.performClick(); rest()
+        assertEquals("160", field.chosen())
+        type(field, "320")
+        assertEquals("320", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertFalse("sigue escribiendo", field.focused()); assertEquals("canvas", m.dialog)
+        m.dialog = null; rest()
+        // un código de color a medias no queda ahí como si fuera el del color
+        m.setPref("colTab", "value"); m.setColor(0x24242A); m.studio.pop = "colors"; rest()
+        val hex = rule.onNodeWithContentDescription("Código hexadecimal del color")
+        hex.performClick(); rest(); assertEquals("24242A", hex.chosen())
+        type(hex, "ff")
+        assertEquals("24242A", hex.fetchSemanticsNode().config[SemanticsProperties.EditableText].text); assertEquals(0x24242A, m.color)
+        hex.performClick(); rest(); type(hex, "ff5a36"); assertEquals(0xFF5A36, m.color)
+    }
+
+    /** Con el teclado abierto, un cuadro se achica (y no se corre): los botones de abajo quedan a la vista. */
+    @Test fun elTecladoNoTapaLosBotonesDeUnCuadro() {
+        gallery()
+        for (d in listOf("new", "help")) {
+            m.dialog = d; rest()
+            val adjust = (windows().last().layoutParams as WindowManager.LayoutParams).softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+            @Suppress("DEPRECATION") assertEquals(d, WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjust)
+            m.dialog = null; rest()
+        }
+    }
+
+    /** Lo que se trae a la vista queda separado del borde que se desvanece; lo que ya se ve entero, donde está. */
+    @Test fun loQueSeTraeALaVistaNoQuedaDesvanecido() {
+        val s = ClearOfFade(28f)
+        assertEquals("se ve entero", 0f, s.calculateScrollDistance(250f, 45f, 300f), 0f)
+        assertEquals("estaba más abajo", 63f, s.calculateScrollDistance(290f, 45f, 300f), 0f)
+        assertEquals("estaba más arriba", -38f, s.calculateScrollDistance(-10f, 45f, 300f), 0f)
+        assertEquals("en una lista muy baja, en el medio", 42.5f, s.calculateScrollDistance(60f, 45f, 80f), 0f)
+        assertEquals("no cabe: así se ve lo más que se puede", 0f, s.calculateScrollDistance(-10f, 100f, 80f), 0f)
+    }
+
+    /** El código de un color se escribe en un panel: con el teclado abierto, el panel queda arriba de él, abierto o fijo, y al cerrarlo vuelve. */
+    @Test fun elTecladoNoTapaLoQueSeEscribe() {
+        canvas(); m.setPref("colTab", "value")
+        val root = rule.activity.window.decorView; val end = root.height - 800
+        fun keys(px: Int) {
+            rule.runOnUiThread { root.dispatchApplyWindowInsets(WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px)).setVisible(WindowInsetsCompat.Type.ime(), px > 0).build().toWindowInsets()!!) }
+            rest()
+        }
+        fun field() = rule.onNodeWithContentDescription("Código hexadecimal del color")
+        fun bottom() = field().fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+        m.studio.pop = "colors"; rest(); field().performClick(); rest()
+        keys(800); assertTrue("${bottom()} de $end", bottom() <= end && field().fetchSemanticsNode().boundsInRoot.height > 60)
+        keys(0); m.studio.pop = null; rest()
+        m.studio.pin("colors", true); m.studio.place("colors", 700f, 290f, 340f, 500f); rest()
+        val at = bottom(); assertTrue("abajo de todo: $at", at > end)
+        keys(800); assertEquals("si no se escribe en él, no se mueve", at, bottom(), .5f)
+        field().performClick(); rest(); assertTrue("${bottom()} de $end", bottom() <= end)
+        keys(0); assertEquals("vuelve a su lugar", at, bottom(), .5f)
+    }
+
+    /** En pantalla completa, los cuadros y los menús tampoco muestran las barras del sistema: si no, todo lo de atrás salta. */
+    @Test fun enPantallaCompletaNadaMuestraLasBarras() {
+        gallery()
+        fun hides(v: View) = v.rootWindowInsets.let { it == null || !it.isVisible(WindowInsets.Type.statusBars()) } || @Suppress("DEPRECATION") (v.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN) != 0
+        m.dialog = "about"; rest(); assertFalse("sin pantalla completa, nada cambia", hides(windows().last())); m.dialog = null; rest()
+        m.fullscreen = true; rest()
+        m.dialog = "about"; rest(); assertTrue("un cuadro", hides(windows().last())); m.dialog = null; rest()
+        rule.onNodeWithTag("new").performClick(); rest(); assertTrue("un menú", hides(windows().last()))
     }
 
     /** Un menú sale junto a su botón: si está en el centro de la ventana, centrado con él. */
