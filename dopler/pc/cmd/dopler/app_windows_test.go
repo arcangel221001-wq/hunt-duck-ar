@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -117,14 +118,31 @@ func consoleOf(t *testing.T) uintptr {
 	return found
 }
 
-func startApp(t *testing.T, exe string, args ...string) *exec.Cmd {
+type runningApp struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+}
+
+func startApp(t *testing.T, exe string, args ...string) *runningApp {
 	t.Helper()
 	cmd := exec.Command(exe, args...)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = cmd.Wait() }()
-	return cmd
+	a := &runningApp{cmd: cmd, done: make(chan struct{})}
+	go func() { _ = cmd.Wait(); close(a.done) }()
+	return a
+}
+
+// exitCode es el código con el que terminó (0xC000013A: Windows lo cerró de
+// golpe al cerrar la consola).
+func exitCode(a *runningApp) string {
+	select {
+	case <-a.done:
+		return fmt.Sprintf("0x%X", uint32(a.cmd.ProcessState.ExitCode()))
+	case <-time.After(5 * time.Second):
+		return "sigue abierto"
+	}
 }
 
 // Prueba real del programa publicado: segundo plano con icono, la ventana
@@ -219,17 +237,38 @@ func TestRealCloseGoesToBackground(t *testing.T) {
 		t.Fatalf("--inicio-automatico: %v\n%s", err, out)
 	}
 
-	startApp(t, exe, "--simular", "--sin-adb", "--puerto", "47932")
+	logPath := filepath.Join(cfgDir, "dopler.log")
+	logStart := int64(0)
+	if st, err := os.Stat(logPath); err == nil {
+		logStart = st.Size()
+	}
+	app := startApp(t, exe, "--simular", "--sin-adb", "--puerto", "47932")
 	winPID := waitInstance(t, cfgDir, "ventana", 0, 30*time.Second)
 	console := consoleOf(t)
 	if console == 0 {
 		kill(winPID)
 		t.Fatal("no se encontró la ventana de Dopler")
 	}
+	// Como una persona: cuando la ventana ya está lista.
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		b, _ := os.ReadFile(logPath)
+		if int64(len(b)) > logStart && strings.Contains(string(b[logStart:]), "Esperando a la tableta") {
+			break
+		}
+		if time.Now().After(deadline) {
+			kill(winPID)
+			t.Fatalf("la ventana no quedó lista:\n%s", b)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
 	// Cerrar la ventana con la X.
 	const wmClose = 0x0010
+	closed := time.Now()
 	procPostMessageW.Call(console, wmClose, 0, 0)
 	waitExit(t, winPID, 15*time.Second)
+	t.Logf("la ventana se cerró en %v (código %v)", time.Since(closed).Round(10*time.Millisecond), exitCode(app))
 	bgPID := waitInstance(t, cfgDir, "segundo-plano", winPID, 30*time.Second)
 	t.Logf("tras cerrar la ventana quedó en segundo plano el proceso %d", bgPID)
 	var icon uintptr

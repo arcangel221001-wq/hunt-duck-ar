@@ -204,6 +204,11 @@ func run(args []string) int {
 		redirectCrashes(logFile, kind)
 	}
 
+	// Desde aquí, cerrar la ventana (o Ctrl+C) se atiende al terminar de
+	// arrancar: sin esto, si llega antes, Windows cierra Dopler de golpe.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, exitSignals()...)
+
 	// Un solo Dopler abierto: la ventana toma el lugar del de segundo plano.
 	mode := instance.Window
 	if *background {
@@ -450,8 +455,6 @@ func run(args []string) int {
 	}
 	go statusLoop(ctx, con, srv, eng)
 
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, exitSignals()...)
 	reason := quitFull
 wait:
 	for {
