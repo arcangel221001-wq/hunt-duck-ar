@@ -154,10 +154,12 @@ func TestRealNoDriverTablet(t *testing.T) {
 	}
 
 	// 2) Una tableta para la que Windows no tiene controlador (en cualquier
-	// versión): Dopler avisa que falta.
+	// versión): Dopler avisa que falta. Va sin «&MI_» (un dispositivo simple,
+	// no una interfaz): los dispositivos de software comparten el mismo
+	// «padre», y las interfaces de un mismo padre se juntan como una tableta.
 	drain()
 	dev2, err := swdevice.Create("DoplerUSB", "0003", "Tableta sin controlador",
-		[]string{`USB\VID_04E8&PID_6861&MI_01`}, []string{`DOPLER\ADB_PRUEBA`}, true)
+		[]string{`USB\VID_04E8&PID_6861&REV_0400`, `USB\VID_04E8&PID_6861`}, []string{`DOPLER\ADB_PRUEBA`}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
