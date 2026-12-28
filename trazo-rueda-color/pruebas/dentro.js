@@ -88,7 +88,8 @@
     return r;
   };
   /* comando de menú por su ruta «Menú › Opción» */
-  window.__menu = p => __E(`radMenu(${JSON.stringify(p)})`);
+  // las escenas nombran las opciones como la 2.7; las que cambiaron de nombre se buscan por el de ahora
+  window.__menu = p => __E(`radMenu(typeof RADN!=='undefined'&&RADN[${JSON.stringify(p)}]||${JSON.stringify(p)})`);
   /* estado del dibujo: propiedades y huella de los píxeles de cada capa */
   window.__estado = () =>
     __E(`(()=>{const d=S.doc;return{w:d.w,h:d.h,name:d.name,dpi:docDpi(d),paper:d.paper,on:d.paperOn,cur:d.cur,sel:S.sel?__hash(S.sel.c):null,qm:S.qm,
@@ -103,7 +104,7 @@
     const P = (window.__AND = { log: [], files: {}, done: [], tablet: {} });
     let n = 0;
     window.TrazoAndroid = {
-      version: () => '2.9',
+      version: () => '2.10',
       setImmersive: v => {
         P.log.push('imm ' + v);
       },
@@ -115,6 +116,9 @@
       },
       modo: m => {
         P.log.push('modo ' + m);
+      },
+      color: c => {
+        P.log.push('color ' + c);
       },
       /* la versión tablet tiene los dibujos de P.tablet: {id: marcas} */
       volver: (id, k) => {

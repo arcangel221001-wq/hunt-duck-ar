@@ -34,6 +34,8 @@ button:disabled{opacity:.35;cursor:default;background:none}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 input[type=text],input[type=number],input[type=search],select,textarea{background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-radius:8px;font:16px Figtree,system-ui,sans-serif;padding:8px 10px;min-height:44px;width:100%}
 ::placeholder{color:var(--mu);opacity:1}
+input,textarea{caret-color:var(--ac)}
+::selection{background:#ff5a3673}
 input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(--ac);margin:0;flex:none}
 input[type=color]{width:44px;height:36px;border:1px solid var(--ln);border-radius:8px;background:none;padding:2px;flex:none}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:transparent;margin:0;touch-action:pan-y}
@@ -57,7 +59,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #status{flex:0 1 auto;max-width:150px;color:var(--mu);font-size:13px;white-space:nowrap;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
 .sp{flex:1}
 /* el panel abierto se marca, pero sin competir con la herramienta elegida */
-#bSide[aria-pressed=true]{background:var(--hi);color:var(--act)}
+:is(#bSide,#bFull)[aria-pressed=true]{background:var(--hi);color:var(--act)}
 #bTab{background:var(--pn);font-weight:600;font-size:14px;padding:0 12px 0 10px;margin:0 6px 0 0;flex:none}#bTab[hidden]{display:none}:where(html:not([data-pt=touch])) #bTab:hover{background:var(--hi)}
 #bInstall{background:var(--ac);color:var(--on);font-weight:600;min-height:40px;margin-right:4px}#bInstall[hidden]{display:none}
 /* la herramienta (a la izquierda) y sus acciones (a la derecha) están siempre a la vista. Las opciones del medio se deslizan:
@@ -250,11 +252,15 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .pbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #menu,#menu .ml,#fly{display:flex;flex-direction:column}
 #menu>*,#menu .ml>*,#fly>*{flex:none}
-#menu{position:fixed;z-index:15;background:var(--som),var(--pn);border:1px solid var(--ln);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);min-width:280px;max-width:min(380px,calc(100vw - 16px));max-height:calc(100% - 60px);overflow-y:auto;padding:6px;overscroll-behavior:contain}
+#menu,.sl{background:var(--som),var(--pn);border:1px solid var(--ln);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.5);max-width:min(380px,calc(100vw - 16px));overflow-y:auto;padding:6px;overscroll-behavior:contain}
+#menu{position:fixed;z-index:15;min-width:280px;max-height:calc(100% - 60px)}
+/* la lista de un <select>: cubre todo (tocar afuera la cierra, y nada más) */
+#sl{position:fixed;inset:0;z-index:25;pointer-events:auto}#sl[hidden]{display:none}
+.sl{position:absolute;display:flex;flex-direction:column}.sl>*{flex:none}
 #menu[hidden],#fly[hidden]{display:none}
-#menu .it{width:100%;justify-content:space-between;min-height:42px;font-size:15px;padding:0 12px 0 30px;border-radius:8px;gap:24px;text-align:left;position:relative}
+:is(#menu,.sl) .it{width:100%;justify-content:space-between;min-height:42px;font-size:15px;padding:0 12px 0 30px;border-radius:8px;gap:24px;text-align:left;position:relative}
 #menu .it .k{color:var(--mu);font-size:13px;white-space:nowrap}
-#menu .it.on::before{content:'✓';color:var(--act);font-weight:800;position:absolute;left:11px}
+:is(#menu,.sl) .it.on::before{content:'✓';color:var(--act);font-weight:800;position:absolute;left:11px}
 #menu .hd{font-size:12px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;padding:10px 12px 4px}
 #menu hr{border:0;border-top:1px solid var(--ln);margin:4px 6px}
 .mtabs{display:flex;gap:4px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:4px;border-bottom:1px solid var(--ln);scrollbar-width:none;position:sticky;top:-6px;background:var(--pn);z-index:1}
@@ -507,12 +513,12 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
  <button id="bMenu" data-i="menu" aria-expanded="false" aria-haspopup="true">Menú</button>
  <nav id="menus" aria-label="Menú principal"></nav>
  <input id="docName" type="text" aria-label="Nombre del dibujo" value="Sin título" maxlength="60" spellcheck="false">
- <span id="status">Conectando…</span>
+ <span id="status">Abriendo…</span>
  <span class="sp"></span>
  <button id="bInstall" data-i="install" hidden title="Instalar Trazo como app"><span class="t">Instalar app</span></button>
  <button id="bUndo" data-i="undo" type="button" title="Deshacer (Ctrl+Z · toque con dos dedos)" aria-label="Deshacer" disabled></button>
  <button id="bRedo" data-i="redo" type="button" title="Rehacer (Mayús+Ctrl+Z · toque con tres dedos)" aria-label="Rehacer" disabled></button>
- <button id="bFull" data-i="full" type="button" title="Pantalla completa" aria-label="Pantalla completa"></button>
+ <button id="bFull" data-i="full" type="button" title="Pantalla completa" aria-label="Pantalla completa" aria-pressed="false"></button>
  <button id="bSide" data-i="layers" type="button" title="Mostrar u ocultar el panel: color, capas, pinceles e historia" aria-label="Panel de color y capas" aria-pressed="true"></button>
  <claude-share></claude-share>
 </header>
@@ -633,6 +639,7 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
  <div id="cards"></div>
 </div>
 <div id="dlg" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="dT"><h2 id="dT"></h2><div id="dB"></div><div class="acts" id="dA"></div></div></div>
+<div id="sl" hidden></div>
 <div id="wait" hidden role="status"><div><i></i><span id="waitT"></span></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="tip" aria-hidden="true"></div>
@@ -756,11 +763,11 @@ const TL={
  pincel:{n:'Pincel',i:'brush',k:'B',g:7},pluma:{n:'Pluma G',i:'nib',k:'B',g:7},lapiz:{n:'Lápiz',i:'pencil',k:'B',g:7},rotulador:{n:'Rotulador',i:'marker',k:'B',g:7},aero:{n:'Aerógrafo',i:'air',k:'B',g:7},reemplazo:{n:'Sustitución de color',i:'recolor',k:'B',g:7},
  borrador:{n:'Borrador',i:'eraser',k:'E',g:8},borrmag:{n:'Borrador mágico',i:'meraser',k:'E',g:8},
  degradado:{n:'Degradado',i:'gradient',k:'G',g:9},cubeta:{n:'Bote de pintura',i:'bucket',k:'G',g:9},
- desenf:{n:'Desenfocar',i:'blur',k:'',g:10},enfocar:{n:'Enfocar',i:'sharpen',k:'',g:10},dedo:{n:'Dedo',i:'smudge',k:'',g:10},
+ desenf:{n:'Desenfocar',i:'blur',k:'',g:10},enfocar:{n:'Enfocar',i:'sharpen',k:'',g:10},dedo:{n:'Difuminar',i:'smudge',k:'',g:10},
  sobreexp:{n:'Sobreexponer',i:'dodge',k:'O',g:11},subexp:{n:'Subexponer',i:'burn',k:'O',g:11},esponja:{n:'Esponja',i:'sponge',k:'O',g:11},
  texto:{n:'Texto',i:'text',k:'T',g:12},
  frect:{n:'Rectángulo',i:'frect',k:'U',g:13},fell:{n:'Elipse',i:'fell',k:'U',g:13},flinea:{n:'Línea',i:'fline',k:'U',g:13},fpoli:{n:'Polígono',i:'fpoli',k:'U',g:13},fvert:{n:'Vértices',i:'fvert',k:'U',g:13},
- mano:{n:'Mano',i:'hand',k:'H',g:14},rotvista:{n:'Rotar vista',i:'rotview',k:'R',g:14},
+ mano:{n:'Mano',i:'hand',k:'H',g:14},rotvista:{n:'Girar la vista',i:'rotview',k:'R',g:14},
  zoom:{n:'Zoom',i:'zoom',k:'Z',g:15}
 };
 const GR=[...Array(16)].map((_,g)=>Object.keys(TL).filter(t=>TL[t].g===g));
@@ -1125,7 +1132,8 @@ function frame(){requestAnimationFrame(frame);
  if(S.crop){const c=S.crop;X.fillStyle='rgba(0,0,0,.55)';X.beginPath();X.rect(0,0,d.w,d.h);X.rect(c.x,c.y,c.w,c.h);X.fill('evenodd');
   X.strokeStyle='rgba(255,255,255,.45)';X.lineWidth=1/k;X.beginPath();for(const t of[1/3,2/3]){X.moveTo(c.x+c.w*t,c.y);X.lineTo(c.x+c.w*t,c.y+c.h);X.moveTo(c.x,c.y+c.h*t);X.lineTo(c.x+c.w,c.y+c.h*t)}X.stroke();
   X.strokeStyle='#fff';X.lineWidth=2/k;X.strokeRect(c.x,c.y,c.w,c.h)}
- if(S.tf){const P=tfCorners();X.strokeStyle='#fff';X.lineWidth=1.5/k;X.beginPath();P.forEach((a,i)=>i?X.lineTo(a[0],a[1]):X.moveTo(a[0],a[1]));X.closePath();X.stroke();X.strokeStyle='rgba(0,0,0,.6)';X.setLineDash([4/k,4/k]);X.stroke();X.setLineDash([])}
+ if(S.tf){const H=tfHandles(),box=(P,w)=>{X.strokeStyle='#fff';X.lineWidth=w/k;X.beginPath();P.forEach((a,i)=>i?X.lineTo(a[0],a[1]):X.moveTo(a[0],a[1]));X.closePath();X.stroke();X.strokeStyle='rgba(0,0,0,.6)';X.setLineDash([4/k,4/k]);X.stroke();X.setLineDash([])};
+  if(tfWide())box(tfCorners(),.8);box([H[0],H[2],H[4],H[6]],1.5)}
  X.setTransform(dpr,0,0,dpr,0,0);
  if(S.crop){const c=S.crop;for(const[hx,hy]of cropH(c)){const[sx,sy]=toScr(hx,hy);hdl(sx,sy,12)}}
  if(S.tf){for(const[hx,hy]of tfHandles()){const[sx,sy]=toScr(hx,hy);hdl(sx,sy,12)}const r=tfRotKnob();X.fillStyle='#fff';X.strokeStyle='#17181b';X.lineWidth=1.5;X.beginPath();X.arc(r[0],r[1],8,0,7);X.fill();X.stroke()}
@@ -1385,7 +1393,7 @@ function shapePaint(){const q=S.sh;sxNew();drawShape(SX,q.t,q.a,q.b);S.lv=lvNew(
 function shapeEnd(){const q=S.sh;S.sh=null;S.lv=null;S.dirty=true;if(!q||Math.hypot(q.b[0]-q.a[0],q.b[1]-q.a[1])*S.v.s<4)return;vsFromTool(q)}
 
 /* ---------- texto ---------- */
-const FONTS=['Figtree','Bebas Neue','Anton','Bangers','Pacifico','Caveat','Playfair Display','Merriweather','Roboto Mono'];
+const FONTS=['Figtree','Bebas Neue','Anton','Bangers','Pacifico','Caveat','Playfair Display','Merriweather','Roboto Mono'],FONTL=Object.fromEntries(FONTS.map(f=>[f,f]));
 const FB={Bangers:'cursive',Pacifico:'cursive',Caveat:'cursive','Playfair Display':'serif',Merriweather:'serif','Roboto Mono':'monospace'};
 const fontStr=t=>`${t.ital?'italic ':''}${t.bold?700:400} ${t.size}px "${t.font}", ${FB[t.font]||'sans-serif'}`;
 const TXM=cx(mkCanvas(4,4));
@@ -1454,20 +1462,27 @@ function tfDraw(x,t,img){const q=tfQ(t),w=t.bb.w,h=t.bb.h;let X=t.cx,Y=t.cy,c=Ma
 function tfLive(){const t=S.tf,d=S.doc;TX.clearRect(0,0,d.w,d.h);TX.drawImage(t.base,0,0);tfDraw(TX,t,t.src);return TC}
 function tfPt(t,u,v){const c=Math.cos(t.r),s=Math.sin(t.r),X=u*t.sx,Y=v*t.sy;return[t.cx+c*X-s*Y,t.cy+s*X+c*Y]}
 function tfCorners(){const t=S.tf,w=t.bb.w/2,h=t.bb.h/2;return[tfPt(t,-w,-h),tfPt(t,w,-h),tfPt(t,w,h),tfPt(t,-w,h)]}
-function tfHandles(){const t=S.tf,w=t.bb.w/2,h=t.bb.h/2;return HS.map(([u,v])=>tfPt(t,u*w,v*h))}
-function tfRotKnob(){const t=S.tf,a=toScr(...tfPt(t,0,-t.bb.h/2)),c=toScr(t.cx,t.cy),dx=a[0]-c[0],dy=a[1]-c[1],l=Math.hypot(dx,dy)||1;return[a[0]+dx/l*32,a[1]+dy/l*32]}
-function tfDown(X,Y,p){const t=S.tf,k=tfRotKnob();
- if(Math.hypot(k[0]-p[0],k[1]-p[1])<24){t.drag={m:'rot',a0:Math.atan2(Y-t.cy,X-t.cx),r0:t.r};return true}
- const H=tfHandles();for(let i=0;i<8;i++){const s=toScr(...H[i]);if(Math.hypot(s[0]-p[0],s[1]-p[1])<24){t.drag={m:'sc',h:HS[i],o:{cx:t.cx,cy:t.cy,sx:t.sx,sy:t.sy,r:t.r}};return true}}
- const c=Math.cos(t.r),s=Math.sin(t.r),dx=X-t.cx,dy=Y-t.cy,lx=c*dx+s*dy,ly=-s*dx+c*dy;
- if(Math.abs(lx)<=t.bb.w*t.sx/2&&Math.abs(ly)<=t.bb.h*t.sy/2){t.drag={m:'mv',X,Y,cx:t.cx,cy:t.cy};return true}
- t.drag={m:'rot',a0:Math.atan2(Y-t.cy,X-t.cx),r0:t.r};return true}
+/* medio marco de las asas, en píxeles de lo que se transforma. En algo pequeño (o muy delgado) se separan, para que no queden unas
+   encima de otras: el marco mide al menos 80 px por lado en la pantalla, y el borde de verdad se ve más fino adentro */
+function tfHalf(){const t=S.tf,k=S.v.s;return[Math.max(t.bb.w/2,40/k/t.sx),Math.max(t.bb.h/2,40/k/t.sy)]}
+function tfWide(){const t=S.tf,[w,h]=tfHalf();return w>t.bb.w/2||h>t.bb.h/2}
+function tfHandles(){const t=S.tf,[w,h]=tfHalf();return HS.map(([u,v])=>tfPt(t,u*w,v*h))}
+function tfRotKnob(){const t=S.tf,a=toScr(...tfPt(t,0,-tfHalf()[1])),c=toScr(t.cx,t.cy),dx=a[0]-c[0],dy=a[1]-c[1],l=Math.hypot(dx,dy)||1;return[a[0]+dx/l*32,a[1]+dy/l*32]}
+/* se toma el asa más cercana; si el centro queda más cerca que ella, se mueve */
+function tfDown(X,Y,p){const t=S.tf,far=q=>Math.hypot(q[0]-p[0],q[1]-p[1]),rot={m:'rot',a0:Math.atan2(Y-t.cy,X-t.cx),r0:t.r},mv={m:'mv',X,Y,cx:t.cx,cy:t.cy};let g=null,bd=24;
+ const near=(q,o)=>{const d=far(q);if(d<bd){bd=d;g=o}};
+ near(tfRotKnob(),rot);tfHandles().forEach((h,i)=>near(toScr(...h),{m:'sc',h:HS[i],X,Y,o:{cx:t.cx,cy:t.cy,sx:t.sx,sy:t.sy,r:t.r}}));
+ if(g){t.drag=far(toScr(t.cx,t.cy))<bd?mv:g;return true}
+ const c=Math.cos(t.r),s=Math.sin(t.r),dx=X-t.cx,dy=Y-t.cy,lx=c*dx+s*dy,ly=-s*dx+c*dy,[w,h]=tfHalf();
+ t.drag=Math.abs(lx)<=w*t.sx&&Math.abs(ly)<=h*t.sy?mv:rot;return true}
 function tfMove(X,Y){const t=S.tf,g=t&&t.drag;if(!g)return;
  if(g.m==='mv'){t.cx=g.cx+X-g.X;t.cy=g.cy+Y-g.Y}
  else if(g.m==='rot'){let r=g.r0+Math.atan2(Y-t.cy,X-t.cx)-g.a0;r=Math.atan2(Math.sin(r),Math.cos(r));const deg=r*180/Math.PI,sn=Math.round(deg/45)*45;if(Math.abs(deg-sn)<2.5)r=sn*Math.PI/180;t.r=r}
- else{const o=g.o,[su,sv]=g.h,W0=t.bb.w*o.sx,H0=t.bb.h*o.sy,c=Math.cos(o.r),s=Math.sin(o.r),dx=X-o.cx,dy=Y-o.cy,lx=c*dx+s*dy,ly=-s*dx+c*dy;
-  let W=su?Math.max(1,lx*su+W0/2):W0,H=sv?Math.max(1,ly*sv+H0/2):H0;
-  if(su&&sv&&OPT.tfKeep){const k=Math.max(W/W0,H/H0);W=W0*k;H=H0*k}
+ /* el borde se corre lo mismo que el lápiz (no salta hasta él). Sin deformar, cuenta lo que se avanza por la diagonal: así algo muy
+    delgado no se dispara */
+ else{const o=g.o,[su,sv]=g.h,W0=t.bb.w*o.sx,H0=t.bb.h*o.sy,c=Math.cos(o.r),s=Math.sin(o.r),dx=X-g.X,dy=Y-g.Y,lx=(c*dx+s*dy)*su,ly=(c*dy-s*dx)*sv;
+  let W=su?Math.max(1,W0+lx):W0,H=sv?Math.max(1,H0+ly):H0;
+  if(su&&sv&&OPT.tfKeep){const k=Math.max(1/Math.max(W0,H0),1+(lx*W0+ly*H0)/(W0*W0+H0*H0));W=W0*k;H=H0*k}
   const ncx=su?-su*W0/2+su*W/2:0,ncy=sv?-sv*H0/2+sv*H/2:0;
   t.cx=o.cx+c*ncx-s*ncy;t.cy=o.cy+s*ncx+c*ncy;t.sx=W/t.bb.w;t.sy=H/t.bb.h}
  S.dirty=true;tfInfo()}
@@ -1495,11 +1510,13 @@ function shiftS(s,dx,dy){const d=S.doc,c=copyC(s.c);s.x.clearRect(0,0,d.w,d.h);s
 function cropH(c){return[[c.x,c.y],[c.x+c.w/2,c.y],[c.x+c.w,c.y],[c.x+c.w,c.y+c.h/2],[c.x+c.w,c.y+c.h],[c.x+c.w/2,c.y+c.h],[c.x,c.y+c.h],[c.x,c.y+c.h/2]]}
 const RATIOS={free:['Libre',0],orig:['Original',-1],'1:1':['1:1',1],'4:3':['4:3',4/3],'3:4':['3:4',3/4],'16:9':['16:9',16/9],'9:16':['9:16',9/16],'3:2':['3:2',1.5],'2:3':['2:3',2/3]};
 function cropRatio(){const r=(RATIOS[OPT.cRatio]||RATIOS.free)[1];return r<0?S.doc.w/S.doc.h:r}
-function cropDown(X,Y,p){const c=S.crop,H=cropH(c);
- for(let i=0;i<8;i++){const s=toScr(H[i][0],H[i][1]);if(Math.hypot(s[0]-p[0],s[1]-p[1])<24){c.drag={m:'h',h:HS[i],o:{...c}};return true}}
- if(X>=c.x&&X<=c.x+c.w&&Y>=c.y&&Y<=c.y+c.h){c.drag={m:'mv',X,Y,o:{...c}};return true}
+function cropDown(X,Y,p){const c=S.crop,H=cropH(c),far=(x,y)=>{const s=toScr(x,y);return Math.hypot(s[0]-p[0],s[1]-p[1])},inn=X>=c.x&&X<=c.x+c.w&&Y>=c.y&&Y<=c.y+c.h;let b=-1,bd=24;
+ H.forEach((h,i)=>{const d=far(h[0],h[1]);if(d<bd){bd=d;b=i}});
+ /* el asa más cercana, y el borde se corre lo mismo que el lápiz; en un marco pequeño, si el centro queda más cerca, se mueve */
+ if(b>=0&&!(inn&&far(c.x+c.w/2,c.y+c.h/2)<bd)){c.drag={m:'h',h:HS[b],o:{...c},f:[X-H[b][0],Y-H[b][1]]};return true}
+ if(inn){c.drag={m:'mv',X,Y,o:{...c}};return true}
  c.drag={m:'new',a:[clamp(X,0,S.doc.w),clamp(Y,0,S.doc.h)]};return true}
-function cropMove(X,Y){const c=S.crop,g=c&&c.drag,d=S.doc;if(!g)return;const R=cropRatio();X=clamp(X,0,d.w);Y=clamp(Y,0,d.h);
+function cropMove(X,Y){const c=S.crop,g=c&&c.drag,d=S.doc;if(!g)return;const R=cropRatio();if(g.f){X-=g.f[0];Y-=g.f[1]}X=clamp(X,0,d.w);Y=clamp(Y,0,d.h);
  if(g.m==='mv'){const o=g.o;c.x=clamp(o.x+X-g.X,0,d.w-o.w);c.y=clamp(o.y+Y-g.Y,0,d.h-o.h);S.dirty=true;return}
  let F,su,sv;
  if(g.m==='new'){F=g.a;su=X>=F[0]?1:-1;sv=Y>=F[1]?1:-1}
@@ -1604,7 +1621,7 @@ addEventListener('blur',()=>{KEY.sp=false});
 function two(){const[a,b]=[...T.values()];return{m:[(a.x+b.x)/2,(a.y+b.y)/2],d:Math.hypot(b.x-a.x,b.y-a.y),a:Math.atan2(b.y-a.y,b.x-a.x)}}
 function startG(){const g=two();G={...g,v:{...S.v},P:toDoc(g.m[0],g.m[1])}}
 function moveG(){const g=two(),v=S.v;v.s=clamp(G.v.s*g.d/Math.max(G.d,1),.02,40);let r=G.v.r+g.a-G.a;r=Math.atan2(Math.sin(r),Math.cos(r));if(Math.abs(r)<.07)r=0;v.r=r;anchor(G.P[0],G.P[1],g.m[0],g.m[1]);S.fitted=false;flash()}
-V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);hideMenus();
+V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);if(shut(e)){IGN.add(e.pointerId);return}hideMenus();
  if(e.pointerType==='touch'){
   if(e.isPrimary)touchLost();
   if(qsFinger(e))return;
@@ -1678,6 +1695,7 @@ function shortcuts(){return{
  k:settingsDlg}}
 addEventListener('keydown',e=>{
  if(!$('#dlg').hidden)return;
+ if(e.key==='Enter'&&e.target.matches&&e.target.matches('input[type=text],input[type=number],input[type=search]')){e.preventDefault();e.target.blur();return}
  if(!$('#gal').hidden||homeOn()){const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(k==='n'||k==='o')){e.preventDefault();if(k==='n')newFlow();else $('#fOpen').click()}return}
  if(e.target.closest&&e.target.closest('input,select,textarea'))return;
  if(S.d3){d3Key(e);return}
@@ -1710,7 +1728,7 @@ function hideHint(){const h=$('#hint');if(h.style.opacity!=='0'){h.style.opacity
 let dlgFin=null;
 /* con un diálogo abierto, lo de atrás no recibe toques ni teclas (ni el lector de pantalla entra ahí) */
 const behind=on=>{for(const k of['#app','#home','#gal'])$(k).inert=on};
-function dialog(title,body,acts,o={}){if(dlgFin)dlgFin(null);return new Promise(res=>{const dl=$('#dlg'),B=$('#dB'),A=$('#dA'),box=dl.querySelector('.box'),was=document.activeElement;
+function dialog(title,body,acts,o={}){slClose();if(dlgFin)dlgFin(null);return new Promise(res=>{const dl=$('#dlg'),B=$('#dB'),A=$('#dA'),box=dl.querySelector('.box'),was=document.activeElement;
  $('#dT').textContent=title;B.replaceChildren();
  if(typeof body==='string'){const p=mk('p');p.textContent=body;B.append(p)}else if(body)B.append(body);
  dl.classList.toggle('float',!!o.float);box.setAttribute('aria-modal',o.float?'false':'true');
@@ -1720,14 +1738,22 @@ function dialog(title,body,acts,o={}){if(dlgFin)dlgFin(null);return new Promise(
   b.onclick=async()=>{if(done)return;if(a.keep){a.v();return}let v=typeof a.v==='function'?a.v():a.v;if(v&&typeof v.then==='function'){b.disabled=true;try{v=await v}finally{b.disabled=false}}if(v===undefined&&a.stay)return;fin(v)};return b}));
  dl.onclick=e=>{if(e.target===dl&&!o.float)fin(null)};
  dl.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();fin(null)}else if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='range'){e.preventDefault();A.lastChild.click()}e.stopPropagation()};
- dl.hidden=false;if(!o.float)behind(true);B.scrollTop=0;setTimeout(()=>{if(done)return;const i=B.querySelector('input[type=text]:not([data-nf]),input[type=number]:not([data-nf])');(o.float?A.lastChild:i||A.lastChild).focus({preventScroll:true})},40)})}
+ dl.hidden=false;if(!o.float)behind(true);B.scrollTop=0;
+ /* si solo hay que escribir un nombre o un número, se escribe de una vez; si hay más para elegir, con el dedo o el lápiz no sale solo el teclado, que lo taparía */
+ setTimeout(()=>{if(done)return;const i=o.float?null:B.querySelector('input[type=text]:not([data-nf]),input[type=number]:not([data-nf])'),
+  go=i&&(B.querySelectorAll('input,select,textarea,button').length===1||!/touch|pen/.test(document.documentElement.dataset.pt));
+  (go?i:A.lastChild).focus({preventScroll:true});if(go)i.select()},40)})}
+/* al entrar en un número o en un código queda todo elegido: lo que se escribe lo reemplaza. Fuera de los cuadros, la tecla del teclado en pantalla lo cierra */
+addEventListener('focusin',e=>{const i=e.target;if(!i.matches||!i.matches('input[type=text],input[type=number]'))return;
+ if(!i.closest('#dlg'))i.enterKeyHint='done';
+ if(i.type==='number'||i.id==='hex')setTimeout(()=>{if(document.activeElement===i)i.select()},0)});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&dlgFin&&!$('#dlg').hidden){e.preventDefault();dlgFin(null)}});
 function prompt2(title,val){const i=mk('input');i.type='text';i.value=val;i.maxLength=60;i.setAttribute('aria-label',title);return dialog(title,i,[{t:'Cancelar',v:null},{t:'Guardar',c:'pri',v:()=>i.value.trim()}])}
 
 /* ---------- con qué se toca, y el nombre de cada botón ----------
    html[data-pt]: lo último que se usó ('touch', 'pen', 'mouse' o 'key'). Con el dedo no hay «encima»: ver los estilos :hover */
 {const h=document.documentElement,set=t=>{if(h.dataset.pt!==t)h.dataset.pt=t};
- addEventListener('pointerdown',e=>set(e.pointerType||'mouse'),{capture:true,passive:true});
+ addEventListener('pointerdown',e=>set(e.pointerType||(AND?'touch':'mouse')),{capture:true,passive:true});
  addEventListener('pointermove',e=>{if(!e.buttons&&e.pointerType!=='touch')set(e.pointerType||'mouse')},{capture:true,passive:true});
  addEventListener('keydown',e=>{if(e.key.length>1&&!['Shift','Control','Alt','Meta'].includes(e.key))set('key')},true)}
 /* mantener presionado un botón, o acercarle el S Pen, dice su nombre sin usarlo (con el mouse lo hace el navegador). Los que ya hacen
@@ -1760,12 +1786,17 @@ function openFly(g,btn){const f=$('#fly');closeMenu();
   if(act&&GR[gi].length>1&&$('#fly').hidden){openFly(gi,b);return}setTool(act?S.tool:grpTool(gi))});
  g.addEventListener('contextmenu',e=>{const b=e.target.closest('[data-g]');if(!b)return;e.preventDefault();clearTimeout(lp);const gi=+b.dataset.g;if(GR[gi].length>1){lpd=true;openFly(gi,b)}})}
 $('#fly').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;$('#fly').hidden=true;setTool(b.dataset.t)});
-function hideMenus(){closeMenu();$('#fly').hidden=true;$('#bpop').hidden=true;radClose(true);cwClose(true)}
-document.addEventListener('pointerdown',e=>{const t=e.target;
+function hideMenus(){slClose();closeMenu();$('#fly').hidden=true;$('#bpop').hidden=true;radClose(true);cwClose(true)}
+/* tocar afuera cierra lo que esté abierto. Si es en el lienzo, ese toque es solo para eso: no deja un punto en el dibujo */
+let SHUT=null;
+document.addEventListener('pointerdown',e=>{const t=e.target,open=()=>['#menu','#fly','#bpop'].some(k=>!$(k).hidden),was=open();
  if(!$('#menu').hidden&&!t.closest('#menu,#menus,#bMenu,#lMask'))closeMenu();
  if(!$('#fly').hidden&&!t.closest('#fly,#tgrid'))$('#fly').hidden=true;
- if(!$('#bpop').hidden&&!t.closest('#bpop,.pbtn'))$('#bpop').hidden=true},true);
-addEventListener('resize',()=>hideMenus());
+ if(!$('#bpop').hidden&&!t.closest('#bpop,.pbtn'))$('#bpop').hidden=true;
+ if(was&&!open())SHUT={id:e.pointerId};else if(e.isPrimary)SHUT=null},true);
+/* ¿este toque es el que cerró algo, u otro dedo del mismo gesto? */
+const shut=e=>!!SHUT&&(SHUT.id===e.pointerId||e.pointerType==='touch');
+addEventListener('resize',()=>{if(SLS)slPlace();else hideMenus()});
 const CURSOR={mano:'grab',rotvista:'grab',mover:'move',texto:'text'};
 function setTool(t){if(!TL[t])return;if(S.d3)d3Close(true);$('#fly').hidden=true;
  if(D)interrupt();
@@ -1801,7 +1832,9 @@ function oSeg(opts,get,set,title){const w=mk('div','seg');if(title)w.title=title
 function oTgl(label,get,set,title){const b=mk('button','tgl');b.type='button';b.textContent=label;if(title)b.title=title;
  const ref=()=>b.setAttribute('aria-pressed',String(!!get()));b.onclick=()=>{set(!get());ref()};OB.push(ref);return b}
 function oSel(label,opts,get,set){const w=mk('label','oc'),s=mk('select');
- s.innerHTML=Object.entries(opts).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');s.onchange=()=>set(s.value);w.append(label,s);OB.push(()=>{s.value=get()});return w}
+ s.innerHTML=Object.entries(opts).map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join('');s.onchange=()=>set(s.value);w.append(label,s);OB.push(()=>{s.value=get()});
+ /* las letras, cada una con su forma */
+ if(opts===FONTL)for(const o of s.options)o.style.fontFamily=`"${o.value}"`;return w}
 function oBtn(label,fn,pri,icon,title){const b=mk('button','ob'+(pri?' pri':''),(icon?ic(icon):'')+`<span>${esc(label)}</span>`);b.type='button';if(title)b.title=title;b.onclick=fn;return b}
 /* solo el ícono; el nombre sale al mantenerlo apretado */
 function oIco(icon,title,fn){const b=mk('button','ob ico',ic(icon));b.type='button';b.title=title;b.setAttribute('aria-label',title);b.onclick=fn;return b}
@@ -1862,7 +1895,7 @@ const TK={font:'tFont',size:'tSize',bold:'tBold',ital:'tItal',align:'tAlign'};
 const tGet=k=>S.te?S.te.t[k]:OPT[TK[k]];
 function tSet(k,v){OPT[TK[k]]=v;saveOpt();if(S.te){S.te.t[k]=v;textStyle();S.dirty=true;TA.focus({preventScroll:true})}}
 function textOpts(a,A){
- a.push(oSel('Fuente',Object.fromEntries(FONTS.map(f=>[f,f])),()=>tGet('font'),v=>{tSet('font',v);fontReady({s:'Aa',font:v,size:24,bold:tGet('bold'),ital:tGet('ital')}).then(()=>{if(S.te)textStyle()})}),
+ a.push(oSel('Fuente',FONTL,()=>tGet('font'),v=>{tSet('font',v);fontReady({s:'Aa',font:v,size:24,bold:tGet('bold'),ital:tGet('ital')}).then(()=>{if(S.te)textStyle()})}),
   oRange('Tamaño',()=>tGet('size'),v=>{tSet('size',v);updVS()},1,1000,1,v=>v+' px',SZMAP(1000)),
   oTgl('Negrita',()=>tGet('bold'),v=>tSet('bold',v)),oTgl('Cursiva',()=>tGet('ital'),v=>tSet('ital',v)),
   oSeg([['left','Izquierda','Alinear a la izquierda','al'],['center','Centro','Centrar','ac'],['right','Derecha','Alinear a la derecha','ar']],()=>tGet('align'),v=>tSet('align',v)));
@@ -1903,7 +1936,7 @@ function renderOpts(){if(S.d3){d3Opts();return}const t=S.tool,T=TL[t],a=[],A=[];
   case'frect':case'fell':case'flinea':case'fpoli':shapeOpts(t,a);break;
   case'fvert':vxOpts(a);break;
   case'mano':a.push(oBtn('Ajustar a la pantalla',()=>fit(),0,'fitv'),oBtn('100 %',()=>setZoom(1)),oNote('Arrastra para mover la vista.'));break;
-  case'rotvista':a.push(oBtn('Restablecer giro',resetRot,0,'reset'),oBtn('Voltear vista',flipView,0,'flip'),oNote('Arrastra alrededor del centro; se ajusta cada 15°.'));break;
+  case'rotvista':a.push(oBtn('Restablecer el giro',resetRot,0,'reset'),oBtn('Voltear la vista',flipView,0,'flip'),oNote('Arrastra alrededor del centro; se ajusta cada 15°.'));break;
   case'zoom':a.push(oSeg([[false,'Acercar'],[true,'Alejar']],()=>OPT.zOut,v=>{OPT.zOut=v;saveOpt();V.style.cursor=v?'zoom-out':'zoom-in'}),oBtn('Ajustar a la pantalla',()=>fit(),0,'fitv'),oBtn('100 %',()=>setZoom(1)),
    oNote('Toca para hacer zoom; arrastra a los lados para un zoom continuo.'));break}
  putOpts(tf?'transform':S.vs?'fpoli':T.i,name,a,A)}
@@ -2078,6 +2111,37 @@ function closeMenu(){const m=$('#menu');if(m.hidden)return;m.hidden=true;MI=null
 function runItem(it){if(dlgFin)dlgFin(null);if(S.d3&&it[2]!==undo&&it[2]!==redo)d3Close(true);const fail=err=>{console.warn(err);toast('No se pudo completar «'+it[0]+'»')};try{const r=it[2]();if(r&&typeof r.catch==='function')r.catch(fail)}catch(err){fail(err)}}
 $('#menu').addEventListener('click',e=>{const t=e.target.closest('[data-mt]');if(t){openMenu(+t.dataset.mt,$('#bMenu'),true);return}
  const b=e.target.closest('[data-j]');if(!b||b.disabled||!MI)return;const it=MI[+b.dataset.j];closeMenu();if(it&&it[2])runItem(it)});
+/* ---------- las listas de los <select>, con el estilo de la app ----------
+   La del sistema quedaba encima de todo, «atrás» no la cerraba y el toque para cerrarla llegaba al dibujo. El <select> sigue mandando:
+   lo que se elige le llega como siempre, con «input» y «change» */
+let SLS=null;
+function slClose(){const s=SLS;if(!s)return;SLS=null;$('#sl').hidden=true;$('#sl').replaceChildren();if(KBD()&&s.isConnected)s.focus({preventScroll:true})}
+/* debajo; si no cabe y arriba hay más lugar, arriba; si tampoco, hasta donde alcance */
+function slPlace(){const s=SLS,b=$('#sl .sl');if(!s||!s.isConnected){slClose();return}
+ const r=s.getBoundingClientRect();b.style.minWidth=Math.round(Math.max(160,r.width))+'px';b.style.maxHeight='none';
+ const h=b.offsetHeight,dn=innerHeight-r.bottom-12,up=r.top-12,low=h<=dn||dn>=up,H=Math.min(h,Math.max(140,low?dn:up));
+ b.style.maxHeight=H+'px';b.style.top=Math.round(clamp(low?r.bottom+4:r.top-4-H,8,Math.max(8,innerHeight-H-8)))+'px';b.style.left=Math.round(clamp(r.left,8,Math.max(8,innerWidth-b.offsetWidth-8)))+'px';
+ const on=b.querySelector('.on');if(on)b.scrollTop=on.offsetTop+on.offsetHeight/2-H/2}
+function slOpen(s){if(s.disabled)return;hideMenus();slClose();
+ const a=document.activeElement;if(a&&a!==TA&&a.matches('input,textarea'))a.blur();
+ const L=$('#sl'),b=mk('div','sl'),n=s.getAttribute('aria-label')||(s.closest('label')||s).firstChild.textContent;b.setAttribute('role','listbox');b.setAttribute('aria-label',n.trim());
+ [...s.options].forEach((o,i)=>{const on=i===s.selectedIndex,t=mk('button','it'+(on?' on':'')),x=mk('span');t.type='button';t.dataset.o=i;t.disabled=o.disabled;t.setAttribute('role','option');t.setAttribute('aria-selected',String(on));
+  x.textContent=o.textContent;x.style.fontFamily=o.style.fontFamily;t.append(x);b.append(t)});
+ /* dentro del diálogo, si es uno suyo: lo de afuera no recibe toques */
+ (s.closest('#dlg')||document.body).append(L);L.replaceChildren(b);L.hidden=false;SLS=s;slPlace();if(KBD()){const t=b.querySelector('.on')||b.firstChild;if(t)t.focus({preventScroll:true})}}
+$('#sl').addEventListener('click',e=>{const s=SLS,t=e.target.closest('[data-o]');e.stopPropagation();if(!s||!t&&e.target.closest('.sl'))return;
+ slClose();if(!t||+t.dataset.o===s.selectedIndex)return;s.selectedIndex=+t.dataset.o;for(const k of['input','change'])s.dispatchEvent(new Event(k,{bubbles:true}))});
+/* en el iPhone y el iPad se deja la del sistema: ahí no se puede evitar que salga */
+if(!CSS.supports('-webkit-touch-callout','none')){const sel=e=>{const s=e.target.closest&&e.target.closest('select');return s&&!e.button?s:null};
+ addEventListener('mousedown',e=>{if(sel(e))e.preventDefault()},true);
+ addEventListener('click',e=>{const s=sel(e);if(s)slOpen(s)},true);
+ addEventListener('keydown',e=>{const k=e.key;
+  if(!SLS){if(e.target.tagName==='SELECT'&&([' ','Enter','F4'].includes(k)||e.altKey&&(k==='ArrowDown'||k==='ArrowUp'))){e.preventDefault();e.stopImmediatePropagation();slOpen(e.target)}return}
+  e.stopImmediatePropagation();if(k==='Escape'||k==='Tab'){e.preventDefault();slClose();return}
+  const L=[...$$('#sl .it:not(:disabled)')],n=L.length,f=L.indexOf(document.activeElement),i=f<0?L.findIndex(b=>b.matches('.on')):f;if(k==='Enter'||k===' '){if(f<0)e.preventDefault();return}
+  let j={ArrowDown:i+1,ArrowUp:i-1,PageDown:i+8,PageUp:i-8,Home:0,End:n-1}[k];
+  if(j==null&&k.length===1&&!e.ctrlKey&&!e.metaKey){const c=t=>t.normalize('NFD')[0].toLowerCase(),m=L.map((_,q)=>(i+1+q)%n).find(q=>c(L[q].textContent)===c(k));if(m!=null)j=m}
+  if(j==null||!n)return;e.preventDefault();L[clamp(j,0,n-1)].focus()},true)}
 function renderMenus(){$('#menus').innerHTML=menuDefs().map((m,i)=>`<button type="button" data-m="${i}" aria-haspopup="true" aria-expanded="false">${esc(m[0])}</button>`).join('')}
 $('#menus').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;const i=+b.dataset.m;if(!$('#menu').hidden&&menuMode==='bar'&&menuIdx===i){closeMenu();return}openMenu(i,b)});
 $('#menus').addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;const b=e.target.closest('[data-m]');if(b&&!$('#menu').hidden&&menuMode==='bar'&&+b.dataset.m!==menuIdx)openMenu(+b.dataset.m,b)});
@@ -2115,12 +2179,12 @@ function menuDefs(){const hs=()=>!!S.doc&&hasSel(),ms=()=>!!curL().mask,top=()=>
   '#Modificar',['Expandir…','',()=>selModify('expand'),hs],['Contraer…','',()=>selModify('contract'),hs],['Borde…','',()=>selModify('border'),hs],['Suavizar…','',()=>selModify('smooth'),hs],['Calar…','',selFeather,hs],'-',
   ['Modo máscara rápida','Q',toggleQM,null,()=>S.qm]]],
  ['Filtro',['#Desenfocar',['Desenfoque gaussiano…','',fBlur],['Desenfoque de movimiento…','',fMotion],'#Enfocar',['Máscara de enfoque…','',fUnsharp],['Enfocar','',fSharpen],
-  '#Estilizar',['Relieve…','',fEmboss],['Hallar bordes','',fEdges],['Solarizar','',fSolarize],'#Ruido y píxeles',['Añadir ruido…','',fNoise],['Mosaico…','',fMosaic],
+  '#Estilizar',['Relieve…','',fEmboss],['Hallar bordes','',fEdges],['Solarizar','',fSolarize],'#Ruido y píxeles',['Ruido…','',fNoise],['Mosaico…','',fMosaic],
   '#Distorsionar',['Remolino…','',fTwirl],'#Interpretar',['Nubes','',fClouds],['Viñeta…','',fVignette]]],
  ['Vista',[['Acercar','Ctrl++',()=>setZoom(S.v.s*1.25)],['Alejar','Ctrl+−',()=>setZoom(S.v.s/1.25)],['Ajustar a la pantalla','Ctrl+0',()=>fit()],['Tamaño real (100 %)','Ctrl+1',()=>setZoom(1)],
-  ['Restablecer giro','',resetRot,()=>!!S.v.r],['Voltear vista','F',flipView,null,()=>S.v.f<0],'-',
+  ['Restablecer el giro','',resetRot,()=>!!S.v.r],['Voltear la vista','F',flipView,null,()=>S.v.f<0],'-',
   ['Cuadrícula',"Ctrl+'",toggleGrid,null,()=>S.grid],['Simetría','',toggleSym,null,()=>S.sym],'-',
-  ['Panel de color y capas','',()=>toggleSide(),null,()=>!$('#side').classList.contains('off')],['Pantalla completa','',toggleFull,null,()=>!!document.fullscreenElement],'-',
+  ['Panel de color y capas','',()=>toggleSide(),null,()=>!$('#side').classList.contains('off')],['Pantalla completa','',toggleFull,null,fullOn],'-',
   ['Menú radial','',()=>radOpen()]]],
  ['Ayuda',[['Gestos y atajos…','',helpDlg],...(AND?[]:[['Instalar en la tableta…','',installHelp]]),['Acerca de Trazo','',aboutDlg]]]]}
 
@@ -2128,7 +2192,11 @@ function menuDefs(){const hs=()=>!!S.doc&&hasSel(),ms=()=>!!curL().mask,top=()=>
 function toggleGrid(){S.grid=!S.grid;S.dirty=true;flash(S.grid?'Cuadrícula visible':'Cuadrícula oculta')}
 function toggleSym(){S.sym=!S.sym;S.dirty=true;flash(S.sym?'Simetría activada':'Simetría desactivada');for(const f of OB)f()}
 function toggleSide(force){const s=$('#side'),on=force!=null?!!force:s.classList.contains('off');s.classList.toggle('off',!on);$('#bSide').setAttribute('aria-pressed',String(on));LS.set('side',on);S.dirty=true;if(on){svH=-1;drawSV();renderHist()}}
-async function toggleFull(){if(AND){const on=!LS.get('imm',false);LS.set('imm',on);try{AND.setImmersive(on)}catch(e){console.warn(e)}return}
+/* dentro de Trazo 2 es la misma para las dos versiones: la recuerda la app, que dice cómo está al mostrar esta (trazoEntrar) */
+let IMM=!!(AND&&LS.get('imm',false));
+const fullOn=()=>AND?IMM:!!document.fullscreenElement,fullUI=()=>$('#bFull').setAttribute('aria-pressed',String(fullOn()));
+document.addEventListener('fullscreenchange',fullUI);
+async function toggleFull(){if(AND){IMM=!IMM;if(!HOST)LS.set('imm',IMM);fullUI();try{AND.setImmersive(IMM)}catch(e){console.warn(e)}return}
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){toast('La pantalla completa no está disponible aquí')}}
 $('#bUndo').onclick=()=>undo();$('#bRedo').onclick=()=>redo();$('#bFull').onclick=toggleFull;$('#bSide').onclick=()=>toggleSide();
 $('#bInstall').onclick=()=>installFlow();
@@ -2195,7 +2263,7 @@ function helpDlg(){const f=mk('div'),li=a=>`<ul class="help">${a.map(t=>`<li>${t
   '«Tablet», arriba, junto al logotipo (en una ventana angosta, solo las dos flechas), sigue este mismo dibujo en la versión tablet, y allá «Completa» lo trae de vuelta: es el mismo en las dos galerías, no quedan copias.',
   'Si lo cambias en las dos sin pasarlo, se conservan los dos.',
   'En el inicio, «Tablet» y «Completa» pasan de una versión a la otra sin llevar nada.'])]]:[]),
- ['keys','Teclado',kb([['V','Mover'],['M','Marco'],['L','Lazo'],['W','Varita'],['C','Recortar'],['I','Cuentagotas'],['J','Corrector'],['S','Tampón'],['B','Pincel'],['E','Borrador'],['G','Degradado'],['O','Sobreexponer'],['T','Texto'],['U','Formas'],['H','Mano'],['R','Rotar'],['Z','Zoom'],
+ ['keys','Teclado',kb([['V','Mover'],['M','Marco'],['L','Lazo'],['W','Varita'],['C','Recortar'],['I','Cuentagotas'],['J','Corrector'],['S','Tampón'],['B','Pincel'],['E','Borrador'],['G','Degradado'],['O','Sobreexponer'],['T','Texto'],['U','Formas'],['H','Mano'],['R','Girar la vista'],['Z','Zoom'],
    ['Mayús + letra','Cambia dentro del grupo'],['X','Intercambia los colores'],['D','Negro y blanco'],['[ y ]','Tamaño'],['1 a 0','Opacidad'],['Espacio + arrastrar','Mueve la vista'],
    ['Ctrl+Z','Deshacer'],['Ctrl+T','Transformar'],['Ctrl+J','Capa vía copiar'],['Ctrl+D','Deseleccionar'],['Mayús+Ctrl+I','Invertir la selección'],['Ctrl+L','Niveles'],['Ctrl+M','Curvas'],['Ctrl+U','Tono/Saturación']])]];
  f.innerHTML=T.map(([i,t,h],j)=>`<details class="tema" name="ayuda"${j?'':' open'}><summary>${ic(i)}<span>${t}</span></summary>${h}</details>`).join('');
@@ -2407,7 +2475,7 @@ function fSharpen(){runOp('Enfocar',OPS.sharpen)}
 function fEmboss(){previewOp('Relieve',[{k:'a',l:'Ángulo',min:-180,max:180,v:135,fmt:deg1},{k:'h',l:'Altura',min:1,max:10,v:3,fmt:px1},{k:'k',l:'Cantidad',min:1,max:500,v:100,fmt:pc1}],OPS.emboss)}
 function fEdges(){runOp('Hallar bordes',OPS.edges)}
 function fSolarize(){runOp('Solarizar',OPS.sol)}
-function fNoise(){previewOp('Añadir ruido',[{k:'a',l:'Cantidad',min:0,max:100,step:.5,v:10,fmt:pc1},{k:'dist',l:'Distribución',t:'sel',o:{g:'Gaussiana',u:'Uniforme'},v:'g'},{k:'mono',l:'Monocromático',t:'chk',v:false}],OPS.noise,{init:P=>{P.seed=1+Math.floor(Math.random()*2e9)}})}
+function fNoise(){previewOp('Ruido',[{k:'a',l:'Cantidad',min:0,max:100,step:.5,v:10,fmt:pc1},{k:'dist',l:'Distribución',t:'sel',o:{g:'Gaussiana',u:'Uniforme'},v:'g'},{k:'mono',l:'Monocromático',t:'chk',v:false}],OPS.noise,{init:P=>{P.seed=1+Math.floor(Math.random()*2e9)}})}
 function fMosaic(){previewOp('Mosaico',[{k:'n',l:'Celda',min:2,max:200,pw:1.6,v:12,fmt:px1}],OPS.mosaic)}
 function fTwirl(){previewOp('Remolino',[{k:'a',l:'Ángulo',min:-999,max:999,v:50,fmt:deg1}],OPS.twirl)}
 function fClouds(){runOp('Nubes',OPS.clouds,{fg:S.fg,bg:S.bg,seed:1+Math.floor(Math.random()*2e9)})}
@@ -2794,8 +2862,8 @@ function openBpop(btn){const o=$('#bpop');hideMenus();libFill($('#bpopL'));o.hid
  o.style.left=Math.round(clamp(r.left,8,innerWidth-w-8))+'px';o.style.top=Math.round(top)+'px';o.style.maxHeight=Math.round(Math.max(220,innerHeight-top-12))+'px';
  const on=o.querySelector('.bp.on');if(on)on.scrollIntoView({block:'center'})}
 async function delSet(id){const s=BS.sets.find(x=>x.id===id);if(!s||s.builtin)return;
- const p=mk('p');p.textContent=`Se eliminará «${s.name}» con sus ${s.presets.length} pinceles.`;
- if(!await dialog('Eliminar pinceles',p,[{t:'Cancelar',v:false},{t:'Eliminar',c:'pri',v:true}]))return;
+ const n=s.presets.length;
+ if(!await dialog(`¿Eliminar «${s.name}»?`,(n===1?'Su pincel se quita':`Sus ${n} pinceles se quitan`)+' de Trazo. Si guardaste el archivo .abr, lo puedes importar otra vez.',[{t:'Cancelar',v:false},{t:'Eliminar',c:'dan',v:true}]))return;
  try{if(!BS.noDB)await IDB.del(id,'b')}catch(e){console.warn(e);toast('No se pudieron eliminar esos pinceles');return}
  BS.sets=BS.sets.filter(x=>x!==s);for(const P of s.presets)BS.by.delete(P.id);for(const k of[...TIPS.keys()])if(k.startsWith(id+':'))TIPS.delete(k);
  let ch=false;for(const t in BR)if(BR[t].pre&&BR[t].pre.startsWith(id+'/')){BR[t].pre=null;ch=true}
@@ -3468,7 +3536,9 @@ function vsHandles(v){const g=v.g;if(g.t!=='ell')return g.p;const co=Math.cos(g.
 /* qué hay bajo el dedo o el lápiz: un punto, un «+» para añadir un vértice, el borde o el interior */
 function vsHit(p,fing){const v=S.vs,g=v.g,R=fing?26:16;let best=null,bd=R;
  vsHandles(v).forEach((h,i)=>{const q=toScr(h[0],h[1]),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best={k:g.t==='ell'?'a':'v',i}}});
- if(best)return best;
+ /* en una forma pequeña los puntos la cubren entera: más cerca del centro que de ellos, se mueve */
+ if(best){const Q=gOutline(g).map(a=>toScr(a[0],a[1])),xs=Q.map(q=>q[0]),ys=Q.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  return Math.max(x1-x0,y1-y0)<72&&Math.hypot((x0+x1)/2-p[0],(y0+y1)/2-p[1])<bd?{k:'in'}:best}
  bd=fing?20:13;vsMids(v).forEach((m,i)=>{if(!vsMidOk(v,i))return;const q=toScr(m[0],m[1]),d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best={k:'m',i}}});
  if(best)return best;
  const w=(v.k==='b'?rad(v.st.b,v.pr):OPT.shW/2)*S.v.s,E=Math.max(R,w+6),P=gOutline(g).map(a=>toScr(a[0],a[1])),inn=!gOpen(g)&&gInside(p,P);
@@ -4134,7 +4204,7 @@ function d3GMove(){const G0=P3.G,g=d3GInfo();if(g.n!==G0.n){d3GStart();return}co
 /* se perdió el final de los dedos que estaban apoyados */
 function d3Lost(){if(P3.D&&P3.D.ty==='touch')d3Abort();P3.T.clear();P3.G=null;P3.tap=null;holdStop()}
 {const cv=$('#v3');
- cv.addEventListener('pointerdown',e=>{const E=S.d3;if(!E)return;const p=pos3(e);P3.ign.delete(e.pointerId);hideMenus();if(E.spin){E.spin=false;d3P3UI()}
+ cv.addEventListener('pointerdown',e=>{const E=S.d3;if(!E)return;const p=pos3(e);P3.ign.delete(e.pointerId);if(shut(e)){P3.ign.add(e.pointerId);return}hideMenus();if(E.spin){E.spin=false;d3P3UI()}
   if(e.pointerType==='touch'){
    if(e.isPrimary)d3Lost();
    if(P3.D&&P3.D.ty!=='touch'){P3.ign.add(e.pointerId);return}
@@ -4210,7 +4280,7 @@ const RACT={
  layer:{n:'Capa nueva',i:'addl',f:newLayer},
  side:{n:'Panel de color y capas',i:'layers',k3:1,f:()=>toggleSide()},
  fit:{n:'Ajustar a la pantalla',i:'target',k3:1,f:()=>S.d3?d3Fit():fit()},
- flip:{n:'Voltear vista',i:'flip',f:flipView},
+ flip:{n:'Voltear la vista',i:'flip',f:flipView},
  full:{n:'Pantalla completa',i:'full',k3:1,f:toggleFull},
  tmp:{n:'Borrar mientras lo aprietas',i:'eraser',pen:1}};
 const GEST=[['g2','Toque con dos dedos','undo'],['g3','Toque con tres dedos','redo'],['g4','Toque con cuatro dedos','color'],['gh','Mantener un dedo quieto','none'],['gp','Botón del S Pen','pick']];
@@ -4311,8 +4381,10 @@ function radSlotOk(s){if(!s||typeof s!=='object'||typeof s.v!=='string'||s.v.len
  switch(s.t){case'':return true;case't':return!!TL[s.v];case'b':return!!s.v;case'c':return HEX.test(s.v);
   case'p':return s.v==='rec'||s.v==='base'||/^u\d+$/.test(s.v);case'a':return!!RACT[s.v]&&!RACT[s.v].pen&&s.v!=='radial';
   case'm':return s.v.includes(' › ');default:return false}}
+/* opciones de menú que cambiaron de nombre: quien las tenía en su menú radial las sigue teniendo */
+const RADN={'Vista › Voltear vista':'Vista › Voltear la vista','Vista › Restablecer giro':'Vista › Restablecer el giro','Filtro › Añadir ruido…':'Filtro › Ruido…'};
 function radLoad(){const a=LS.get('radial',null);if(!Array.isArray(a)||a.length<4)return RAD0.map(s=>({...s}));
- return a.slice(0,12).map(s=>radSlotOk(s)&&s.t?{t:s.t,v:s.v}:{t:'',v:''})}
+ return a.slice(0,12).map(s=>radSlotOk(s)&&s.t?{t:s.t,v:s.t==='m'&&RADN[s.v]||s.v}:{t:'',v:''})}
 function palsLoad(){const a=LS.get('pals',[]);if(!Array.isArray(a))return[];
  return a.filter(q=>q&&typeof q.id==='string'&&/^u\d+$/.test(q.id)&&typeof q.n==='string'&&Array.isArray(q.c)).slice(0,30)
   .map(q=>({id:q.id,n:q.n.slice(0,40)||'Paleta',c:q.c.filter(c=>HEX.test(c)).map(c=>c.toLowerCase()).slice(0,24)})).filter(q=>q.c.length)}
@@ -5090,6 +5162,8 @@ function waitOn(t){const tok=waitTok={m:'Espera un momento'};$('#waitT').textCon
  return()=>{if(S.modal===tok)S.modal=false;if(waitTok===tok){waitTok=null;$('#wait').hidden=true}}}
 /* pasa a la versión tablet; con «llevar», se sigue allá con el dibujo abierto (la app abre el .trazo) */
 async function toTablet(llevar){if(waitTok||llevar&&busyM())return;settle();
+ /* el color sigue siendo el mismo del otro lado */
+ try{if(AND.color)AND.color(S.fg)}catch(e){console.warn(e)}
  if(!llevar){if(!await leaveOk())return;try{AND.modo('tablet')}catch(e){console.warn(e)}return}
  const d=S.doc,fn=fileName('trazo'),done=waitOn('Pasando el dibujo a la versión tablet…');
  try{const s=await sheet(d),k=packKey(s.p),same=!!d.ps&&d.ps.k===k;if(!same)d.ps={ms:[...(d.ps?d.ps.ms:[]),nid()].slice(-30),k};
@@ -5100,6 +5174,8 @@ async function toTablet(llevar){if(waitTok||llevar&&busyM())return;settle();
  catch(e){console.warn(e);toast('No se pudo pasar el dibujo a la versión tablet')}
  finally{done();statusNow()}}
 $('#bTab').onclick=()=>toTablet(true);
+/* la app dice, cada vez que muestra esta versión, el color que se venía usando y si está en pantalla completa */
+window.trazoEntrar=(hex,full)=>{IMM=!!full;fullUI();if(HEX.test(hex)&&hex.toLowerCase()!==S.fg)setColor(hex);return true};
 /* la app pregunta antes de pasar un dibujo sin cambios: si está abierto aquí, con todo lo de la marca k, basta con mostrarlo */
 window.trazoSeguir=(id,k)=>{const d=S.doc;if(!d||d.id!==id||!d.ps||!d.ps.ms.includes(k))return false;opTok++;toEditor();statusNow();return true};
 /* la app pasa un archivo: un dibujo de la versión tablet, pinceles o una imagen que se abrió con Trazo */
@@ -5146,7 +5222,8 @@ function start(data){
  if(resume)closeHome();else showHome();
  const ro=new ResizeObserver(()=>{S.dirty=true;drawSV();if(S.fitted&&S.doc)fit(1)});ro.observe($('#stage'));ro.observe($('#sv'));
  requestAnimationFrame(frame);initSW();
- if(AND&&LS.get('imm',false))try{AND.setImmersive(true)}catch(e){console.warn(e)}
+ if(!HOST&&IMM)try{AND.setImmersive(true)}catch(e){console.warn(e)}
+ fullUI();
  STI=initStore().then(async()=>{const last=(data&&data.last)||LS.get('last',null);
   if(resume&&!homeOn()&&typeof last==='string'&&!S.doc.touched&&Store.mode!=='none')await openDrawing(last,1);
   if(S.doc.touched)flush();else statusNow();
@@ -5157,6 +5234,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)park()});
 /* botón «atrás» de Android: cierra lo que esté abierto, luego vuelve al inicio; desde el inicio, la app se va al fondo */
 window.trazoBack=()=>{try{
  if(waitTok)return true;
+ if(SLS){slClose();return true}
  if(!$('#cw').hidden){cwClose();return true}
  if(!$('#rad').hidden){radBack();return true}
  if(!$('#menu').hidden||!$('#fly').hidden||!$('#bpop').hidden){hideMenus();return true}

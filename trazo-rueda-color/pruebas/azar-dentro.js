@@ -512,7 +512,8 @@
       /* la pantalla con lo guardado de cuadros anteriores = la pantalla dibujada de nuevo */
       if (!F.sel) {
         const V = q('#view');
-        E('S.hover=null;S.dirty=true');
+        /* sin el aro del cursor ni el del tamaño, que se va solo a los 0,9 s */
+        E('S.hover=null;S.pv=0;S.dirty=true');
         await __raf(2);
         const a = __hash(V);
         E("VK.k=VA.k=VH.k='';VK.c=VA.c=VH.c=null;S.dirty=true");

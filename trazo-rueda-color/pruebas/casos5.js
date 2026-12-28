@@ -435,6 +435,320 @@ V('el nombre de cada capa es un botón: se elige también con el teclado', async
   ok(document.activeElement.classList.contains('nb') && document.activeElement.closest('.ly').classList.contains('on'), 'se perdió el foco');
 });
 
+/* ---------- escribir ---------- */
+/* dónde quedó el cursor, y lo que está elegido (lo que se escriba lo reemplaza) */
+const LISTO = () => {
+  const a = document.activeElement;
+  return a.tagName === 'INPUT' ? [a.id || 'campo', String(getSelection())] : [a.tagName, a.textContent];
+};
+const igual = (a, b, n) => {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${n}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+};
+V('un cuadro abre solo el teclado si nada más hay que escribir; si hay más para elegir, con el dedo o el lápiz no lo tapa', null, {
+  node: async p => {
+    const abre = async (pt, c, r) => {
+      await p.evaluate(
+        async ([pt, c]) => {
+          __E('dlgFin&&dlgFin(null)');
+          document.documentElement.dataset.pt = pt;
+          __E(c);
+          await __sleep(90);
+        },
+        [pt, c],
+      );
+      igual(await p.evaluate(LISTO), r, `${c} con ${pt}`);
+    };
+    const num = "numDlg('Calar selección','Radio',8,.5,250,'px',.5)";
+    for (const pt of ['touch', 'pen']) {
+      await abre(pt, 'newFlow()', ['BUTTON', 'Crear']);
+      await abre(pt, "imageSizeDlg('ppp')", ['BUTTON', 'Aplicar']);
+      await abre(pt, num, ['campo', '8']);
+    }
+    await abre('mouse', 'newFlow()', ['nw', '2560']);
+    await abre('mouse', "imageSizeDlg('ppp')", ['isd', '300']);
+    await abre('touch', 'renameDoc()', ['campo', 'Prueba']);
+    await p.keyboard.type('Retrato');
+    await p.keyboard.press('Enter');
+    await p.evaluate(() => espera(() => __E('S.doc.name') === 'Retrato'));
+  },
+});
+V('un número o un código se escribe encima del que estaba, e Intro termina de escribir', null, {
+  node: async p => {
+    const escribe = async (s, v) => {
+      await p.click(s);
+      await p.evaluate(() => __sleep(30));
+      await p.keyboard.type(v);
+      const h = await p.evaluate(() => document.activeElement.enterKeyHint);
+      await p.keyboard.press('Enter');
+      igual(await p.evaluate(() => document.activeElement.tagName), 'BODY', s + ' sigue con el teclado abierto');
+      return h;
+    };
+    igual(await escribe('#hex', '1a2b3c'), 'done', 'la tecla de #hex');
+    igual(await p.evaluate(() => __E('S.fg')), '#1a2b3c', 'el color');
+    /* el nombre se corrige donde se toca: no se elige entero */
+    await p.evaluate(() => __E("nameDoc('Prueba')"));
+    igual(await escribe('#docName', ' dos'), 'done', 'la tecla del nombre');
+    igual(await p.evaluate(() => [__E('S.doc.name').length, __E('S.doc.name').includes(' dos')]), [10, true], 'el nombre');
+    await p.evaluate(async () => {
+      __E("setTool('transf')||tfStart();renderOpts()");
+      await __raf(2);
+    });
+    await escribe('#osc input[type=number]', '150');
+    igual(await p.evaluate(() => q('#osc input[type=number]').value), '150', 'el ancho');
+    /* y las búsquedas muestran lo que encontraron */
+    await p.evaluate(() => {
+      __E('tfCancel()');
+      __E("setTool('pincel')");
+      __E('openBrushPick()');
+    });
+    await escribe('#bpop .bq', 'acua');
+    igual(await p.evaluate(() => [q('#bpop').hidden, qa('#bpopL .bp').filter(visto).length]), [false, 1], 'los pinceles que encontró');
+    await p.evaluate(async () => {
+      await __E('goHome()');
+      await __sleep(200);
+      q('#hQ').hidden = false;
+      q('#hQ').focus();
+    });
+    await p.keyboard.press('Enter');
+    igual(await p.evaluate(() => document.activeElement.id), '', 'la búsqueda del inicio sigue abierta');
+  },
+});
+
+/* ---------- listas y menús: cerrarlos no toca el dibujo ---------- */
+/* un toque de verdad (lo reparte el navegador) en el centro de un control */
+const toca = async (p, s) => {
+  const [x, y] = await p.evaluate(s => {
+    const e = q(s);
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const r = e.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }, s);
+  await p.touchscreen.tap(x, y);
+  await p.evaluate(() => __raf(2));
+};
+V('las listas para elegir son de la app: caben, muestran lo elegido, y tocar afuera o «atrás» solo las cierra', null, {
+  node: async p => {
+    for (const { w, h } of TODAS) {
+      await p.setViewportSize({ width: w, height: h });
+      await p.evaluate(() => {
+        editor();
+        __E("BR[S.tool].mode='luminosity';renderOpts()");
+        return __raf(3);
+      });
+      await toca(p, '#obar select');
+      await p.evaluate(w => {
+        const r = q('#sl .sl').getBoundingClientRect();
+        ok(r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, w + ': la lista no cabe');
+        eq([qa('#sl .it').length, q('#sl .on').textContent], [q('#obar select').options.length, 'Luminosidad']);
+        ok(entero(q('#sl .on')), w + ': no se ve lo elegido');
+        eq(malHechos(), []);
+        eq(malLeidos(), []);
+      }, w);
+      /* un punto del lienzo que la lista no tape */
+      const [x, y] = await p.evaluate(() => {
+        const r = q('#view').getBoundingClientRect(),
+          l = q('#sl .sl').getBoundingClientRect();
+        return [l.left - r.left > r.right - l.right ? r.left + 6 : r.right - 6, r.top + r.height / 2];
+      });
+      await p.touchscreen.tap(x, y);
+      await p.evaluate(() => eq([q('#sl').hidden, pasos(), __E('BR[S.tool].mode')], [true, 0, 'luminosity'], 'al tocar el lienzo'));
+      await toca(p, '#obar select');
+      await toca(p, '#sl .it:nth-child(3)');
+      await p.evaluate(() => eq([q('#sl').hidden, __E('BR[S.tool].mode'), q('#obar select').value], [true, 'multiply', 'multiply'], 'al elegir'));
+      await toca(p, '#obar select');
+      await p.evaluate(() => eq([q('#sl').hidden, trazoBack(), q('#sl').hidden, __E('homeOn()')], [false, true, true, false], 'con «atrás»'));
+    }
+  },
+});
+V('en un diálogo la lista se cierra y el diálogo sigue; con el teclado se recorre y se busca por letra', null, {
+  node: async p => {
+    const mira = (r, n) => p.evaluate(([r, n]) => eq([!q('#sl').hidden, !q('#dlg').hidden], r, n), [r, n]);
+    await p.evaluate(async () => {
+      document.documentElement.dataset.pt = 'touch';
+      __E('void newFlow()');
+      await __sleep(90);
+    });
+    await toca(p, '#nu');
+    await mira([true, true], 'abierta');
+    await p.touchscreen.tap(4, 4);
+    await mira([false, true], 'al tocar afuera');
+    await toca(p, '#nu');
+    await toca(p, '#sl .it:nth-child(3)');
+    await p.evaluate(() => eq([q('#nu').value, q('#nw').value], ['cm', '21.67'], 'la medida'));
+    await p.focus('#nb');
+    await p.keyboard.press('Enter');
+    await mira([true, true], 'con Intro');
+    await p.evaluate(() => eq(document.activeElement.textContent, 'Blanco'));
+    await p.keyboard.press('ArrowDown');
+    await p.evaluate(() => eq(document.activeElement.textContent, 'Transparente'));
+    await p.keyboard.press('n');
+    await p.keyboard.press('Enter');
+    await p.evaluate(() => eq([q('#sl').hidden, q('#nb').value, document.activeElement.id], [true, '#000000', 'nb'], 'al elegir con el teclado'));
+    await p.keyboard.press(' ');
+    await p.keyboard.press('Escape');
+    await mira([false, true], 'con Escape');
+    await p.keyboard.press('Escape');
+    await mira([false, false], 'con otro Escape');
+  },
+});
+V('al elegir la letra de un texto, cada una se ve con su forma y se sigue escribiendo', null, {
+  node: async p => {
+    await p.evaluate(async () => {
+      texto('Hola', 300, 300);
+      await __raf(2);
+    });
+    await toca(p, '#obar select');
+    await p.evaluate(() => {
+      eq(qa('#sl .it span').map(s => s.style.fontFamily.replace(/"/g, '')), qa('#sl .it').map(b => b.textContent));
+      eq(document.activeElement.id, 'txEd', 'se dejó de escribir');
+    });
+    await toca(p, '#sl .it:nth-child(5)');
+    await p.evaluate(() => eq([__E('S.te.t.font'), __E('S.te.t.s'), document.activeElement.id], ['Pacifico', 'Hola', 'txEd']));
+  },
+});
+V('tocar el lienzo para cerrar un menú, los pinceles o un grupo de herramientas no deja un punto; el toque siguiente sí dibuja', async () => {
+  __E("S.finger='draw'");
+  const abre = {
+    '#menu': () => __E('openMenu')(0, qa('#menus button')[0]),
+    '#bpop': () => __E('openBrushPick()'),
+    '#fly': () => __E('openFly')(7, qa('#tgrid button')[7]),
+  };
+  for (const k in abre) {
+    const n = pasos();
+    abre[k]();
+    ok(!q(k).hidden, k + ' no se abrió');
+    dedo('pointerdown', 300, 300);
+    ok(q(k).hidden, k + ' no se cerró');
+    /* otro dedo del mismo gesto tampoco cuenta */
+    dedo('pointerdown', 500, 400, 12);
+    dedo('pointermove', 540, 440, 12);
+    dedo('pointerup', 540, 440, 12);
+    dedo('pointerup', 300, 300);
+    eq([pasos(), __libre().D], [n, false], k + ' con dos dedos');
+    dedo('pointerdown', 600, 300);
+    dedo('pointermove', 640, 340);
+    dedo('pointerup', 640, 340);
+    eq(pasos(), n + 1, k + ': el toque siguiente');
+  }
+  const raya = () => __stroke([[300, 300], [340, 340], [360, 380]]);
+  /* el lápiz que llega justo después de un dedo lo toma por la palma y deshace lo suyo: que eso pase antes de contar */
+  raya();
+  for (const k in abre) {
+    const n = pasos();
+    abre[k]();
+    raya();
+    eq([q(k).hidden, pasos()], [true, n], k + ' con el lápiz');
+    raya();
+    eq(pasos(), n + 1, k + ': el trazo siguiente');
+  }
+});
+
+/* ---------- las asas ---------- */
+V('algo pequeño se puede mover y escalar: las asas se separan y nada salta al tomarlo', async () => {
+  const solo = (x, y, w, h) => {
+    __E('tfCancel()');
+    const L = cap(0);
+    L.x.clearRect(0, 0, 1280, 900);
+    pinta(0, '#000', x, y, w, h);
+    __E("setTool('transf')||tfStart();if(!S.tf)tfStart();renderOpts()");
+  };
+  const t = () => __E('[S.tf.cx,S.tf.cy,S.tf.sx*S.tf.bb.w,S.tf.sy*S.tf.bb.h].map(Math.round)'),
+    asas = () => __E('tfHandles()'),
+    k = __E('S.v.s'),
+    lleva = (a, dx, dy) => __stroke([a, [a[0] + dx / 2, a[1] + dy / 2], [a[0] + dx, a[1] + dy]]);
+  for (const keep of [true, false]) {
+    __E('OPT.tfKeep=' + keep);
+    solo(600, 400, 6, 6);
+    const H = asas();
+    for (let i = 0; i < 8; i++) ok(Math.hypot(H[i][0] - H[(i + 1) % 8][0], H[i][1] - H[(i + 1) % 8][1]) * k > 39.9, 'asas encimadas');
+    lleva([603, 403], 20, 10);
+    eq(t(), [623, 413, 6, 6], 'moverlo desde el centro');
+    /* tomada un poco afuera de la esquina: crece lo mismo que se corre el lápiz */
+    const e = asas()[4];
+    lleva([e[0] + 6, e[1] + 6], 30, 30);
+    eq(t(), [638, 428, 36, 36], 'la esquina');
+    /* una raya: lo que se corre de través no la dispara */
+    solo(300, 400, 400, 2);
+    const r = asas()[4];
+    lleva(r, 0, 20);
+    eq(t(), keep ? [500, 401, 400, 2] : [500, 411, 400, 22], 'la raya');
+  }
+  __E('tfCancel()');
+});
+V('el marco de recortar no salta al tomarlo, y uno pequeño se mueve desde el centro', async () => {
+  __E("setTool('recorte')");
+  const k = __E('S.v.s'),
+    c = () => __E('[S.crop.x,S.crop.y,S.crop.w,S.crop.h].map(Math.round)');
+  __stroke([[1280 - 12 / k, 900 - 12 / k], [1200, 850], [1180 - 12 / k, 800 - 12 / k]]);
+  eq(c(), [0, 0, 1180, 800], 'la esquina');
+  __E(`Object.assign(S.crop,{x:600,y:400,w:${30 / k},h:${30 / k}})`);
+  const m = 15 / k;
+  __stroke([[600 + m, 400 + m], [620 + m, 420 + m], [700 + m, 450 + m]]);
+  eq(c(), [700, 450, Math.round(30 / k), Math.round(30 / k)], 'el marco pequeño');
+});
+V('una forma pequeña se mueve desde el centro, y desde un punto se deforma', async () => {
+  __E("S.finger='draw';setTool('frect')");
+  const l = 24 / __E('S.v.s'),
+    P = () => __E('S.vs.g.p.map(p=>p.map(Math.round))');
+  __stroke([[600, 400], [600 + l / 2, 400 + l / 2], [600 + l, 400 + l]], { pointerType: 'touch' });
+  const a = P(),
+    lleva = (x, y, dx, dy) => {
+      dedo('pointerdown', x, y);
+      dedo('pointermove', x + dx / 2, y + dy / 2);
+      dedo('pointermove', x + dx, y + dy);
+      dedo('pointerup', x + dx, y + dy);
+    };
+  lleva(600 + l / 2, 400 + l / 2, 80, 40);
+  eq(P(), a.map(p => [p[0] + 80, p[1] + 40]), 'desde el centro');
+  lleva(680 + l, 440 + l, 60, 60);
+  eq([P()[0], P()[2]], [[680, 440], [a[2][0] + 140, a[2][1] + 100]], 'desde un punto');
+});
+
+/* ---------- las dos versiones, una sola app ---------- */
+V('la pantalla completa y el color son los mismos en las dos versiones', async () => {
+  const L = window.__AND.log,
+    pc = () => [q('#bFull').getAttribute('aria-pressed'), __E('menuDefs()').flatMap(m => m[1]).find(i => i[0] === 'Pantalla completa')[4]()];
+  ok(!L.some(x => /^imm/.test(x)), 'al abrir cambió la pantalla: la recuerda la app');
+  trazoEntrar('#3366CC', true);
+  eq([__E('S.fg'), q('#hex').value, ...pc()], ['#3366cc', '#3366cc', 'true', true]);
+  q('#bFull').click();
+  eq([L[L.length - 1], ...pc()], ['imm false', 'false', false]);
+  q('#bFull').click();
+  eq([L[L.length - 1], ...pc()], ['imm true', 'true', true]);
+  /* un color que no se entiende no cambia el que hay */
+  trazoEntrar('azul', false);
+  eq([__E('S.fg'), ...pc()], ['#3366cc', 'false', false]);
+  __E("setColor('#112233')");
+  await __E('toTablet(false)');
+  eq(L.slice(-2), ['color #112233', 'modo tablet']);
+}, { storage: { 'trazo.imm': 'true' } });
+
+/* ---------- los nombres ---------- */
+V('cada herramienta se llama igual en todas partes, y lo que borra pregunta y va en rojo', async () => {
+  eq([__E('TL.dedo.n'), __E('TL.rotvista.n'), __E('RACT.flip.n')], ['Difuminar', 'Girar la vista', 'Voltear la vista']);
+  __E("BS.sets.push({id:'mios',name:'Míos',presets:[{id:'mios:0'}]})");
+  __E("delSet('mios')");
+  await __raf(1);
+  eq(q('#dT').textContent, '¿Eliminar «Míos»?');
+  ok(boton('Eliminar').classList.contains('dan'), 'no va en rojo');
+  boton('Cancelar').click();
+  await __sleep(20);
+  ok(__E("BS.sets.some(s=>s.id==='mios')"), 'se borró sin aceptar');
+});
+
+V('lo que estaba en el menú radial sigue ahí aunque la opción haya cambiado de nombre', async () => {
+  eq(__E("RAD.map(s=>s.v)"), ['Vista › Voltear la vista', 'Vista › Restablecer el giro', 'Filtro › Ruido…', 'Capa › Duplicar capa', 'pincel']);
+  __E('radOpen(700,400)');
+  eq([...document.querySelectorAll('#rad .rs span')].slice(0, 3).map(s => s.textContent), ['Voltear la vista', 'Restablecer el giro', 'Ruido…']);
+  ok(!(__E('S.v.f') < 0));
+  document.querySelector('#rad .rs').click();
+  await __raf(2);
+  ok(__E('S.v.f') < 0, 'voltea la vista');
+  // cada opción de los menús que se renombró existe
+  const all = __E("menuDefs().flatMap(m=>m[1].filter(x=>Array.isArray(x)).map(x=>m[0]+' › '+x[0]))");
+  for (const [a, b] of Object.entries(__E('RADN'))) ok(!all.includes(a) && all.includes(b), a + ' → ' + b);
+}, { storage: { 'trazo.radial': JSON.stringify([['m', 'Vista › Voltear vista'], ['m', 'Vista › Restablecer giro'], ['m', 'Filtro › Añadir ruido…'], ['m', 'Capa › Duplicar capa'], ['t', 'pincel']].map(([t, v]) => ({ t, v }))) } });
+
 /* ---------- la rueda de color ---------- */
 V('la rueda se ve entera, también en las esquinas, mientras no se elija otro tamaño', null, {
   node: async p => {

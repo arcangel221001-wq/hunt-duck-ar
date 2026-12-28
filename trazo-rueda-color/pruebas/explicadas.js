@@ -6,4 +6,5 @@ module.exports = {
   '^Capa › Nueva capa en 1$': 'W46: dentro de un grupo de recorte, la capa nueva también se recorta (como en la versión tablet)',
   '^Capa › Capa vía (copiar|cortar) en 1$': 'W46: la capa nueva va encima del grupo de recorte, no en medio',
   '^Capa › Combinar hacia abajo en 3$': 'W16: combinar una capa recortada conserva cómo se ve',
+  '^transformar escalar$': 'al escalar sin deformar cuenta lo que se avanza por la diagonal (antes mandaba el lado que más cambiaba, y algo delgado se disparaba)',
 };
