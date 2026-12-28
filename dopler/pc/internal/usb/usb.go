@@ -19,10 +19,6 @@ const (
 	StateNoDriver                // Windows no tiene controlador para ella
 	StateNoAccess                // Linux: no hay permiso para usarla
 	StateProblem                 // otro problema (ver Problem)
-	// StateGenericDriver: Windows le puso su controlador WinUSB genérico,
-	// sin la interfaz con la que adb busca las tabletas: el cable no
-	// funciona hasta instalar un controlador de depuración USB.
-	StateGenericDriver
 )
 
 // Device es un dispositivo USB que parece una tableta o un teléfono Android.
@@ -37,19 +33,6 @@ type Device struct {
 	Problem uint32 // Windows: código del Administrador de dispositivos
 	Service string // Windows: controlador que usa la interfaz de depuración
 	Driver  string // Windows: archivo INF de ese controlador
-}
-
-// genericWinUSB es el INF de Windows con el WinUSB genérico.
-const genericWinUSB = "winusb.inf"
-
-// genericState corrige el estado de una interfaz de depuración que tiene el
-// WinUSB genérico de Windows: sin la interfaz de adb, el cable no funciona
-// (los controladores de depuración USB sí la registran).
-func genericState(st State, driver string, hasInterface bool) State {
-	if st == StateNoDriver || st == StateInstalling || !strings.EqualFold(driver, genericWinUSB) || hasInterface {
-		return st
-	}
-	return StateGenericDriver
 }
 
 // vendors son marcas de tabletas y teléfonos Android, por su número USB.
@@ -132,7 +115,7 @@ const (
 // NoticeFor dice qué avisar de un dispositivo.
 func NoticeFor(d Device) Notice {
 	switch {
-	case d.ADB && (d.State == StateNoDriver || d.State == StateGenericDriver):
+	case d.ADB && d.State == StateNoDriver:
 		return NeedsDriver
 	case d.ADB && d.State == StateNoAccess:
 		return NeedsAccess

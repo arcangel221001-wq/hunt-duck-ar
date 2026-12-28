@@ -25,7 +25,6 @@ var (
 	procCMGetDeviceIDW                    = cfgmgr32.NewProc("CM_Get_Device_IDW")
 	procCMGetParent                       = cfgmgr32.NewProc("CM_Get_Parent")
 	procCMGetDevNodeStatus                = cfgmgr32.NewProc("CM_Get_DevNode_Status")
-	procCMGetDeviceInterfaceListSizeW     = cfgmgr32.NewProc("CM_Get_Device_Interface_List_SizeW")
 	procCMRegisterNotification            = cfgmgr32.NewProc("CM_Register_Notification")
 	procCMUnregisterNotification          = cfgmgr32.NewProc("CM_Unregister_Notification")
 )
@@ -67,11 +66,6 @@ var keyDriverInfPath = devPropKey{
 	pid:   5,
 }
 
-// adbInterface es la clase de interfaz con la que adb busca las tabletas en
-// Windows (ANDROID_USB_CLASS_ID): la registran los controladores de
-// depuración USB (el de Dopler, el de Google y los de cada marca).
-var adbInterface = syscall.GUID{Data1: 0xF72FE0D4, Data2: 0xCBCB, Data3: 0x407D, Data4: [8]byte{0x88, 0x14, 0x9E, 0xD6, 0x73, 0xD0, 0xDD, 0x6B}}
-
 // enumerator es el bus que se revisa: USB (las pruebas usan dispositivos de
 // software, «SWD»).
 var enumerator = "USB"
@@ -82,6 +76,15 @@ const (
 	idStillImg = `usb\class_06&subclass_01&prot_01`
 	idMTP      = `usb\ms_comp_mtp`
 )
+
+// testADB es otro identificador compatible que cuenta como depuración USB:
+// lo usan las pruebas para tener una tableta sin controlador en un Windows
+// que ya trae uno para la depuración USB (Windows 11 24H2 o más nuevo).
+var testADB string
+
+func isADB(compat []string) bool {
+	return hasID(compat, idADB) || (testADB != "" && hasID(compat, testADB))
+}
 
 func deviceID(inst uint32) string {
 	buf := make([]uint16, 400)
@@ -131,18 +134,6 @@ func stringProperty(h uintptr, data *spDevinfoData, key *devPropKey) string {
 
 func busReportedName(h uintptr, data *spDevinfoData) string {
 	return stringProperty(h, data, &keyBusReportedDesc)
-}
-
-// hasADBInterface dice si el dispositivo tiene activa la interfaz con la que
-// adb lo encuentra.
-func hasADBInterface(id string) bool {
-	p, err := syscall.UTF16PtrFromString(id)
-	if err != nil || procCMGetDeviceInterfaceListSizeW.Find() != nil {
-		return false
-	}
-	var n uint32 // en caracteres; una lista vacía mide 1
-	r, _, _ := procCMGetDeviceInterfaceListSizeW.Call(uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&adbInterface)), uintptr(unsafe.Pointer(p)), 0)
-	return r == 0 && n > 1
 }
 
 // stateOf dice cómo está una interfaz según el Administrador de dispositivos.
@@ -219,12 +210,11 @@ func Scan() ([]Device, error) {
 		}
 		compat := multiSZ(regProperty(h, &data, spdrpCompatibleIDs))
 		switch {
-		case hasID(compat, idADB):
+		case isADB(compat):
 			d.ADB = true
 			d.State, d.Problem = stateOf(data.devInst)
 			d.Service = strings.Join(multiSZ(regProperty(h, &data, spdrpService)), "")
 			d.Driver = stringProperty(h, &data, &keyDriverInfPath)
-			d.State = genericState(d.State, d.Driver, hasADBInterface(id))
 		case hasID(compat, idMTP) || hasID(compat, idStillImg):
 			d.MTP = true
 		}

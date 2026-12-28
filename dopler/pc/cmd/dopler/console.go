@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,11 +24,30 @@ const (
 // console escribe mensajes sin romper la línea de estado y los guarda en el
 // registro.
 type console struct {
-	mu     sync.Mutex
+	mu     sync.Mutex // estado y ventana
+	logMu  sync.Mutex // registro (aparte: escribir en la ventana puede trabarse)
+	gone   atomic.Bool
 	status string
 	tty    bool
 	out    io.Writer // nil: sin ventana (segundo plano)
 	log    io.Writer // registro (puede ser nil)
+}
+
+// Detach deja de escribir en la ventana (porque se está cerrando: en Windows,
+// escribir en una consola que se cierra se traba hasta que Windows cierra el
+// programa). Lo demás sigue yendo al registro.
+func (c *console) Detach() { c.gone.Store(true) }
+
+// window dice si hay ventana donde escribir.
+func (c *console) window() bool { return c.out != nil && !c.gone.Load() }
+
+func (c *console) writeLog(text string) {
+	if c.log == nil {
+		return
+	}
+	c.logMu.Lock()
+	defer c.logMu.Unlock()
+	fmt.Fprint(c.log, text)
 }
 
 func (c *console) clearStatus() {
@@ -37,13 +57,14 @@ func (c *console) clearStatus() {
 }
 
 func (c *console) Printf(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	c.writeLog(strings.TrimPrefix(text, "\a"))
+	if !c.window() {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	text := fmt.Sprintf(format, args...)
-	if c.log != nil {
-		fmt.Fprint(c.log, strings.TrimPrefix(text, "\a"))
-	}
-	if c.out == nil {
+	if !c.window() {
 		return
 	}
 	c.clearStatus()
@@ -56,12 +77,13 @@ func (c *console) Printf(format string, args ...any) {
 func (c *console) Logf(format string, args ...any) {
 	now := time.Now()
 	msg := fmt.Sprintf(format, args...)
+	c.writeLog(fmt.Sprintf("[%s] %s\n", now.Format("2006-01-02 15:04:05"), msg))
+	if !c.window() {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.log != nil {
-		fmt.Fprintf(c.log, "[%s] %s\n", now.Format("2006-01-02 15:04:05"), msg)
-	}
-	if c.out == nil {
+	if !c.window() {
 		return
 	}
 	c.clearStatus()
@@ -72,9 +94,12 @@ func (c *console) Logf(format string, args ...any) {
 }
 
 func (c *console) SetStatus(s string) {
+	if !c.window() {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.tty || c.out == nil {
+	if !c.tty || !c.window() {
 		return
 	}
 	c.clearStatus()

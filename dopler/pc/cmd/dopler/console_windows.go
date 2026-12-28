@@ -4,23 +4,25 @@ package main
 
 import (
 	"os"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
 
 var (
-	kernel32                = syscall.NewLazyDLL("kernel32.dll")
-	user32                  = syscall.NewLazyDLL("user32.dll")
-	procSetConsoleMode      = kernel32.NewProc("SetConsoleMode")
-	procGetConsoleWindow    = kernel32.NewProc("GetConsoleWindow")
-	procAllocConsole        = kernel32.NewProc("AllocConsole")
-	procAttachConsole       = kernel32.NewProc("AttachConsole")
-	procSetStdHandle        = kernel32.NewProc("SetStdHandle")
-	procSetConsoleTitleW    = kernel32.NewProc("SetConsoleTitleW")
-	procIsIconic            = user32.NewProc("IsIconic")
-	procShowWindow          = user32.NewProc("ShowWindow")
-	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
-	procFlashWindowEx       = user32.NewProc("FlashWindowEx")
+	kernel32                  = syscall.NewLazyDLL("kernel32.dll")
+	user32                    = syscall.NewLazyDLL("user32.dll")
+	procSetConsoleMode        = kernel32.NewProc("SetConsoleMode")
+	procGetConsoleWindow      = kernel32.NewProc("GetConsoleWindow")
+	procAllocConsole          = kernel32.NewProc("AllocConsole")
+	procAttachConsole         = kernel32.NewProc("AttachConsole")
+	procSetStdHandle          = kernel32.NewProc("SetStdHandle")
+	procSetConsoleTitleW      = kernel32.NewProc("SetConsoleTitleW")
+	procSetConsoleCtrlHandler = kernel32.NewProc("SetConsoleCtrlHandler")
+	procIsIconic              = user32.NewProc("IsIconic")
+	procShowWindow            = user32.NewProc("ShowWindow")
+	procSetForegroundWindow   = user32.NewProc("SetForegroundWindow")
+	procFlashWindowEx         = user32.NewProc("FlashWindowEx")
 )
 
 const attachParentProcess = ^uintptr(0) // (DWORD)-1
@@ -155,9 +157,44 @@ func callAttention() {
 // exitSignals: Ctrl+C y cerrar la ventana.
 func exitSignals() []os.Signal { return []os.Signal{os.Interrupt, syscall.SIGTERM} }
 
+// Avisos de la consola (CTRL_…_EVENT).
+const (
+	ctrlLogoffEvent   = 5
+	ctrlShutdownEvent = 6
+)
+
+var (
+	lastCtrl atomic.Uint32 // último aviso de la consola, más 1 (0: ninguno)
+	ctrlCB   uintptr
+)
+
+// watchConsoleEvents anota qué aviso manda la consola: Go convierte cerrar la
+// ventana, cerrar sesión y apagar en la misma señal (SIGTERM).
+func watchConsoleEvents() {
+	if ctrlCB != 0 {
+		return
+	}
+	ctrlCB = syscall.NewCallback(func(event uintptr) uintptr {
+		lastCtrl.Store(uint32(event) + 1)
+		return 0 // que lo atienda Go
+	})
+	procSetConsoleCtrlHandler.Call(ctrlCB, 1)
+}
+
 // closedWindow dice si la señal es de cerrar la ventana (o Ctrl+C): con el
-// inicio automático, Dopler sigue en segundo plano.
-func closedWindow(os.Signal) bool { return true }
+// inicio automático, Dopler sigue en segundo plano. Al cerrar sesión o apagar,
+// no.
+func closedWindow(os.Signal) bool {
+	switch lastCtrl.Load() {
+	case ctrlLogoffEvent + 1, ctrlShutdownEvent + 1:
+		return false
+	}
+	return true
+}
+
+// consoleGone dice si la señal es porque la ventana se está cerrando: ya no
+// se puede escribir en ella (se trabaría).
+func consoleGone(s os.Signal) bool { return s == syscall.SIGTERM }
 
 // ignoreHangup no hace falta en Windows.
 func ignoreHangup() {}

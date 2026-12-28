@@ -62,9 +62,36 @@ func TestScanRealBus(t *testing.T) {
 	}
 }
 
-// Prueba real (runner de GitHub, con permiso de administrador): una «tableta
-// Samsung» de software con la depuración USB y sin controlador. Windows avisa
-// al conectarla y al quitarla, y Scan la ve sin controlador.
+// scanFor busca un dispositivo hasta que Windows termine de prepararlo.
+func scanFor(t *testing.T, vid, pid uint16) Device {
+	t.Helper()
+	var tab Device
+	found := false
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		devs, err := Scan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range devs {
+			if d.VID == vid && d.PID == pid {
+				tab, found = d, true
+			}
+		}
+		if found && tab.State != StateInstalling {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if !found {
+		t.Fatalf("Scan no encontró la tableta de prueba %04X:%04X", vid, pid)
+	}
+	return tab
+}
+
+// Prueba real (runner de GitHub, con permiso de administrador): «tabletas
+// Samsung» de software con la depuración USB. Windows avisa al conectarlas y
+// al quitarlas, y Scan las ve con el estado que les dio Windows.
 func TestRealNoDriverTablet(t *testing.T) {
 	if os.Getenv("DOPLER_REAL_USB") == "" {
 		t.Skip("prueba real: DOPLER_REAL_USB=1 (crea un dispositivo en esta PC)")
@@ -72,9 +99,9 @@ func TestRealNoDriverTablet(t *testing.T) {
 	if !swdevice.Supported() {
 		t.Skip("sin SwDeviceCreate")
 	}
-	old := enumerator
-	enumerator = "SWD"
-	defer func() { enumerator = old }()
+	oldEnum, oldTest := enumerator, testADB
+	enumerator, testADB = "SWD", `DOPLER\ADB_PRUEBA`
+	defer func() { enumerator, testADB = oldEnum, oldTest }()
 
 	changed := make(chan struct{}, 64)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -93,6 +120,9 @@ func TestRealNoDriverTablet(t *testing.T) {
 	}
 	drain()
 
+	// 1) Con los identificadores de una tableta Samsung de verdad. Windows 11
+	// 24H2 (o más nuevo) ya trae controlador para la depuración USB
+	// (winusb.inf, «ADB Device»); los anteriores, no.
 	dev, err := swdevice.Create("DoplerUSB", "0002", "Tableta Samsung de prueba",
 		[]string{`USB\VID_04E8&PID_6860&REV_0400&MI_01`, `USB\VID_04E8&PID_6860&MI_01`},
 		[]string{`USB\Class_ff&SubClass_42&Prot_01`, `USB\Class_ff&SubClass_42`, `USB\Class_ff`}, true)
@@ -106,47 +136,42 @@ func TestRealNoDriverTablet(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Error("Windows no avisó de la conexión")
 	}
-
-	// Windows tarda un poco en buscar el controlador.
-	var tab Device
-	found := false
-	deadline := time.Now().Add(60 * time.Second)
-	for time.Now().Before(deadline) {
-		devs, err := Scan()
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, d := range devs {
-			if d.VID == 0x04E8 && d.PID == 0x6860 {
-				tab, found = d, true
-			}
-		}
-		if found && tab.State != StateInstalling {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	if !found {
-		t.Fatal("Scan no encontró la tableta de prueba")
-	}
-	t.Logf("tableta: %v · %s · aviso %d", tab, tab.Name(), NoticeFor(tab))
+	tab := scanFor(t, 0x04E8, 0x6860)
+	inf, status, problem := swdevice.DriverOf(dev.InstanceID)
+	t.Logf("tableta: %v · aviso %d · Windows le puso %q (elegido por %q) · estado 0x%X · problema %d",
+		tab, NoticeFor(tab), inf, swdevice.MatchingID(dev.InstanceID), status, problem)
 	if !tab.ADB || tab.Name() != "tableta Samsung" {
 		t.Errorf("tableta mal leída: %+v", tab)
 	}
-	// Según la versión de Windows, la tableta queda sin controlador o con el
-	// WinUSB genérico de Windows (sin la interfaz de adb): en los dos casos
-	// el cable no funciona y Dopler ofrece su controlador.
-	inf, status, problem := swdevice.DriverOf(dev.InstanceID)
-	t.Logf("Windows le puso: %q (elegido por %q) · estado 0x%X · problema %d", inf, swdevice.MatchingID(dev.InstanceID), status, problem)
-	if (tab.State != StateNoDriver && tab.State != StateGenericDriver) || NoticeFor(tab) != NeedsDriver {
-		t.Errorf("debía verse sin un controlador que sirva: estado %d, problema %d", tab.State, tab.Problem)
+	if !strings.EqualFold(tab.Driver, inf) {
+		t.Errorf("controlador mal leído: %q (Windows: %q)", tab.Driver, inf)
 	}
-	if tab.State == StateGenericDriver && !strings.EqualFold(tab.Driver, "winusb.inf") {
-		t.Errorf("controlador genérico mal leído: %q", tab.Driver)
+	switch {
+	case inf == "" && (tab.State != StateNoDriver || NoticeFor(tab) != NeedsDriver):
+		t.Errorf("sin controlador debía avisar que falta: estado %d, problema %d", tab.State, tab.Problem)
+	case inf != "" && tab.State == StateNoDriver:
+		t.Errorf("tiene controlador (%s) y se ve sin controlador", inf)
+	}
+
+	// 2) Una tableta para la que Windows no tiene controlador (en cualquier
+	// versión): Dopler avisa que falta.
+	drain()
+	dev2, err := swdevice.Create("DoplerUSB", "0003", "Tableta sin controlador",
+		[]string{`USB\VID_04E8&PID_6861&MI_01`}, []string{`DOPLER\ADB_PRUEBA`}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dev2.Close()
+	tab2 := scanFor(t, 0x04E8, 0x6861)
+	inf2, status2, problem2 := swdevice.DriverOf(dev2.InstanceID)
+	t.Logf("sin controlador: %v · aviso %d · Windows: %q · estado 0x%X · problema %d", tab2, NoticeFor(tab2), inf2, status2, problem2)
+	if tab2.State != StateNoDriver || NoticeFor(tab2) != NeedsDriver {
+		t.Errorf("debía verse sin controlador: estado %d, problema %d", tab2.State, tab2.Problem)
 	}
 
 	drain()
 	dev.Close()
+	dev2.Close()
 	select {
 	case <-changed:
 	case <-time.After(10 * time.Second):
@@ -155,7 +180,7 @@ func TestRealNoDriverTablet(t *testing.T) {
 	time.Sleep(time.Second)
 	devs, _ := Scan()
 	for _, d := range devs {
-		if d.VID == 0x04E8 && d.PID == 0x6860 {
+		if d.VID == 0x04E8 && (d.PID == 0x6860 || d.PID == 0x6861) {
 			t.Errorf("la tableta sigue ahí: %v", d)
 		}
 	}

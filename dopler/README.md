@@ -162,9 +162,11 @@ conecta por Wi-Fi, el PIN aparece en una ventanita encima de todo.
 
 #### El controlador USB de Dopler (Windows)
 
-Windows no siempre trae controlador para la depuración USB de Android: entonces la
-tableta aparece con un signo de advertencia en el *Administrador de dispositivos* y el
-cable no funciona. El controlador de Dopler lo resuelve para cualquier marca:
+Las versiones más recientes de Windows 11 ya traen controlador para la depuración USB
+de Android (la tableta aparece como «ADB Device»): ahí no hace falta nada. Windows 10 y
+muchas versiones de Windows 11 no lo traen: la tableta aparece con un signo de
+advertencia en el *Administrador de dispositivos* y el cable no funciona. Dopler lo
+detecta al conectarla, y su controlador lo resuelve para cualquier marca:
 
 - No es un programa nuevo dentro de Windows: es un archivo de instalación (INF) que le
   dice a Windows que use **WinUSB**, el controlador de Microsoft que Windows ya trae, para

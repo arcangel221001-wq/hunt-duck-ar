@@ -32,6 +32,12 @@ func exitSignals() []os.Signal { return []os.Signal{os.Interrupt, syscall.SIGTER
 // Dopler o alguien que pidió cerrarlo del todo).
 func closedWindow(s os.Signal) bool { return s == os.Interrupt || s == syscall.SIGHUP }
 
+// consoleGone: se cerró la terminal.
+func consoleGone(s os.Signal) bool { return s == syscall.SIGHUP }
+
+// watchConsoleEvents no hace falta fuera de Windows.
+func watchConsoleEvents() {}
+
 // ignoreHangup deja seguir a Dopler en segundo plano aunque se cierre la
 // terminal desde la que se abrió.
 func ignoreHangup() { signal.Ignore(syscall.SIGHUP) }

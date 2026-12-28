@@ -185,7 +185,8 @@ func waitDriver(instanceID, want string, within time.Duration) (inf string, stat
 // «tableta» de software ya conectada (con los identificadores de una tableta
 // Samsung de verdad), instala el controlador y comprueba que Windows se lo
 // pone a la tableta sin preguntar nada, en lugar de lo que tuviera (nada, o
-// el WinUSB genérico de Windows); después lo quita todo.
+// el controlador de depuración USB que traen los Windows 11 más nuevos);
+// después lo quita todo.
 func TestRealDriverInstall(t *testing.T) {
 	if os.Getenv("DOPLER_REAL_DRIVER") == "" {
 		t.Skip("prueba real: DOPLER_REAL_DRIVER=1 (instala un controlador en esta PC)")
