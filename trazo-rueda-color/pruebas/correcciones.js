@@ -39,6 +39,7 @@ require('./casos2.js');
 require('./casos3.js');
 require('./casos4.js');
 require('./casos5.js');
+require('./casos6.js');
 if (require.main === module)
   (async () => {
     const t0 = Date.now(),

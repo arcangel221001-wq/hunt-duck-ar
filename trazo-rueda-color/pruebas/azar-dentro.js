@@ -67,7 +67,7 @@
     __base(R() < 0.7 ? 'multi' : 'simple', W, H);
     E('U.s=[];U.r=[];U.b=0;after()');
     __seed(seed);
-    E("deliver=async()=>{};sysCopy=()=>{};S.finger='" + pk(['auto', 'draw', 'nav']) + "';OPT.palm='" + pk(['off', 'normal']) + "'");
+    E("deliver=async()=>{};sysCopy=()=>{};S.finger='" + pk(['auto', 'draw', 'nav']) + "';OPT.palm='" + pk(['off', 'normal']) + "';OPT.gp='" + pk(E('GPEN')) + "'");
     await __raf(1);
     const pt = () => [ri(-15, W + 15), ri(-15, H + 15), 0.2 + R() * 0.8];
     const E0 = __estado();

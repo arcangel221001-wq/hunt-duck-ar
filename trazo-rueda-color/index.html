@@ -256,12 +256,12 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #menu{position:fixed;z-index:15;min-width:280px;max-height:calc(100% - 60px)}
 /* la lista de un <select>: cubre todo (tocar afuera la cierra, y nada más) */
 #sl{position:fixed;inset:0;z-index:25;pointer-events:auto}#sl[hidden]{display:none}
-.sl{position:absolute;display:flex;flex-direction:column}.sl>*{flex:none}
+.sl{position:absolute;display:flex;flex-direction:column}.sl>*{flex:none}.sl [role=group]{display:flex;flex-direction:column}.sl [role=group]+[role=group]{margin-top:4px;border-top:1px solid var(--ln)}
 #menu[hidden],#fly[hidden]{display:none}
 :is(#menu,.sl) .it{width:100%;justify-content:space-between;min-height:42px;font-size:15px;padding:0 12px 0 30px;border-radius:8px;gap:24px;text-align:left;position:relative}
 #menu .it .k{color:var(--mu);font-size:13px;white-space:nowrap}
 :is(#menu,.sl) .it.on::before{content:'✓';color:var(--act);font-weight:800;position:absolute;left:11px}
-#menu .hd{font-size:12px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;padding:10px 12px 4px}
+:is(#menu,.sl) .hd{font-size:12px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;padding:10px 12px 4px}
 #menu hr{border:0;border-top:1px solid var(--ln);margin:4px 6px}
 .mtabs{display:flex;gap:4px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:4px;border-bottom:1px solid var(--ln);scrollbar-width:none;position:sticky;top:-6px;background:var(--pn);z-index:1}
 .mtabs button{min-height:42px;padding:0 12px;font-weight:600;font-size:14px;background:var(--bg);flex:none}
@@ -501,6 +501,9 @@ body.m3 #obar input[type=range]{width:84px}body.m3 #obar output{min-width:2.9em}
 .rctl input[type=text]{flex:1 1 11em;min-width:0;min-height:40px}
 .row.wrap{flex-wrap:wrap}.grow{flex:1}
 .ppad{display:block;width:100%;height:150px;margin:12px 0 6px;border-radius:12px;background:#1b1c20;border:1px dashed #4a4b53;touch-action:none}
+/* para probar el botón del lápiz */
+.pbt{display:flex;align-items:center;gap:10px;margin:8px 0 16px;padding:10px 12px;border:1.5px solid var(--ln);border-radius:9px;color:var(--mu);font-size:14px;touch-action:none}
+.pbt svg{width:20px;height:20px}.pbt.ok{color:var(--ink)}.pbt.ok svg{color:var(--act)}.pbt.on{border-color:var(--ac);background:rgba(255,90,54,.16)}
 @media(max-width:640px){.red{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
@@ -1181,7 +1184,7 @@ let ST=null;
 const sxNew=()=>clr(SC);
 function startStroke(X,Y,p,t){const b=BR[t],kind=KIND[t],tg=target(),L=tg.L;
  if(!canEdit(tg,t))return false;
- if(kind==='clone'&&!S.cs){toast('Primero fija el origen: toca «Fijar origen» y luego el lienzo, o mantén el botón del S Pen y toca');return false}
+ if(kind==='clone'&&!S.cs){toast('Primero fija el origen: toca «Fijar origen» y luego el lienzo, o mantén apretado el botón del lápiz y toca');return false}
  const P=kind==='heal'?null:presetOf(b);
  if(P&&P.tp&&!P.tp.mips){tipLoad(P.tp).catch(()=>toast('No se pudo cargar ese pincel'));if(!P.tp.mips){toast('Cargando el pincel…');return false}}
  sxNew();
@@ -1546,9 +1549,10 @@ function noSelTap(){if(OPT.selMode==='new'&&hasSel())setSel(null,'Deseleccionar'
 const HB={co:1,down(X,Y,e,p){const q=pr(e);if(!startStroke(X,Y,q,S.tool))return false;ST.pts=[[X,Y,q]];qsArm(p);return true},
  move(X,Y,e,p){const st=ST;if(!st)return;if(st.qs){qsMove(X,Y,p);return}const q=pr(e);addPoint(X,Y,q);st.pts.push([X,Y,q]);qsArm(p)},
  up(){qsStop();if(ST&&ST.qs){vsFromStroke();return}endStroke()},cancel(){qsStop();if(ST&&ST.qs){vsFromStroke();return}cancelStroke()}};
-/* borrador mientras se aprieta el botón del S Pen */
-const HBE={co:1,down(X,Y,e){const q=pr(e);if(!startStroke(X,Y,q,'borrador'))return false;ST.pts=[[X,Y,q]];return true},
- move(X,Y,e){const q=pr(e);addPoint(X,Y,q);ST.pts.push([X,Y,q])},up(){endStroke()},cancel(){cancelStroke()}};
+/* otro pincel (el borrador, el de difuminar) mientras se aprieta el botón del lápiz */
+const hHeld=t=>({co:1,down(X,Y,e){const q=pr(e);if(!startStroke(X,Y,q,t))return false;ST.pts=[[X,Y,q]];return true},
+ move(X,Y,e){const q=pr(e);addPoint(X,Y,q);ST.pts.push([X,Y,q])},up(){endStroke()},cancel(){cancelStroke()}});
+const HBE=hHeld('borrador'),HBS=hHeld('dedo');
 const HPICK={tmp:false,c0:null,down(X,Y){this.c0=S.fg;pickStart();pick1(X,Y);return true},move(X,Y){pick1(X,Y)},up(){PK=null;addRecent(S.fg);if(!this.tmp&&S.tool==='gotero'&&isBrush(S.prev))setTool(S.prev)},cancel(){PK=null;if(this.c0&&this.c0!==S.fg)setColor(this.c0)}};
 const HMQ={down(X,Y){S.mq={t:S.tool==='mell'?'ell':'rect',a:[X,Y],b:[X,Y]};return true},move(X,Y){S.mq.b=[X,Y];S.dirty=true},
  up(){const q=S.mq;S.mq=null;S.dirty=true;if(!q)return;const[a,b]=marqAB(q);
@@ -1604,13 +1608,14 @@ function beginInput(e,p,barrel){const[X,Y]=toDoc(p[0],p[1]),fing=e.pointerType==
   if(S.vs&&!barrel){const ed=S.vs.ed,hit=ed?vsHit(p,fing):null;if(hit){HVS.h=hit;h=HVS}else if(ed){tap(vsCommit);return}else vsCommit()}
   if(!h){
   if(S.tool==='clon'&&(barrel||S.cArm||e.altKey)){tap(()=>setCloneSrc(X,Y));return}
-  if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'){if(S.vx)vxDone(false);if(S.vs)vsCommit();h=HBE}else{h=HPICK;h.tmp=true}}
+  if(barrel&&OPT.gp==='pan')h=HHAND;
+  else if(barrel&&!S.tf&&!S.crop){if(OPT.gp==='tmp'||OPT.gp==='smudge'){if(S.vx)vxDone(false);if(S.vs)vsCommit();h=OPT.gp==='tmp'?HBE:HBS}else{h=HPICK;h.tmp=true}}
   else if(S.tf)h=HTF;
   else{h=handlerFor(S.tool);if(h===HPICK)h.tmp=false}}}
  if(h&&TAPH.has(h)){tap(()=>h.down(X,Y,e,p));return}
  if(h&&h.down(X,Y,e,p))D={id:e.pointerId,ty:e.pointerType,h,t0:performance.now()}}
 function interrupt(force){if(!D)return;const d=D;D=null;
- if((d.h===HB||d.h===HBE)&&ST){qsStop();if(ST.qs&&!force)vsFromStroke();else if(force||performance.now()-d.t0<300||ST.len<24)cancelStroke();else endStroke()}
+ if((d.h===HB||d.h===HBE||d.h===HBS)&&ST){qsStop();if(ST.qs&&!force)vsFromStroke();else if(force||performance.now()-d.t0<300||ST.len<24)cancelStroke();else endStroke()}
  else if(d.h.cancel)d.h.cancel();S.dirty=true}
 /* algo falló a mitad de una acción: se avisa y no queda nada a medias */
 function inputFail(err){console.warn(err);D=null;qsStop();if(ST&&!S.vs&&!S.vx)cancelStroke();if(!S.vs&&!S.vx)S.lv=null;S.gr=S.sh=S.mq=S.mv=null;S.dirty=true;toast('Algo salió mal con esa acción')}
@@ -1642,12 +1647,12 @@ V.addEventListener('pointerdown',e=>{const p=pos(e);IGN.delete(e.pointerId);if(s
  if(D&&D.ty===e.pointerType)interrupt();
  if(PAN&&!T.has(PAN.id))PAN=null;
  if(D)return;
- const bar=e.pointerType==='pen'&&!!(e.buttons&2);
+ const bar=penBar(e);
  if(bar&&penAct(e,V))return;
  try{V.setPointerCapture(e.pointerId)}catch(_){}
  if(e.pointerType==='mouse'&&(e.button===1||KEY.sp)){PAN={id:e.pointerId,x:p[0],y:p[1],vx:S.v.x,vy:S.v.y};return}
  if(e.pointerType==='mouse'&&e.button>0)return;
- try{beginInput(e,p,bar&&S.tool!=='gotero'&&(OPT.gp!=='none'||S.tool==='clon'))}catch(err){inputFail(err)}});
+ try{beginInput(e,p,bar&&(OPT.gp!=='none'||S.tool==='clon')&&!(OPT.gp==='pick'&&S.tool==='gotero'))}catch(err){inputFail(err)}});
 V.addEventListener('pointermove',e=>{if(IGN.has(e.pointerId))return;const p=pos(e);
  if(e.pointerType!=='touch'){S.hover=toDoc(p[0],p[1]);if(S.poly||S.vx)S.dirty=true;else S.hd=true}
  else{const q=T.get(e.pointerId);if(!q)return;if(palmBig(e)){palmDrop(e.pointerId);return}holdMove(e);
@@ -1866,7 +1871,7 @@ function brushOpts(t,a){const b=BR[t],k=KIND[t],P=t==='corrector'?null:presetOf(
  if(k==='paint'||k==='erase'||k==='clone')a.push(oRange('Estabilizar',()=>b.smooth,v=>{b.smooth=v;saveBr()},0,100,1,String));
  a.push(oTgl('Presión: tamaño',()=>b.pS,v=>{b.pS=v?1:0;saveBr()},'La presión del S Pen cambia el grosor'));
  if(t!=='corrector')a.push(oTgl('Presión: opacidad',()=>b.pO,v=>{b.pO=v?1:0;saveBr()},'La presión del S Pen cambia la opacidad'));
- if(k==='clone')a.push(oSep(),oBtn(S.cArm?'Toca el origen…':'Fijar origen',()=>{S.cArm=!S.cArm;renderOpts()},S.cArm,'target','También: mantén el botón del S Pen (o Alt) y toca'),
+ if(k==='clone')a.push(oSep(),oBtn(S.cArm?'Toca el origen…':'Fijar origen',()=>{S.cArm=!S.cArm;renderOpts()},S.cArm,'target','También: mantén apretado el botón del lápiz (o Alt) y toca'),
   oTgl('Alineado',()=>b.alin,v=>{b.alin=v?1:0;S.co=null;saveBr()},'El origen sigue al pincel en cada trazo'),
   oSeg([[0,'Capa actual'],[1,'Todas las capas']],()=>b.all,v=>{b.all=v;saveBr()},'De dónde se copia'));
  if(t==='esponja')a.push(oSep(),oSeg([[1,'Saturar'],[0,'Desaturar']],()=>b.sat,v=>{b.sat=v;saveBr()}));
@@ -1924,7 +1929,7 @@ function renderOpts(){if(S.d3){d3Opts();return}const t=S.tool,T=TL[t],a=[],A=[];
    oNote('Arrastra los bordes o las esquinas del marco.'));
    A.push(oBtn('Restablecer',()=>{S.crop=fullR();S.dirty=true},0,'reset','Volver al lienzo entero (Esc)'),oBtn('Recortar',()=>cropApply(),1,'check','Recortar (Intro)'));break;
   case'gotero':a.push(oSeg([[true,'Todas las capas'],[false,'Capa actual']],()=>OPT.pAll,optSet('pAll')),oSeg([[1,'1 px'],[3,'3 × 3'],[5,'5 × 5']],()=>OPT.pAvg,optSet('pAvg'),'Tamaño de la muestra'),
-   oNote('Con un pincel, mantén el botón del S Pen para tomar un color.'));break;
+   oNote(OPT.gp==='pick'?'Con un pincel, mantén apretado el botón del lápiz para tomar un color.':'Para tomar colores con el botón del lápiz, elígelo en Archivo › Ajustes del S Pen.'));break;
   case'borrmag':a.push(oRange('Tolerancia',()=>OPT.eTol,optSet('eTol'),0,100,1,String),oTgl('Contiguo',()=>OPT.eCont,optSet('eCont'),'Solo la zona conectada'),
    oTgl('Todas las capas',()=>OPT.eAll,optSet('eAll'),'Mide el color de todas las capas visibles'),opRange('Opacidad','eOp'));break;
   case'degradado':a.push(oSeg([['lin','Lineal'],['rad','Radial'],...(CONIC?[['ang','Angular']]:[]),['ref','Reflejado']],()=>OPT.gType,optSet('gType')),
@@ -2044,7 +2049,7 @@ $('#layers').addEventListener('click',e=>{if(dragged){dragged=false;return}const
  if(e.target.closest('.e3')){if(!busyM())d3Open(L);return}
  if(e.target.closest('.vis')){L.vis=!L.vis;meta();renderLayers();S.dirty=true;sched();return}
  const mt=e.target.closest('.mt'),lt=e.target.closest('.lt');
- if((e.ctrlKey||e.metaKey)&&(mt||lt)){selFromLayer(i,mt?'mask':'px');return}
+ if((e.ctrlKey||e.metaKey&&!HOST)&&(mt||lt)){selFromLayer(i,mt?'mask':'px');return}
  const em=mt?true:lt?false:null,now=performance.now();
  if(em===null&&lastTap.n===i&&now-lastTap.t<400){lastTap.n=-1;renameLayer(L);return}lastTap={n:i,t:now};
  selectLayer(i,em)});
@@ -2125,10 +2130,12 @@ function slPlace(){const s=SLS,b=$('#sl .sl');if(!s||!s.isConnected){slClose();r
 function slOpen(s){if(s.disabled)return;hideMenus();slClose();
  const a=document.activeElement;if(a&&a!==TA&&a.matches('input,textarea'))a.blur();
  const L=$('#sl'),b=mk('div','sl'),n=s.getAttribute('aria-label')||(s.closest('label')||s).firstChild.textContent;b.setAttribute('role','listbox');b.setAttribute('aria-label',n.trim());
- [...s.options].forEach((o,i)=>{const on=i===s.selectedIndex,t=mk('button','it'+(on?' on':'')),x=mk('span');t.type='button';t.dataset.o=i;t.disabled=o.disabled;t.setAttribute('role','option');t.setAttribute('aria-selected',String(on));
-  x.textContent=o.textContent;x.style.fontFamily=o.style.fontFamily;t.append(x);b.append(t)});
+ let G=null,g=b;[...s.options].forEach((o,i)=>{const on=i===s.selectedIndex,t=mk('button','it'+(on?' on':'')),x=mk('span'),q=o.parentElement;
+  /* los grupos (<optgroup>), con su título */
+  if(q!==G){G=q;g=b;if(q!==s){const h=mk('div','hd');h.textContent=q.label;g=mk('div');g.setAttribute('role','group');g.setAttribute('aria-label',q.label);g.append(h);b.append(g)}}t.type='button';t.dataset.o=i;t.disabled=o.disabled;t.setAttribute('role','option');t.setAttribute('aria-selected',String(on));
+  x.textContent=o.textContent;x.style.fontFamily=o.style.fontFamily;t.append(x);g.append(t)});
  /* dentro del diálogo, si es uno suyo: lo de afuera no recibe toques */
- (s.closest('#dlg')||document.body).append(L);L.replaceChildren(b);L.hidden=false;SLS=s;slPlace();if(KBD()){const t=b.querySelector('.on')||b.firstChild;if(t)t.focus({preventScroll:true})}}
+ (s.closest('#dlg')||document.body).append(L);L.replaceChildren(b);L.hidden=false;SLS=s;slPlace();if(KBD()){const t=b.querySelector('.on')||b.querySelector('.it');if(t)t.focus({preventScroll:true})}}
 $('#sl').addEventListener('click',e=>{const s=SLS,t=e.target.closest('[data-o]');e.stopPropagation();if(!s||!t&&e.target.closest('.sl'))return;
  slClose();if(!t||+t.dataset.o===s.selectedIndex)return;s.selectedIndex=+t.dataset.o;for(const k of['input','change'])s.dispatchEvent(new Event(k,{bubbles:true}))});
 /* en el iPhone y el iPad se deja la del sistema: ahí no se puede evitar que salga */
@@ -2207,14 +2214,18 @@ async function renameDoc(){const d=S.doc,n=await prompt2('Nombre del dibujo',d.n
 
 /* ---------- ajustes y ayuda ---------- */
 function settingsDlg(){const f=mk('div'),g=Math.round(Math.log(S.gamma/.4)/Math.log(2.5/.4)*100),c2='style="grid-template-columns:7.4em minmax(0,1fr)"';
- f.innerHTML=`<label class="kv" ${c2}>Con el dedo<select id="fing"><option value="auto">Automático</option><option value="draw">Dibujar</option><option value="nav">Mover y hacer zoom</option></select></label>
+ f.innerHTML=`<label class="kv" ${c2}>Botón del lápiz<select id="pbS">${penOpts()}</select></label>
+ <p class="note" id="pbN"></p>
+ <div class="pbt" id="pbT" role="status">${ic('nib')}<span>Para probarlo, apriétalo y toca aquí con el lápiz</span></div>
+ <label class="kv" ${c2}>Con el dedo<select id="fing"><option value="auto">Automático</option><option value="draw">Dibujar</option><option value="nav">Mover y hacer zoom</option></select></label>
  <label class="kv">Presión<input id="gam" type="range" min="0" max="100" value="${g}"><output id="oGam"></output></label>
  <p class="note">A la izquierda, trazos gruesos con poca fuerza; a la derecha, hay que presionar más.</p>
  <label class="kv" ${c2}>La mano<select id="palm"><option value="normal">Ignorarla (normal)</option><option value="strict">Ignorarla (estricto)</option><option value="off">No ignorarla</option></select></label>
  <label class="kv" ${c2}>Dibujas con<select id="hand"><option value="r">La mano derecha</option><option value="l">La mano izquierda</option></select></label>
  <canvas id="ppad" class="ppad" aria-label="Zona de prueba de la mano"></canvas>
  <p class="note" id="ppN">Zona de prueba: apoya la mano y toca con los dedos. Verde se usa; rojo se ignora.</p>
- <ul class="help"><li>Con el S Pen en uso, Trazo ignora los contactos grandes (la palma) y los que caen junto al lápiz, del lado de tu mano. Si la mano deja una marca justo antes de que apoyes el lápiz, se borra sola. «Estricto» ignora más: úsalo si todavía se cuelan marcas.</li><li>Automático: en cuanto usas el S Pen, el dedo solo mueve la vista.</li><li>Botón del S Pen: cuentagotas. Con el tampón de clonar, fija el origen. Puedes cambiarlo en Archivo › Ajustes de gestos.</li></ul>`;
+ <ul class="help"><li>Con el S Pen en uso, Trazo ignora los contactos grandes (la palma) y los que caen junto al lápiz, del lado de tu mano. Si la mano deja una marca justo antes de que apoyes el lápiz, se borra sola. «Estricto» ignora más: úsalo si todavía se cuelan marcas.</li><li>Automático: en cuanto usas el S Pen, el dedo solo mueve la vista.</li><li>El botón del lápiz: con el tampón de clonar, siempre fija el origen. ${HOST?'Vale lo mismo en las dos versiones, tablet y completa. Si al apretarlo sin tocar la pantalla se abre un menú de la tableta, apágalo en los ajustes de la tableta, en la parte del S Pen.':'Algunos navegadores no le avisan a Trazo cuando lo aprietas: si la prueba de arriba no se enciende, es por eso. La app de Trazo sí lo nota.'}</li></ul>`;
+ const pb=f.querySelector('#pbS'),pn=f.querySelector('#pbN'),pt=()=>{pn.textContent=penNote()};pb.value=OPT.gp;pt();pb.onchange=()=>{penSet(pb.value);pt()};
  const fs=f.querySelector('#fing'),gm=f.querySelector('#gam'),og=f.querySelector('#oGam'),pm=f.querySelector('#palm'),hd=f.querySelector('#hand'),lab=()=>{og.textContent=S.gamma<.85?'Suave':S.gamma>1.18?'Firme':'Normal'};
  fs.value=S.finger;lab();fs.onchange=()=>{S.finger=fs.value;LS.set('finger',S.finger)};gm.oninput=()=>{S.gamma=.4*Math.pow(2.5/.4,gm.value/100);LS.set('gamma',S.gamma);lab()};
  pm.value=OPT.palm;hd.value=OPT.hand;pm.onchange=()=>{OPT.palm=pm.value;saveOpt()};hd.onchange=()=>{OPT.hand=hd.value;saveOpt()};
@@ -2222,7 +2233,7 @@ function settingsDlg(){const f=mk('div'),g=Math.round(Math.log(S.gamma/.4)/Math.
 /* la ayuda va por temas: se abre uno a la vez */
 function helpDlg(){const f=mk('div'),li=a=>`<ul class="help">${a.map(t=>`<li>${t}</li>`).join('')}</ul>`,kb=a=>`<dl class="teclas">${a.map(([k,t])=>`<dt>${k}</dt><dd>${t}</dd>`).join('')}</dl>`;
  const T=[['nib','S Pen, dedos y la mano',li([
-  '<b>S Pen:</b> dibuja con presión. Con el botón del lápiz presionado tomas un color, o haces lo que elijas en Archivo › Ajustes de gestos.',
+  '<b>S Pen:</b> dibuja con presión. Con el botón del lápiz apretado tomas un color, o haces lo que elijas en Archivo › Ajustes del S Pen.',
   '<b>Dedos:</b> dos dedos mueven, giran y hacen zoom. Toque con dos dedos: deshacer; con tres: rehacer; con cuatro: rueda de color. Cámbialos en Archivo › Ajustes de gestos.',
   '<b>La mano:</b> con el S Pen en uso, la palma y los toques junto al lápiz no pintan ni mueven la vista. Ajústalo y pruébalo en Archivo › Ajustes del S Pen.',
   '<b>¿Qué hace este botón?</b> Mantenlo presionado, o acércale el S Pen sin tocarlo, y dice su nombre.'])],
@@ -4220,12 +4231,12 @@ function d3Lost(){if(P3.D&&P3.D.ty==='touch')d3Abort();P3.T.clear();P3.G=null;P3
    palmRetro(e)}
   if(P3.D&&P3.D.ty===e.pointerType)d3Abort();
   if(P3.D)return;
-  const bar=e.pointerType==='pen'&&!!(e.buttons&2);
+  const bar=penBar(e);
   if(bar&&penAct(e,cv))return;
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   let t=E.tool;
   if(e.pointerType==='mouse'){if(e.button===1||KEY.sp)t='mov';else if(e.button===2||e.altKey)t='gir';else if(e.button>0)return}
-  else if(KEY.sp)t='mov';else if(bar)t=OPT.gp==='tmp'?'borr':OPT.gp==='none'?E.tool:'gir';
+  else if(KEY.sp)t='mov';else if(bar)t={tmp:'borr',pan:'mov',none:E.tool}[OPT.gp]||'gir';
   d3Begin(e,p,t)});
  cv.addEventListener('pointermove',e=>{const E=S.d3;if(!E||P3.ign.has(e.pointerId))return;const p=pos3(e);
   if(e.pointerType==='touch'){const q=P3.T.get(e.pointerId);if(!q)return;if(palmBig(e)){palmDrop3(e.pointerId);return}holdMove(e);
@@ -4267,14 +4278,14 @@ async function d3ExportGlb(L){const E=S.d3,src=L?L.d3:E?{st:E.st}:null;if(!src||
  await deliver(b,fileName('glb'),'model/gltf-binary')}
 
 /* ---------- gestos configurables ---------- */
-/* acciones para los gestos y el menú radial. k3: se puede usar sin salir del 3D; pen: solo para el botón del S Pen */
+/* acciones para los gestos y el menú radial. k3: se puede usar sin salir del 3D; pen: solo para el botón del lápiz */
 const RACT={
  undo:{n:'Deshacer',i:'undo',k3:1,f:()=>!!undo()},
  redo:{n:'Rehacer',i:'redo',k3:1,f:()=>!!redo()},
  radial:{n:'Menú radial',i:'radial',k3:1,f:(x,y,o)=>radOpen(x,y,o)},
  color:{n:'Rueda de color',i:'radial',k3:1,f:(x,y,o)=>cwOpen(x,y,o)},
  pick:{n:'Cuentagotas',i:'picker',f:()=>setTool('gotero')},
- erase:{n:'Pincel o borrador',i:'eraser',f:toggleErase},
+ erase:{n:'Pincel o borrador',i:'eraser',k3:1,f:toggleErase},
  swap:{n:'Intercambiar colores',i:'swap',k3:1,f:swapColors},
  brushes:{n:'Elegir pincel',i:'brush',f:openBrushPick},
  layer:{n:'Capa nueva',i:'addl',f:newLayer},
@@ -4282,14 +4293,16 @@ const RACT={
  fit:{n:'Ajustar a la pantalla',i:'target',k3:1,f:()=>S.d3?d3Fit():fit()},
  flip:{n:'Voltear la vista',i:'flip',f:flipView},
  full:{n:'Pantalla completa',i:'full',k3:1,f:toggleFull},
- tmp:{n:'Borrar mientras lo aprietas',i:'eraser',pen:1}};
-const GEST=[['g2','Toque con dos dedos','undo'],['g3','Toque con tres dedos','redo'],['g4','Toque con cuatro dedos','color'],['gh','Mantener un dedo quieto','none'],['gp','Botón del S Pen','pick']];
-const GPEN=['pick','tmp','none','radial','color','undo','redo','erase','swap'];
+ tmp:{n:'Borrar',i:'eraser',pen:1},smudge:{n:'Difuminar',i:'smudge',pen:1},pan:{n:'Mover la vista',i:'hand',pen:1}};
+const GEST=[['g2','Toque con dos dedos','undo'],['g3','Toque con tres dedos','redo'],['g4','Toque con cuatro dedos','color'],['gh','Mantener un dedo quieto','none'],['gp','Botón del lápiz','pick']];
+/* lo que puede hacer el botón del lápiz: primero, lo que dura mientras se aprieta. La versión tablet usa las mismas claves (PenButton.kt) */
+const GPENH=['pick','tmp','smudge','pan','none'],GPEN=[...GPENH,'undo','redo','color','radial','erase','swap','brushes','side','fit'];
+const penOpts=()=>[['Mientras lo aprietas',GPENH],['Cada vez que lo aprietas',GPEN.slice(GPENH.length)]].map(([t,l])=>`<optgroup label="${t}">${l.map(a=>`<option value="${a}">${esc(a==='pick'?'Cuentagotas':a==='none'?'Nada':RACT[a].n)}</option>`).join('')}</optgroup>`).join('');
 /* una vez: el toque con cuatro dedos pasa a abrir la rueda de color */
 if(!LS.get('cw1',false)){LS.set('cw1',true);if(OPT.g4==='radial'){OPT.g4='color';LS.set('opt',OPT)}}
 const gOk=(k,a)=>k==='gp'?GPEN.includes(a):a==='none'||(!!RACT[a]&&!RACT[a].pen);
 for(const[k,,d]of GEST)if(!gOk(k,OPT[k]))OPT[k]=d;
-function toggleErase(){const g=TL[S.tool]?TL[S.tool].g:-1;setTool(grpTool(g===8?7:8))}
+function toggleErase(){if(S.d3){d3Tool(S.d3.tool==='borr'?'dib':'borr');return}const g=TL[S.tool]?TL[S.tool].g:-1;setTool(grpTool(g===8?7:8))}
 function openBrushPick(){if(!isBrush(S.tool)||S.tool==='corrector')setTool(grpTool(7));const b=$('#obar .pbtn');if(b)openBpop(b);else{toggleSide(true);setTab('B')}}
 /* hace la acción de un gesto o del menú radial; x, y: dónde, en px de la ventana */
 function runAct(a,x,y,o){const A=RACT[a];if(!A||A.pen)return false;if(S.d3&&!A.k3)d3Close(true);let r;
@@ -4307,19 +4320,44 @@ function holdMove(e){if(HOLD&&HOLD.id===e.pointerId&&Math.hypot(e.clientX-HOLD.x
 function holdFire(){const h=HOLD,a=OPT.gh;HOLD=null;if(!h||a==='none'||!S.doc||!$('#rad').hidden||!$('#cw').hidden)return;
  if(!(S.d3?hold3(h,a):hold2(h,a)))return;
  if(a==='radial')radOpen(h.x,h.y,{drag:h.id});else if(a==='pick')flash('Cuentagotas');else runAct(a,h.x,h.y)}
-/* botón del S Pen con una acción de una vez (menú radial, deshacer…): ese toque no dibuja */
-function penAct(e,el){const a=OPT.gp;if(a==='pick'||a==='tmp'||a==='none'||(S.tool==='clon'&&!S.d3))return false;
- if(a==='radial'){try{el.releasePointerCapture(e.pointerId)}catch(_){}radOpen(e.clientX,e.clientY,{drag:e.pointerId})}else runAct(a,e.clientX,e.clientY);return true}
-function gestDlg(){const f=mk('div'),lab=(k,a)=>a==='none'?(k==='gp'?'Nada: dibuja normal':'Nada'):a==='pick'?(k==='gh'?'Cuentagotas bajo el dedo':k==='gp'?'Cuentagotas mientras lo aprietas':'Cuentagotas'):RACT[a].n;
- const opts=k=>(k==='gp'?GPEN:['none',...Object.keys(RACT).filter(a=>!RACT[a].pen)]).map(a=>`<option value="${a}">${esc(lab(k,a))}</option>`).join('');
+/* ---------- el botón del lápiz ----------
+   ¿está apretado? En la app, el navegador se queda con los toques que traen el botón: ella se los quita y pone la tecla Meta en su lugar */
+const penBar=e=>e.pointerType==='pen'&&(!!(e.buttons&2)||HOST&&e.metaKey);
+let penOn=false;
+/* lo elegido dura mientras se aprieta: no hay nada que hacer de una vez. El tampón de clonar siempre usa el botón para fijar el origen */
+const penLasts=()=>GPENH.includes(OPT.gp)||S.tool==='clon'&&!S.d3;
+/* lo que hace de una vez (deshacer, menú radial…), en x, y */
+function penOnce(x,y,o){const a=OPT.gp;if(penLasts())return false;
+ if(a==='color'&&!$('#cw').hidden)cwClose();else if(a==='radial'&&!$('#rad').hidden)radClose();else runAct(a,x,y,o);return true}
+/* un toque con el botón apretado: si hace algo de una vez, no dibuja */
+function penAct(e,el){if(penLasts())return false;const r=OPT.gp==='radial';
+ if(r)try{el.releasePointerCapture(e.pointerId)}catch(_){}
+ return penOnce(e.clientX,e.clientY,r?{drag:e.pointerId}:null)}
+/* se apretó o se soltó sin tocar la pantalla: el navegador no se lo cuenta a la página, se lo dice la app (x, y: en px de la pantalla).
+   clic: se apretó y se soltó sin tocarla; si en el medio la toca, el apretón es de ese toque */
+window.trazoLapiz=(on,clic,x,y)=>{penLit(!!on);
+ if(!clic||!S.doc||homeOn()||!$('#gal').hidden||!$('#dlg').hidden||waitTok||SLS||D||S.d3&&P3.D)return false;
+ const k=devicePixelRatio||1;return penOnce(x/k,y/k)};
+/* lo elegido; en la app es lo mismo en las dos versiones */
+function penSet(a){if(!gOk('gp',a))return;OPT.gp=a;saveOpt();penTell()}
+function penTell(){try{if(AND&&AND.boton)AND.boton(OPT.gp)}catch(e){console.warn(e)}}
+/* la prueba de «Ajustes del S Pen»: se enciende mientras se nota apretado */
+function penLit(on){if(on===penOn)return;penOn=on;const b=$('#pbT');if(!b)return;b.classList.toggle('on',on);
+ if(on&&!b.classList.contains('ok')){b.classList.add('ok');b.innerHTML=ic('check')+'<span>Funciona: Trazo nota cuando aprietas el botón</span>'}}
+/* (en el aire, los movimientos no lo dicen: lo dice la app) */
+for(const ty of['pointerdown','pointermove','pointerup','pointercancel'])addEventListener(ty,e=>{if(e.pointerType==='pen'&&!(HOST&&ty==='pointermove'&&!e.buttons))penLit(penBar(e)&&ty!=='pointerup'&&ty!=='pointercancel')},{capture:true,passive:true});
+const penNote=()=>({pick:'Mientras lo tienes apretado, el lápiz toma el color que toca.',tmp:'Mientras lo tienes apretado, el lápiz borra.',smudge:'Mientras lo tienes apretado, el lápiz difumina.',
+ pan:'Mientras lo tienes apretado, el lápiz mueve la vista.',none:'El lápiz dibuja igual, aprietes o no el botón.'})[OPT.gp]||(HOST?'Lo hace cada vez que lo aprietas, al tocar o con el lápiz cerca de la pantalla. Ese toque no dibuja.':'Lo hace cada vez que tocas con el botón apretado. Ese toque no dibuja.');
+function gestDlg(){const f=mk('div'),lab=(k,a)=>a==='none'?'Nada':a==='pick'?(k==='gh'?'Cuentagotas bajo el dedo':'Cuentagotas'):RACT[a].n;
+ const opts=k=>k==='gp'?penOpts():['none',...Object.keys(RACT).filter(a=>!RACT[a].pen)].map(a=>`<option value="${a}">${esc(lab(k,a))}</option>`).join('');
  f.innerHTML=GEST.map(([k,l])=>`<label class="kv" style="grid-template-columns:minmax(0,12em) minmax(0,1fr)">${esc(l)}<select data-g="${k}">${opts(k)}</select></label>`).join('')+
  `<h3 class="reh">Rueda de color</h3><label class="kv">Tamaño<input id="gcS" type="range" min="60" max="150" step="5"><output id="gcSo"></output></label><label class="kv">Separación<input id="gcG" type="range" min="0" max="100" step="5"><output id="gcGo"></output></label><p class="note">Mientras no elijas un tamaño, es el más grande que se ve entero. También puedes cambiarlo pellizcando la rueda con dos dedos. Separación: el espacio entre el centro de la rueda y los colores.</p><div class="row wrap" style="margin:6px 0 4px"><button type="button" class="ob" id="gT">${ic('tune')}<span>Herramientas de la rueda…</span></button><button type="button" class="ob" id="gC">${ic('radial')}<span>Probar la rueda de color</span></button></div><h3 class="reh">Formas rápidas</h3><label class="row" style="min-height:40px;font-size:14px"><input id="gqO" type="checkbox"><span>Sostener el lápiz al final del trazo lo vuelve una forma</span></label><label class="kv">Espera<input id="gqD" type="range" min="200" max="1500" step="50"><output id="gqDo"></output></label><label class="row" style="min-height:40px;font-size:14px"><input id="gqE" type="checkbox"><span>Al soltar, mostrar sus puntos sin tocar «Editar forma»</span></label><p class="note">Con la forma hecha y el lápiz todavía apoyado, apoya un dedo: círculo, cuadrado, triángulo equilátero o polígono regular, y giros de 15° en 15°.</p>
- <ul class="help"><li>Pellizcar con dos dedos siempre mueve, gira y hace zoom.</li><li>«Mantener un dedo quieto» funciona cuando el dedo no dibuja: con el S Pen en uso o con «Con el dedo: mover y hacer zoom».</li><li>En 3D, el botón del S Pen gira la vista; con «Borrar mientras lo aprietas» borra trazos.</li></ul>
+ <ul class="help"><li>Pellizcar con dos dedos siempre mueve, gira y hace zoom.</li><li>«Mantener un dedo quieto» funciona cuando el dedo no dibuja: con el S Pen en uso o con «Con el dedo: mover y hacer zoom».</li><li>En 3D, el botón del lápiz gira la vista; con «Borrar» borra trazos, y con «Mover la vista» la mueve.</li></ul>
  <div class="row wrap" style="margin-top:12px"><button type="button" class="ob" id="gR">${ic('radial')}<span>Configurar el menú radial…</span></button><button type="button" class="ob" id="gD"><span>Restablecer</span></button></div>`;
  const ss=[...f.querySelectorAll('select')],sync=()=>{for(const s of ss)s.value=OPT[s.dataset.g]};
- for(const s of ss)s.onchange=()=>{if(gOk(s.dataset.g,s.value)){OPT[s.dataset.g]=s.value;saveOpt()}};
+ for(const s of ss)s.onchange=()=>{const k=s.dataset.g;if(k==='gp')penSet(s.value);else if(gOk(k,s.value)){OPT[k]=s.value;saveOpt()}};
  f.querySelector('#gR').onclick=()=>radEdit();
- f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;OPT.cwS=0;OPT.cwG=0;OPT.cwT=CW_T0.slice();OPT.qsD=QS_HOLD;OPT.qsE=false;saveOpt();sync();cSync();qSync();toast('Gestos restablecidos')};
+ f.querySelector('#gD').onclick=()=>{for(const[k,,d]of GEST)OPT[k]=d;OPT.cwS=0;OPT.cwG=0;OPT.cwT=CW_T0.slice();OPT.qsD=QS_HOLD;OPT.qsE=false;saveOpt();penTell();sync();cSync();qSync();toast('Gestos restablecidos')};
  const cS=f.querySelector('#gcS'),cG=f.querySelector('#gcG'),cSync=()=>{cS.value=cwUS();cG.value=cwUG();f.querySelector('#gcSo').textContent=cwUS()+' %';f.querySelector('#gcGo').textContent=cwUG()+' %'};
  cS.oninput=()=>{OPT.cwS=+cS.value;saveOpt();cSync()};cG.oninput=()=>{OPT.cwG=+cG.value;saveOpt();cSync()};cSync();
  f.querySelector('#gC').onclick=()=>{if(dlgFin)dlgFin(true);cwOpen()};
@@ -5174,8 +5212,10 @@ async function toTablet(llevar){if(waitTok||llevar&&busyM())return;settle();
  catch(e){console.warn(e);toast('No se pudo pasar el dibujo a la versión tablet')}
  finally{done();statusNow()}}
 $('#bTab').onclick=()=>toTablet(true);
-/* la app dice, cada vez que muestra esta versión, el color que se venía usando y si está en pantalla completa */
-window.trazoEntrar=(hex,full)=>{IMM=!!full;fullUI();if(HEX.test(hex)&&hex.toLowerCase()!==S.fg)setColor(hex);return true};
+/* la app dice, cada vez que muestra esta versión, el color que se venía usando, si está en pantalla completa y qué hace el botón del lápiz
+   (nada, si nunca se eligió: entonces vale lo que se haya elegido aquí) */
+window.trazoEntrar=(hex,full,gp)=>{IMM=!!full;fullUI();if(HEX.test(hex)&&hex.toLowerCase()!==S.fg)setColor(hex);
+ if(!gOk('gp',gp)){if(OPT.gp!==OPT0.gp)penTell()}else if(gp!==OPT.gp){OPT.gp=gp;saveOpt();renderOpts()}return true};
 /* la app pregunta antes de pasar un dibujo sin cambios: si está abierto aquí, con todo lo de la marca k, basta con mostrarlo */
 window.trazoSeguir=(id,k)=>{const d=S.doc;if(!d||d.id!==id||!d.ps||!d.ps.ms.includes(k))return false;opTok++;toEditor();statusNow();return true};
 /* la app pasa un archivo: un dibujo de la versión tablet, pinceles o una imagen que se abrió con Trazo */

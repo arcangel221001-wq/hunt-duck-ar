@@ -104,7 +104,7 @@
     const P = (window.__AND = { log: [], files: {}, done: [], tablet: {} });
     let n = 0;
     window.TrazoAndroid = {
-      version: () => '2.10',
+      version: () => '2.11',
       setImmersive: v => {
         P.log.push('imm ' + v);
       },
@@ -119,6 +119,9 @@
       },
       color: c => {
         P.log.push('color ' + c);
+      },
+      boton: a => {
+        P.log.push('boton ' + a);
       },
       /* la versión tablet tiene los dibujos de P.tablet: {id: marcas} */
       volver: (id, k) => {

@@ -18,7 +18,7 @@ node medir.js nueva                    # tiempos de lo que más se usa
 
 | Archivo | Qué hace |
 | --- | --- |
-| `correcciones.js` | Corre `casos.js`, `casos2.js` y `casos3.js`, donde cada prueba lleva el número del error que cuida (W1, W2…), `casos4.js`: ir a la versión tablet y volver con el mismo dibujo (el otro lado se prueba en `trazo-nativo`, en `PasoTest.kt`), y `casos5.js`: que todo se vea, se lea, tenga nombre y se pueda tocar, en una tableta acostada, en vertical y en un tercio de la pantalla; y que las listas, los menús, los nombres y los marcos respondan como se espera. |
+| `correcciones.js` | Corre `casos.js`, `casos2.js` y `casos3.js`, donde cada prueba lleva el número del error que cuida (W1, W2…), `casos4.js`: ir a la versión tablet y volver con el mismo dibujo (el otro lado se prueba en `trazo-nativo`, en `PasoTest.kt`), y `casos5.js`: que todo se vea, se lea, tenga nombre y se pueda tocar, en una tableta acostada, en vertical y en un tercio de la pantalla; y que las listas, los menús, los nombres y los marcos respondan como se espera; y `casos6.js`: el botón del lápiz, como llega en un navegador y como lo manda la app, con cada cosa que puede hacer. |
 | `dorado.js` | Repite 332 escenas (cada herramienta, menú, filtro y opción) y guarda una huella de cada capa: al terminar, al deshacer todo y al rehacerlo. |
 | `comparar.js` | Compara las huellas con las de la 2.7. Las diferencias que son errores corregidos están en `explicadas.js`; no debe quedar ninguna sin explicar. Con `--px` mide cuánto cambia cada píxel. |
 | `azar.js` | Hace acciones al azar y revisa que nada quede a medias, que la vista sea la del dibujo, que deshacer todo devuelva el principio, que rehacer devuelva el final y que guardar y abrir no cambie nada. |
