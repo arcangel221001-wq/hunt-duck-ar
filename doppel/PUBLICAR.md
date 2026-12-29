@@ -181,9 +181,10 @@ Es obligatoria para cuentas personales nuevas antes de publicar.
 
 ## 8. El sitio y el programa de la PC
 
-- **Sitio**: en el repositorio `doppel`, *Settings → Pages → Deploy from a branch → main /
-  (root) → Save*. En un par de minutos queda en `https://arcangel221001-wq.github.io/doppel/`.
-  Revisa que abran la página y `privacidad.html` antes de ponerlas en Play Console.
+- **Sitio**: el repositorio `doppel` es público y tiene GitHub Pages con la fuente *GitHub
+  Actions* (*Settings → Pages*). Su flujo `publicar.yml` publica el sitio cada vez que cambia
+  `main`, en `https://arcangel221001-wq.github.io/doppel/`. Revisa que abran la página y
+  `privacidad.html` antes de ponerlas en Play Console.
 - **Programa de la PC**: el sitio lo descarga de la última versión publicada en GitHub
   (*Releases*). Se publica subiendo una etiqueta `doppel-vX.Y.Z`; el flujo de GitHub Actions
   compila y adjunta los programas. La app ya no se adjunta: su canal es Google Play.
