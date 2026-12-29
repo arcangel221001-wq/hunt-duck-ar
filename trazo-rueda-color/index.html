@@ -1761,6 +1761,15 @@ function prompt2(title,val){const i=mk('input');i.type='text';i.value=val;i.maxL
  addEventListener('pointerdown',e=>set(e.pointerType||(AND?'touch':'mouse')),{capture:true,passive:true});
  addEventListener('pointermove',e=>{if(!e.buttons&&e.pointerType!=='touch')set(e.pointerType||'mouse')},{capture:true,passive:true});
  addEventListener('keydown',e=>{if(e.key.length>1&&!['Shift','Control','Alt','Meta'].includes(e.key))set('key')},true)}
+/* al levantar el lápiz o el dedo, el navegador manda además un clic a lo que haya en ese lugar. Si ese toque ya hizo su acción (con el botón
+   del lápiz, o al mantener el dedo quieto), ahí está lo que ella acaba de sacar (el menú radial, los pinceles, el panel de capas), y el clic lo
+   usaría sin querer: no llega a nadie. Los del teclado y los del programa vienen sin cuenta (detail 0) y siguen su camino */
+let SPENT=false;
+addEventListener('pointerdown',()=>{SPENT=false},{capture:true,passive:true});
+for(const t of['mousedown','mouseup','click','auxclick','contextmenu'])addEventListener(t,e=>{if(!SPENT||!e.detail&&t!=='contextmenu')return;
+ e.preventDefault();e.stopImmediatePropagation();
+ /* lo que se estaba escribiendo se da por escrito, como en cualquier otro toque */
+ if(t==='mousedown'){const a=document.activeElement;if(a&&a!==TA&&a.matches('input,textarea'))a.blur()}else if(t==='click')SPENT=false},true);
 /* mantener presionado un botón, o acercarle el S Pen, dice su nombre sin usarlo (con el mouse lo hace el navegador). Los que ya hacen
    algo al mantenerlos presionados (grupos de herramientas, colores) quedan aparte */
 {const tip=$('#tip');let b=null,tm=0,x0=0,y0=0,eat=false;
@@ -4319,6 +4328,7 @@ function holdStop(){if(HOLD){clearTimeout(HOLD.tm);HOLD=null}}
 function holdMove(e){if(HOLD&&HOLD.id===e.pointerId&&Math.hypot(e.clientX-HOLD.x,e.clientY-HOLD.y)>10)holdStop()}
 function holdFire(){const h=HOLD,a=OPT.gh;HOLD=null;if(!h||a==='none'||!S.doc||!$('#rad').hidden||!$('#cw').hidden)return;
  if(!(S.d3?hold3(h,a):hold2(h,a)))return;
+ SPENT=true;
  if(a==='radial')radOpen(h.x,h.y,{drag:h.id});else if(a==='pick')flash('Cuentagotas');else runAct(a,h.x,h.y)}
 /* ---------- el botón del lápiz ----------
    ¿está apretado? En la app, el navegador se queda con los toques que traen el botón: ella se los quita y pone la tecla Meta en su lugar */
@@ -4332,7 +4342,7 @@ function penOnce(x,y,o){const a=OPT.gp;if(penLasts())return false;
 /* un toque con el botón apretado: si hace algo de una vez, no dibuja */
 function penAct(e,el){if(penLasts())return false;const r=OPT.gp==='radial';
  if(r)try{el.releasePointerCapture(e.pointerId)}catch(_){}
- return penOnce(e.clientX,e.clientY,r?{drag:e.pointerId}:null)}
+ return SPENT=penOnce(e.clientX,e.clientY,r?{drag:e.pointerId}:null)}
 /* se apretó o se soltó sin tocar la pantalla: el navegador no se lo cuenta a la página, se lo dice la app (x, y: en px de la pantalla).
    clic: se apretó y se soltó sin tocarla; si en el medio la toca, el apretón es de ese toque */
 window.trazoLapiz=(on,clic,x,y)=>{penLit(!!on);

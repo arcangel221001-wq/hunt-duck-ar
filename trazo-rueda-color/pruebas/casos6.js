@@ -16,6 +16,14 @@ const AYUDA = `(() => {
   window.suelta = (X = 80, Y = 60) => aire(false, false, X, Y);
   window.clic = (X = 80, Y = 60) => { if (aprieta(X, Y) !== false) throw new Error('al apretarlo todavía no se hace nada'); return aire(false, true, X, Y) };
   window.dicho = r => __AND.log.filter(l => r.test(l));
+  /* un toque entero como lo cuenta la WebView (se vio en una tableta virtual): al levantarlo, manda además un clic a lo que haya en ese lugar */
+  const ahi = (x, y) => document.elementFromPoint(x, y);
+  window.levanta = (x, y, o = {}) => {
+    __ev('pointerup', x, y, { ...o, buttons: 0, pressure: 0 }, ahi(x, y));
+    for (const t of ['mousedown', 'mouseup', 'click']) ahi(x, y).dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 }));
+  };
+  window.toca = (x, y, o = APP) => { __ev('pointerdown', x, y, o, ahi(x, y)); levanta(x, y, o) };
+  window.centro = e => { const r = (typeof e === 'string' ? q(e) : e).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] };
 })()`;
 const B = (n, f, o = {}) =>
   T('botón del lápiz: ' + n, null, {
@@ -192,6 +200,88 @@ B('el menú radial, al tocar con el botón: se desliza hasta un espacio y se sue
   toca('pointermove', x, y);
   toca('pointerup', x, y, { buttons: 0 });
   eq(__E('S.tool'), 'lazo');
+});
+B('al levantarlo no se usa lo que se acaba de abrir', async () => {
+  lista();
+  /* el menú radial: justo debajo queda el botón de su configuración */
+  uso('radial');
+  const p = __scr(80, 60);
+  toca(...p);
+  await __sleep(450);
+  eq([q('#rad').hidden, q('#dlg').hidden], [false, true], 'el menú, y nada más');
+  /* un toque de verdad ahí sí la abre */
+  toca(...centro('#rad .rc'), {});
+  eq(q('#dlg').hidden, false, 'su configuración');
+  __E('dlgFin(null)');
+  await espera(() => q('#rad').hidden);
+
+  /* el panel: la capa que sale debajo no se oculta, y la lista de modos no se abre */
+  uso('side');
+  __E('toggleSide(true)');
+  const S = [centro('#layers [data-n="0"] .vis'), centro('#lblend')];
+  for (const s of S) {
+    __E('toggleSide(false)');
+    toca(...s);
+    eq([q('#side').classList.contains('off'), cap(0).vis, q('#sl').hidden], [false, true, true], 'el panel, y nada más');
+  }
+  toca(...S[0], {});
+  eq(cap(0).vis, false, 'un toque de verdad sí la oculta');
+  __E('undo()');
+
+  /* los pinceles: no se elige el que queda debajo */
+  uso('brushes');
+  __E('openBrushPick()');
+  const b = [...q('#bpop').querySelectorAll('.bp:not(.on)')].map(centro).find(c => document.elementFromPoint(...c).closest('#bpop .bp:not(.on)'));
+  __E('hideMenus()');
+  const antes = __E('BR.pincel.pre');
+  toca(...b);
+  eq([q('#bpop').hidden, __E('BR.pincel.pre')], [false, antes], 'los pinceles, y nada más');
+  __E('hideMenus()');
+});
+B('el toque que ya hizo lo suyo no estorba a lo demás', async () => {
+  lista();
+  uso('side');
+  __E('toggleSide(true)');
+  const p = __scr(80, 60),
+    lado = () => !q('#side').classList.contains('off');
+  /* si no llega ningún clic (lo mantuvo apoyado), los botones siguen andando: con el teclado y con el toque siguiente */
+  const sinClic = () => (__ev('pointerdown', ...p, APP), __ev('pointerup', ...p, { buttons: 0, pressure: 0 }));
+  sinClic();
+  eq(lado(), false);
+  q('#bSide').click();
+  eq(lado(), true, 'con el teclado');
+  sinClic();
+  eq(lado(), false);
+  toca(...centro('#bSide'), {});
+  eq(lado(), true, 'con otro toque');
+  /* lo que se estaba escribiendo queda escrito */
+  uso('undo');
+  const h = q('#hex');
+  h.focus();
+  h.select();
+  document.execCommand('insertText', false, '#00ff00');
+  toca(...p);
+  ok(document.activeElement !== h, 'suelta el campo');
+  eq(__E('S.fg'), '#00ff00');
+  /* y lo que dura mientras se aprieta, y el lápiz sin el botón, no gastan el toque */
+  for (const [a, o] of [['pick', APP], ['undo', {}]]) {
+    uso(a);
+    __ev('pointerdown', ...p, o);
+    __ev('pointerup', ...p, { ...o, buttons: 0, pressure: 0 });
+    eq(__E('SPENT'), false, a);
+  }
+});
+B('mantener un dedo quieto: al levantarlo tampoco', async () => {
+  lista();
+  __E("S.finger='nav';OPT.gh='radial'");
+  const p = __scr(80, 60),
+    o = { pointerType: 'touch', pointerId: 11 };
+  __ev('pointerdown', ...p, o);
+  await espera(() => !q('#rad').hidden);
+  await __sleep(450);
+  levanta(...p, o);
+  await __sleep(250);
+  eq([q('#rad').hidden, q('#dlg').hidden], [false, true]);
 });
 B(
   'la app manda px de la pantalla, no de la página',
