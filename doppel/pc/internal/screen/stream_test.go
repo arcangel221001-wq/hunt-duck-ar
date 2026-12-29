@@ -139,6 +139,13 @@ func area(tiles []Tile) int {
 }
 
 func TestStreamerSendsTheScreen(t *testing.T) {
+	// Sin refinado: aquí se mide que cada cuadro lleve solo lo que cambió. Con
+	// 6 mosaicos, un cuadro con refinado (hasta 4 mosaicos enteros) pasa de
+	// media pantalla, y llega en cuanto la prueba tarda más que refineAfter
+	// (en la CI, con -race). TestStreamerRefinesStillTiles lo prueba aparte.
+	old := refineAfter
+	refineAfter = time.Hour
+	defer func() { refineAfter = old }()
 	desk := &SimDesktop{}
 	w := newWire()
 	st := NewStreamer(desk.Open, func() Rect { return Rect{X: 0, Y: 0, W: 640, H: 360} }, w.write, t.Logf)
@@ -183,6 +190,43 @@ func TestStreamerSendsTheScreen(t *testing.T) {
 	frames, ntiles, bytes := st.Stats()
 	if frames < 7 || ntiles < 7 || bytes == 0 {
 		t.Fatalf("contadores: %d cuadros, %d mosaicos, %d bytes", frames, ntiles, bytes)
+	}
+}
+
+// Con la red libre, los mosaicos que se quedan quietos se reenvían enteros con
+// más calidad. Aquí son los de la fila de abajo: el cuadro que se mueve va por
+// la de arriba.
+func TestStreamerRefinesStillTiles(t *testing.T) {
+	old := refineAfter
+	refineAfter = 50 * time.Millisecond
+	defer func() { refineAfter = old }()
+	w := newWire()
+	st := NewStreamer(OpenSimulated, func() Rect { return Rect{W: 640, H: 360} }, w.write, t.Logf)
+	st.Start(Params{MaxW: 1280, MaxH: 800, FPS: 60, Quality: 60})
+	defer st.Stop()
+
+	r := &receiver{t: t, w: w}
+	f, _ := r.frame(2 * time.Second)
+	st.Ack(f.Frame)
+	refined := map[int]bool{} // X de los mosaicos de abajo que volvieron
+	deadline := time.Now().Add(5 * time.Second)
+	for len(refined) < 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("no se refinaron los mosaicos quietos de abajo (volvieron %v)", refined)
+		}
+		f, tiles := r.frame(2 * time.Second)
+		for _, tl := range tiles {
+			if tl.Y == TileSize && tl.H == 360-TileSize && tl.W == min(TileSize, 640-tl.X) {
+				refined[tl.X] = true
+			}
+		}
+		st.Ack(f.Frame)
+	}
+	for _, p := range [][2]int{{10, 300}, {400, 300}, {630, 350}} {
+		got := r.tb.img.At(p[0], p[1]) & 0xFFFFFF
+		if want := SimColorAt(p[0], p[1], 640, 360); colorDist(got, want) > 24 {
+			t.Fatalf("en %v la tableta tiene %06X y la PC %06X", p, got, want)
+		}
 	}
 }
 

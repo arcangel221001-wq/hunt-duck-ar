@@ -16,11 +16,12 @@ const (
 	// TileSize es el lado de la cuadrícula. Dentro de cada mosaico solo se
 	// manda el rectángulo que cambió (alineado a 16 px, como los bloques JPEG).
 	TileSize = 256
-	// refineAfter es cuánto debe quedarse quieto un mosaico para reenviarlo con
-	// más calidad.
-	refineAfter = 300 * time.Millisecond
-	solidQ      = 255 // un color sólido es exacto: nunca hace falta refinarlo
+	solidQ   = 255 // un color sólido es exacto: nunca hace falta refinarlo
 )
+
+// refineAfter es cuánto debe quedarse quieto un mosaico para reenviarlo con
+// más calidad (variable para las pruebas).
+var refineAfter = 300 * time.Millisecond
 
 // Tile es un rectángulo listo para enviar.
 type Tile struct {
