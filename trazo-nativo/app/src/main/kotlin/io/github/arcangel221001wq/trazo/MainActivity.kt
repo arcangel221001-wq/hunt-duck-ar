@@ -13,6 +13,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.Display
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -35,6 +36,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.arcangel221001wq.trazo.ui.Actions
 import io.github.arcangel221001wq.trazo.ui.App
+import io.github.arcangel221001wq.trazo.ui.StageBox
 import io.github.arcangel221001wq.trazo.ui.Th
 import io.github.arcangel221001wq.trazo.ui.warmWheel
 import java.io.File
@@ -162,6 +164,19 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         if (m.fullscreen) applyFullscreen(true)
         studio?.let { ViewCompat.requestApplyInsets(it.root) }
         applyHwAccel(m.hwAccel)
+    }
+
+    // ---------- el lápiz y su botón (ver [PenButton]) ----------
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean = m.penKey.touch(e, web = isFull) { super.dispatchTouchEvent(it) }
+
+    override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean =
+        if (PenButton.touches(e)) dispatchTouchEvent(e) else m.penKey.air(e, web = isFull, ::penAir) { super.dispatchGenericMotionEvent(it) }
+
+    /** El botón cambió sin tocar la pantalla, con la punta en ([x], [y]) de la ventana (ver [PenButton.air]). */
+    private fun penAir(on: Boolean, click: Boolean, x: Float, y: Float) {
+        if (isFull) studio?.penButton(on, click, x, y)
+        else if (click) m.penAir(x - StageBox.x, y - StageBox.y)
     }
 
     /** Con poca memoria, la versión completa que no se está usando se cierra (al volver se abre otra vez). */
@@ -325,9 +340,11 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         }
     }
 
-    // la pantalla completa y el color son los mismos en las dos versiones
+    // la pantalla completa, el color y el botón del lápiz son los mismos en las dos versiones
     override fun webImmersive(on: Boolean) { m.fullscreen = on; applyFullscreen(on) }
     override fun webColor(rgb: Int) = m.setColor(rgb)
+    override val penButton get() = m.penButtonChosen
+    override fun webPenButton(id: String) = m.choosePenButton(id)
 
     override fun pickForWeb(mimes: Array<String>, multiple: Boolean, done: (Array<Uri>?) -> Unit) {
         picked(emptyList())

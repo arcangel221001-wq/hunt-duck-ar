@@ -290,9 +290,100 @@ class LienzoTest {
         assertNotNull(m.studio.loupe)
         lift(0)
         assertEquals(0x3366CC, m.color); assertEquals("paint", m.tool); assertNull(m.studio.loupe)
-        m.penButton = "none"; m.setColor(0xFF0000)
+        m.choosePenButton("none"); m.setColor(0xFF0000)
         press(0, at(20, 60), pen, buttons = MotionEvent.BUTTON_STYLUS_PRIMARY); line(at(20, 60), at(140, 60)) { move(0 to it) }; lift(0)
         assertEquals("sin el botón, pinta", 0xFF0000, px(80, 60))
+    }
+
+    // ---------- el botón del lápiz ----------
+
+    private val button = MotionEvent.BUTTON_STYLUS_PRIMARY
+    /** Un trazo de lápiz con el botón apretado. */
+    private fun held(a: Pair<Float, Float>, b: Pair<Float, Float>, tool: Int = pen) {
+        press(0, at(a), tool, buttons = button); line(at(a), at(b)) { move(0 to it) }; lift(0)
+    }
+    private fun view() = m.rt.get { e -> Triple(e.view.x, e.view.y, e.view.s) }
+
+    /** Borrar, difuminar, mover la vista o nada, mientras se aprieta: la herramienta sigue siendo la misma. */
+    @Test fun loQueElBotonHaceMientrasSeAprieta() {
+        m.setBrush(m.eraseId) { it.size = 20f; it.pressureSize = false; it.pressureOpacity = false }
+        stroke(20f to 60f, 140f to 60f)
+        m.choosePenButton("tmp"); held(60f to 60f, 100f to 60f)
+        assertEquals("borra", -1, px(80, 60)); assertEquals(0xFF0000, px(30, 60)); assertEquals("paint", m.tool)
+        m.undo(); m.settle(); assertEquals("se deshace de una vez", 0xFF0000, px(80, 60))
+
+        m.setBrush(m.smudgeId) { it.size = 20f; it.pressureSize = false; it.pressureOpacity = false }
+        assertEquals(-1, px(80, 66)); m.setColor(0x0000FF); m.choosePenButton("smudge"); held(80f to 60f, 80f to 90f)
+        val c = px(80, 66); assertTrue("arrastra el rojo que ya estaba, y no el color elegido: ${c.toString(16)}", c != -1 && c shr 16 > 200 && c and 0xFFFF == 0)
+        assertEquals("paint", m.tool); m.undo(); m.settle(); assertEquals(-1, px(80, 66))
+
+        val v = view(); val last = undos(); m.choosePenButton("pan"); held(60f to 60f, 100f to 60f)
+        assertTrue("mueve la vista", view().first - v.first > 20 * zoom()); assertEquals(v.third, view().third)
+        assertEquals("y no dibuja", last, undos())
+
+        m.choosePenButton("none"); m.setColor(0x00FF00); held(20f to 90f, 140f to 90f)
+        assertEquals("como sin apretarlo", 0x00FF00, px(80, 90))
+        // la goma del otro lado del lápiz borra, y con el botón también se puede mover la vista
+        press(0, at(60, 90), MotionEvent.TOOL_TYPE_ERASER, buttons = button); line(at(60, 90), at(100, 90)) { move(0 to it) }; lift(0)
+        assertEquals(-1, px(80, 90))
+    }
+
+    /** Lo que se hace de una vez, al apretarlo: ese toque no dibuja. */
+    @Test fun loQueElBotonHaceDeUnaVez() {
+        stroke(20f to 60f, 140f to 60f); stroke(20f to 90f, 140f to 90f)
+        fun touch(id: String) { m.toast = null; m.choosePenButton(id); held(20f to 30f, 140f to 30f); assertEquals("$id no dibuja", -1, px(80, 30)); assertFalse(m.penDown) }
+        touch("undo"); assertEquals(-1, px(80, 90)); assertEquals("uno por toque", 0xFF0000, px(80, 60))
+        touch("redo"); assertEquals(0xFF0000, px(80, 90))
+        m.setBg(0x0000FF); touch("swap"); assertEquals(0x0000FF to 0xFF0000, m.color to m.bgColor); assertEquals("Colores intercambiados", m.toast)
+        touch("erase"); assertEquals("erase" to "Borrador", m.tool to m.toast)
+        touch("erase"); assertEquals("paint" to "Pincel", m.tool to m.toast)
+        for ((id, p) in listOf("brushes" to "brushes", "side" to "layers")) {
+            touch(id); assertEquals(p, m.studio.pop); touch(id); assertNull(m.studio.pop)
+            m.studio.hideUi = true; touch(id); assertEquals("se ve, aunque la interfaz estuviera oculta", false to p, m.studio.hideUi to m.studio.pop); m.studio.pop = null
+        }
+        val v = view(); m.rt.get { it.view.pan(70f, 30f); it.view.s *= 2 }; assertNotEquals(v, view()); touch("fit"); assertEquals(v, view())
+        // el menú radial es de la otra versión: aquí, la rueda, en la punta
+        for (id in listOf("color", "radial")) { touch(id); assertEquals(at(20, 30), m.wheelAt); m.wheelAt = null }
+    }
+
+    /** Sin tocar la pantalla, el botón también sirve: lo de una vez se hace ahí mismo, y lo que dura espera al toque. */
+    @Test fun elBotonSinTocarLaPantalla() {
+        stroke(20f to 60f, 140f to 60f)
+        for (id in listOf("pick", "tmp", "smudge", "pan", "none")) { m.choosePenButton(id); assertFalse(id, m.penAir(50f, 40f)) }
+        m.choosePenButton("color"); assertTrue(m.penAir(50f, 40f)); assertEquals(50f to 40f, m.wheelAt)
+        // con la rueda abierta, solo la cierra
+        m.choosePenButton("undo"); assertFalse(m.penAir(50f, 40f)); m.choosePenButton("color"); assertTrue(m.penAir(70f, 40f)); assertNull(m.wheelAt)
+        m.choosePenButton("undo")
+        // con un cuadro abierto, fuera del lienzo, o a mitad de un trazo, nada
+        m.dialog = "pen"; assertFalse(m.penAir(50f, 40f)); m.dialog = null
+        press(0, at(20, 90), pen); assertFalse(m.penAir(50f, 40f)); lift(0)
+        m.screen = Screen.GALLERY; assertFalse(m.penAir(50f, 40f)); m.screen = Screen.CANVAS
+        m.busy = "Exportando…"; assertFalse(m.penAir(50f, 40f)); m.busy = null
+        m.settle(); assertEquals(0xFF0000, px(80, 60))
+        m.undo(); m.settle(); assertTrue(m.penAir(50f, 40f)); m.settle(); assertTrue(blank())
+    }
+
+    /** Un apretón hace una sola cosa: si no se toca la pantalla, al soltarlo; si se toca, en ese toque, que no dibuja. */
+    @Test fun unApretonHaceUnaSolaCosa() {
+        for (y in listOf(30f, 60f, 90f)) stroke(20f to y, 140f to y)
+        m.choosePenButton("undo")
+        val (x, y) = at(80, 20); var t = SystemClock.uptimeMillis()
+        fun air(buttons: Int) { t += 100; m.penKey.air(penEvent(MotionEvent.ACTION_HOVER_MOVE, Tip(x, y, t), buttons), press = { _, click, a, b -> if (click) m.penAir(a, b) }) { true }; m.settle() }
+        // los números de Samsung, hasta el lienzo
+        fun touch() { for (a in listOf(211, 213, 212)) { t += 20; m.penKey.touch(penEvent(a, Tip(x, y, t), button, down = t)) { v.onTouchEvent(it) }; m.settle() } }
+        air(0); air(button); assertEquals("todavía no", 0xFF0000, px(80, 90))
+        touch(); assertEquals("lo hace el toque", -1, px(80, 90)); assertEquals("y no dibuja", -1, px(80, 20))
+        air(button); air(0); assertEquals("al soltarlo no se repite", 0xFF0000, px(80, 60))
+        air(button); air(0); assertEquals("sin tocar", -1, px(80, 60)); assertEquals(0xFF0000, px(80, 30))
+        touch(); touch(); assertTrue(blank())
+    }
+
+    /** Al licuar, borrar devuelve lo que se toca a como estaba. */
+    @Test fun borrarConElBotonAlLicuar() {
+        liquify(LiquifyBrush(size = 60f, strength = 1f)); m.choosePenButton("tmp")
+        val a0 = area(); stroke(95f to 50f, 125f to 50f); val a1 = area(); assertNotEquals(a0, a1)
+        repeat(4) { press(0, at(110, 50), pen, buttons = button); still(400); lift(0) }
+        assertEquals(LiquifyMode.PUSH, m.studio.liq.mode); assertTrue("${area()} de $a0 (y $a1)", abs(area() - a0) < abs(a1 - a0) * .1f)
     }
 
     @Test fun tresDedosFrotandoBorranYBajandoAbrenCopiar() {

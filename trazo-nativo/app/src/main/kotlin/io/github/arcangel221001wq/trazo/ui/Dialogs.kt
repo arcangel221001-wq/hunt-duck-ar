@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,18 +28,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.PenActions
 import io.github.arcangel221001wq.trazo.Tools
 import io.github.arcangel221001wq.trazo.deleteBrush
 import io.github.arcangel221001wq.trazo.deleteGroup
@@ -264,7 +270,8 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
 
 @Composable
 fun PenDialog(m: AppModel, close: () -> Unit) {
-    Dlg("Ajustes del S Pen", close, width = 520.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+    Dlg("Ajustes del S Pen", close, width = 560.dp, actions = { Btn("Listo", pri = true, onClick = close) }) {
+        PenButtonChoice(m)
         Title("Con el dedo")
         Seg(listOf("auto" to "Automático", "draw" to "Dibujar", "nav" to "Solo mover"), m.finger) { m.finger = it }
         Para("Automático: con el dedo se dibuja hasta que uses el S Pen; desde entonces el dedo mueve, gira y hace zoom.", size = 13.sp)
@@ -278,11 +285,47 @@ fun PenDialog(m: AppModel, close: () -> Unit) {
             Txt("Firme", size = 13.5.sp, color = Th.mu)
         }
         Para("Suave: basta con apoyar el lápiz para que el trazo sea grueso. Firme: hay que apretar más.", size = 13.sp)
-        Title("Botón del lápiz")
-        Seg(listOf("pick" to "Cuentagotas", "none" to "Nada"), m.penButton) { m.penButton = it }
         Toggle("Ignorar la palma (toques grandes)", m.palmReject) { m.palmReject = it }
         Toggle("Formas rápidas: dejar el lápiz quieto al final del trazo", m.quickShapes) { m.quickShapes = it }
     }
+}
+
+/** Qué hace el botón del lápiz, y un lugar para probar que la tableta avisa cuando se aprieta. */
+@Composable
+private fun ColumnScope.PenButtonChoice(m: AppModel) {
+    val now = PenActions.of(m.penButton)
+    Title("Botón del lápiz")
+    BoxWithConstraints {
+        val cols = if (maxWidth < 420.dp * LocalDensity.current.fontScale) 2 else 3
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            for ((title, list) in listOf("Mientras lo aprietas" to PenActions.held, "Cada vez que lo aprietas, también sin tocar la pantalla" to PenActions.once)) {
+                Txt(title, Modifier.padding(top = if (list === PenActions.held) 0.dp else 5.dp), size = 13.5.sp, color = Th.mu, lines = 2)
+                for (row in list.chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (a in row) {
+                        val on = a === now
+                        Row(Modifier.weight(1f).height(44.dp).clip(Th.r8).background(if (on) Th.ac.copy(alpha = .16f) else Th.pn).border(1.5.dp, if (on) Th.ac else Th.ln, Th.r8)
+                            .pick(on) { m.choosePenButton(a.id) }.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(a.icon, size = 18.dp, color = if (on) Th.ink else Th.mu); Txt(a.name, size = 13.sp, color = if (on) Th.ink else Th.mu, fit = true)
+                        }
+                    }
+                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+    val pressed = m.penKey.on
+    val before = remember { m.penKey.times }
+    val seen = m.penKey.times > before
+    Row(Modifier.fillMaxWidth().testTag("pen-test").clip(Th.r8).background(if (pressed) Th.ac.copy(alpha = .16f) else Color.Transparent)
+        .border(1.5.dp, if (pressed) Th.ac else Th.ln, Th.r8).semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(if (seen) "check" else "nib", size = 20.dp, color = if (seen) Th.acTx else Th.mu)
+        Txt(if (seen) "Funciona: Trazo nota cuando aprietas el botón" else "Para probarlo, apriétalo y toca aquí con el lápiz", Modifier.weight(1f), size = 13.5.sp,
+            color = if (seen) Th.ink else Th.mu, lines = 3)
+    }
+    Para("Vale en las dos versiones, tablet y completa. Si al apretarlo sin tocar la pantalla se abre un menú de la tableta, apágalo en los ajustes de la tableta, en la parte del S Pen.",
+        size = 13.sp)
 }
 
 @Composable
@@ -335,7 +378,7 @@ private class Topic(val icon: String, val title: String, vararg val points: Stri
 
 private val HELP = listOf(
     Topic("nib", "S Pen, dedos y la mano",
-        "S Pen: dibuja con presión. Con el botón del lápiz apretado tomas un color, y la goma del lápiz borra. Se cambia en Acciones → Preferencias → «Ajustes del S Pen…».",
+        "S Pen: dibuja con presión. La goma del lápiz borra, y con su botón apretado tomas un color, o haces lo que elijas en Acciones → Preferencias → «Ajustes del S Pen…».",
         "Dos dedos mueven, giran y hacen zoom. Un pellizco rápido deja el lienzo entero a la vista.",
         "Un toque con dos dedos deshace; con tres, rehace; con cuatro, abre la rueda de color o esconde la interfaz (se elige en Preferencias).",
         "Tres dedos: frotar borra la capa, y deslizarlos hacia abajo abre Copiar y pegar.",
@@ -418,7 +461,7 @@ fun HelpDialog(close: () -> Unit) {
 @Composable
 internal fun Title(text: String) = Txt(text, Modifier.semantics { heading() }, weight = FontWeight.SemiBold)
 
-/** La versión de la app que está instalada («2.10»). */
+/** La versión de la app que está instalada («2.11»). */
 @Composable
 fun appVersion(): String {
     val ctx = LocalContext.current

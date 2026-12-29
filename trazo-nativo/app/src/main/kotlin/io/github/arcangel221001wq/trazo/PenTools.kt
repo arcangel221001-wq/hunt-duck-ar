@@ -21,13 +21,20 @@ interface PenHandler {
     fun cancel()
 }
 
-/** Qué hace el lápiz ahora, o null si nada. */
+/** Qué hace el lápiz ahora, o null si nada. [eraser]: es la goma del otro lado; [button]: con su botón apretado. */
 fun AppModel.penHandler(eraser: Boolean, button: Boolean, x: Float, y: Float): PenHandler? {
-    if (button && penButton == "pick") return PickHandler(this, temporary = true)
+    val key = if (button) PenActions.of(penButton) else null
+    if (key != null) {
+        if (penOnce(key, x, y)) return null
+        if (key.id == "pick") return PickHandler(this, temporary = true)
+        if (key.id == "pan") return PanHandler(this)
+    }
     if (studio.adjustingDrop()) return null
-    // al licuar, la goma del lápiz devuelve lo que toca a como estaba
-    if (tool == "liquify") return LiquifyHandler(this, if (eraser) studio.liq.copy(mode = LiquifyMode.RESTORE) else studio.liq)
-    if (eraser) return BrushHandler(this, eraseId, BrushKind.ERASE)
+    val erase = eraser || key?.id == "tmp"
+    // al licuar, borrar es devolver lo que se toca a como estaba
+    if (tool == "liquify") return LiquifyHandler(this, if (erase) studio.liq.copy(mode = LiquifyMode.RESTORE) else studio.liq)
+    if (erase) return BrushHandler(this, eraseId, BrushKind.ERASE)
+    if (key?.id == "smudge") return BrushHandler(this, smudgeId, BrushKind.SMUDGE)
     shapes.editHandler(x, y)?.let { return it }
     return when (val t = tool) {
         in Tools.brushes -> BrushHandler(this, brushId(t), Tools.kindOf(t))
@@ -41,6 +48,35 @@ fun AppModel.penHandler(eraser: Boolean, button: Boolean, x: Float, y: Float): P
         "zoom" -> ZoomHandler(this)
         else -> if (t == "vertices" || t in Tools.shapes) shapes.handler(t) else null
     }
+}
+
+/** Lo que el botón del lápiz hace de una vez, con la punta en ([x], [y]) del lienzo. false si [a] es de las que duran mientras se aprieta. */
+private fun AppModel.penOnce(a: PenAction, x: Float, y: Float): Boolean {
+    when (a.id) {
+        "undo" -> undo()
+        "redo" -> redo()
+        "color" -> if (wheelAt != null) wheelAt = null else openWheel(x, y)
+        "erase" -> { selectTool(if (tool == "erase") "paint" else "erase"); say(if (tool == "erase") "Borrador" else "Pincel") }
+        "swap" -> { swapColors(); say("Colores intercambiados") }
+        "brushes" -> panel("brushes")
+        "side" -> panel("layers")
+        "fit" -> engine { it.view.fit(it.doc.w, it.doc.h); it.viewChanged() }
+        else -> return false
+    }
+    return true
+}
+
+/** Abre (o cierra) un panel; si la interfaz estaba oculta, la muestra. */
+private fun AppModel.panel(p: String) { if (studio.hideUi) { studio.hideUi = false; studio.pop = p } else studio.toggle(p) }
+
+/**
+ * Se apretó y se soltó el botón del lápiz sin tocar la pantalla, con la punta sobre ([x], [y]) del lienzo: las acciones de una vez se hacen
+ * ahí mismo. true si se hizo algo.
+ */
+fun AppModel.penAir(x: Float, y: Float): Boolean {
+    val a = PenActions.of(penButton)
+    if (screen != Screen.CANVAS || doc == null || dialog != null || busy != null || penDown || (wheelAt != null && a.id != "color")) return false
+    return penOnce(a, x, y)
 }
 
 // ---------- pintar ----------

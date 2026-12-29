@@ -117,7 +117,18 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     var finger by prefs.state("finger", "auto")
     var penSeenNow by prefs.state("penSeen", false)
     var palmReject by prefs.state("palm", true)
+    /** Lo que hace el botón del lápiz (la clave de una de las [PenActions]). */
     var penButton by prefs.state("penBtn", "pick")
+        private set
+    /** Lo que se eligió para él, o null si nunca se eligió nada. */
+    val penButtonChosen: String? get() = pref("penBtn", "").ifEmpty { null }
+    fun choosePenButton(id: String) {
+        penButton = id
+        // también si es lo mismo que hacía sin elegirlo: ahora se eligió
+        setPref("penBtn", id)
+    }
+    /** El botón, tal como lo manda la tableta. */
+    val penKey = PenButton()
     var gamma by prefs.state("gamma", 1f)
     var quickShapes by prefs.state("qs", true)
     /** Hay un lápiz (o un dedo que dibuja) apoyado: para guardar se espera a que termine. */

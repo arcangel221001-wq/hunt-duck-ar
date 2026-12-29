@@ -140,7 +140,7 @@ fun App(m: AppModel, act: Actions) {
             maxOf(if (s.rightHand) side else 0f, right * d), 0f)
     }
     // la interfaz está en español: aunque el sistema se lea de derecha a izquierda, cada barra queda en su lado
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalFullscreen provides m.fullscreen,
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalFullscreen provides m.fullscreen, LocalPenButton provides m.penKey,
         LocalTextSelectionColors provides TextSelectionColors(Th.ac, Th.ac.copy(alpha = .4f)),
         LocalBringIntoViewSpec provides remember(d) { ClearOfFade(28 * d) }) { HintBox { Box(Modifier.fillMaxSize().background(Th.bg)) {
         // la app dibuja detrás de las barras del sistema: el contenido se aparta de ellas (y del recorte de la cámara)

@@ -10,12 +10,15 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.webkit.MimeTypeMap
 import android.webkit.WebSettings
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.ui.StageBox
 import io.github.arcangel221001wq.trazo.ui.Th
 import org.json.JSONObject
 import org.junit.After
@@ -308,9 +311,9 @@ class ActividadTest {
         m.setColor(0x3366CC); m.fullscreen = true
         a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
         assertTrue(a.studio!!.immersive); assertNull("todavía está cargando", js())
-        loaded(); assertEquals("window.trazoEntrar&&trazoEntrar('#3366cc',true)", js())
+        loaded(); assertEquals("window.trazoEntrar&&trazoEntrar('#3366cc',true,'')", js())
         // si la página se cierra sola y se vuelve a abrir, ya recuerda su color
-        a.studio!!.crash(); loaded(); assertEquals("window.trazoEntrar&&trazoEntrar('',true)", js())
+        a.studio!!.crash(); loaded(); assertEquals("window.trazoEntrar&&trazoEntrar('',true,'')", js())
         // el botón de la página, y volver con otro color
         val b = page().getJavascriptInterface("TrazoAndroid") as FullStudio.Bridge
         b.setImmersive(false); idle(); assertFalse(m.fullscreen); assertFalse(a.studio!!.immersive)
@@ -318,7 +321,77 @@ class ActividadTest {
         assertFalse(a.isFull); assertEquals(0xAA2233, m.color); assertEquals(0xAA2233, m.rt.get { it.color })
         // y otra vez allá, con la página ya abierta
         m.setColor(0x000F0F); m.fullscreen = true; a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
-        assertEquals("window.trazoEntrar&&trazoEntrar('#000f0f',true)", js())
+        assertEquals("window.trazoEntrar&&trazoEntrar('#000f0f',true,'')", js())
+    }
+
+    /** Lo que hace el botón del lápiz se elige una vez para las dos versiones. */
+    @Test fun elBotonDelLapizHaceLoMismoEnLasDos() {
+        val m = model(); val a = start().get(); m.settle()
+        a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
+        val page = shadowOf(a.studio!!.web!!); page.webViewClient.onPageFinished(a.studio!!.web!!, FullStudio.START)
+        fun js() = page.lastEvaluatedJavascript
+        // nunca se eligió: la página cuenta lo que tenía
+        assertNull(m.penButtonChosen); assertTrue(js(), js().endsWith(",'')"))
+        // elegir lo mismo que hacía sin elegirlo también es elegir
+        m.choosePenButton("pick"); assertEquals("pick", m.penButtonChosen)
+        val b = page.getJavascriptInterface("TrazoAndroid") as FullStudio.Bridge
+        b.boton("smudge"); idle(); assertEquals("smudge", m.penButton)
+        for (x in listOf("otra", "", null)) { b.boton(x); idle(); assertEquals("smudge", m.penButton) }
+        // y lo que se elige en la versión tablet le llega al volver a ella
+        b.modo("tablet"); idle(); m.choosePenButton("undo"); a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
+        assertTrue(js(), js().endsWith(",'undo')"))
+        // se recuerda, también el menú radial, que es solo de ella
+        b.boton("radial"); idle(); m.settle()
+        val n = model(); assertEquals("radial" to "radial", n.penButton to n.penButtonChosen); assertEquals("color", PenActions.of(n.penButton).id)
+    }
+
+    /** El lápiz a la versión completa: sin el botón, que el navegador se guardaría, y con la tecla Meta. En el aire, la app se lo cuenta. */
+    @Test fun elBotonDelLapizEnLaVersionCompleta() {
+        val m = model(); val a = start().get(); m.settle()
+        a.openFull(false); m.waitFor("la completa") { a.isFull }; idle()
+        val web = a.studio!!.web!!; val page = shadowOf(web); val got = ArrayList<List<Any>>(); val win = a.window.decorView
+        fun note(e: MotionEvent) = got.add(listOf(e.action, e.buttonState, e.metaState and KeyEvent.META_META_ON != 0, e.x))
+        // (el navegador de estas pruebas es de mentira y no toma su lugar solo: debajo de las barras del sistema)
+        web.left = 30; web.top = 40; web.right = a.studio!!.root.width; web.bottom = a.studio!!.root.height
+        web.setOnTouchListener { _, e -> note(e) }; web.setOnHoverListener { _, e -> note(e) }; web.setOnGenericMotionListener { _, e -> note(e) }
+        val s = MotionEvent.BUTTON_STYLUS_PRIMARY
+        fun air(action: Int, x: Float, t: Long, b: Int) { win.dispatchGenericMotionEvent(penEvent(action, Tip(x, 300f, t), b)); idle() }
+        air(MotionEvent.ACTION_HOVER_ENTER, 200f, 0, 0); air(MotionEvent.ACTION_HOVER_MOVE, 210f, 10, s)
+        assertNull("la página todavía no cargó", page.lastEvaluatedJavascript)
+        air(MotionEvent.ACTION_HOVER_MOVE, 215f, 100, 0)
+        page.webViewClient.onPageFinished(web, FullStudio.START)
+        val at = IntArray(2).also(web::getLocationInWindow); assertEquals(listOf(30, 40), at.toList())
+        air(MotionEvent.ACTION_HOVER_MOVE, 220f, 200, s)
+        assertEquals("window.trazoLapiz&&trazoLapiz(true,false,${220f - at[0]},${300f - at[1]})", page.lastEvaluatedJavascript)
+        air(MotionEvent.ACTION_BUTTON_RELEASE, 221f, 300, 0)
+        assertEquals("window.trazoLapiz&&trazoLapiz(false,true,${221f - at[0]},${300f - at[1]})", page.lastEvaluatedJavascript)
+        assertEquals("nada en el aire le parece un clic", setOf(0 to false), got.map { it[1] to it[2] }.toSet())
+        assertFalse(MotionEvent.ACTION_BUTTON_RELEASE in got.map { it[0] })
+        air(MotionEvent.ACTION_HOVER_EXIT, 221f, 310, 0); got.clear()
+        // los números de Samsung, por donde los mande cada Android
+        win.dispatchGenericMotionEvent(penEvent(211, Tip(230f, 300f, 400), s)); win.dispatchTouchEvent(penEvent(213, Tip(240f, 300f, 410), s, down = 400)); win.dispatchGenericMotionEvent(penEvent(212, Tip(240f, 300f, 420), 0, down = 400))
+        assertEquals(listOf(listOf(0, 0, true, 230f - at[0]), listOf(2, 0, true, 240f - at[0]), listOf(1, 0, true, 240f - at[0])), got)
+        // un trazo sin el botón llega como siempre
+        got.clear(); win.dispatchTouchEvent(penEvent(MotionEvent.ACTION_DOWN, Tip(230f, 300f, 600))); assertEquals(listOf<Any>(0, 0, false, 230f - at[0]), got.single())
+    }
+
+    /** De la tableta al lienzo, en la versión tablet: con los números de Samsung y sin tocar la pantalla. */
+    @Test fun elBotonDelLapizEnLaVersionTablet() {
+        val m = model(); val a = start().get(); m.start("Prueba"); idle()
+        val win = a.window.decorView; val x = win.width / 2f; val y = win.height / 2f; val s = MotionEvent.BUTTON_STYLUS_PRIMARY
+        m.choosePenButton("swap"); m.setColor(0xFF0000); m.setBg(0x0000FF); idle()
+        var t = 1000L
+        fun colors() = m.color to m.bgColor
+        fun air(b: Int) { t += 100; win.dispatchGenericMotionEvent(penEvent(MotionEvent.ACTION_HOVER_MOVE, Tip(x, y, t), b)); idle() }
+        fun touch() { for (n in listOf(211, 212)) { t += 10; win.dispatchGenericMotionEvent(penEvent(n, Tip(x, y, t), s, down = t)); idle() }; m.settle() }
+        touch(); assertEquals("al tocar", 0x0000FF to 0xFF0000, colors())
+        air(0); air(s); assertEquals("en el aire, todavía no", 0x0000FF to 0xFF0000, colors()); air(0); assertEquals("al soltarlo", 0xFF0000 to 0x0000FF, colors())
+        air(s); touch(); air(0); assertEquals("si toca, una sola vez", 0x0000FF to 0xFF0000, colors())
+        // la rueda se abre en la punta (se cierra antes de que se dibuje: se anima sin parar, y el reloj de la prueba no terminaría nunca)
+        m.choosePenButton("color"); air(s); assertNull(m.wheelAt); t += 100; StageBox.x = 24f; StageBox.y = 48f
+        win.dispatchGenericMotionEvent(penEvent(MotionEvent.ACTION_HOVER_MOVE, Tip(x, y, t), 0))
+        val at = m.wheelAt; val want = x - StageBox.x to y - StageBox.y; m.wheelAt = null; idle()
+        assertEquals(want, at)
     }
 
     /** Al abrir la app en la versión completa, la página sigue con el último color que se usó en ella. */
@@ -326,7 +399,7 @@ class ActividadTest {
         val m = model(); m.setPref("modo", "completa"); m.setColor(0x3366CC); m.fullscreen = true
         val a = start().get(); m.waitFor("la completa") { a.isFull }; idle()
         val w = a.studio!!.web!!; shadowOf(w).webViewClient.onPageFinished(w, FullStudio.START)
-        assertEquals("window.trazoEntrar&&trazoEntrar('',true)", shadowOf(w).lastEvaluatedJavascript)
+        assertEquals("window.trazoEntrar&&trazoEntrar('',true,'')", shadowOf(w).lastEvaluatedJavascript)
     }
 
     /** Quien solo tenía en pantalla completa la versión completa la sigue teniendo, ahora en las dos. */

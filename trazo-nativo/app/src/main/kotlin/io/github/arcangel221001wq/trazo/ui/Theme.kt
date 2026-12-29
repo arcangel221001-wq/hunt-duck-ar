@@ -147,6 +147,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import io.github.arcangel221001wq.trazo.PenButton
+import io.github.arcangel221001wq.trazo.PenWindow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -797,6 +799,9 @@ internal class MenuPosition(private val gap: Int, private val edge: Int) : Popup
 /** Pantalla completa: las barras del sistema están escondidas. */
 val LocalFullscreen = staticCompositionLocalOf { false }
 
+/** Por donde pasa lo que hace el lápiz, para que su botón no confunda a nadie: la ventana de cada cuadro también lo usa. */
+val LocalPenButton = staticCompositionLocalOf<PenButton?> { null }
+
 /** La ventana de un cuadro o de un menú también esconde las barras del sistema: si no, vuelven mientras está abierta y todo lo de atrás salta. */
 @Composable
 private fun KeepFullscreen() {
@@ -826,7 +831,13 @@ fun Dlg(
         // con el teclado abierto, la ventana se achica y el contenido se desliza: los botones quedan siempre a la vista (los cuadros de Android,
         // si no, se corren hacia arriba y el teclado los tapa)
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(window) { @Suppress("DEPRECATION") window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); onDispose { } }
+        val pen = LocalPenButton.current
+        DisposableEffect(window) {
+            @Suppress("DEPRECATION") window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            val to = window?.callback
+            if (pen != null && to != null) window.callback = PenWindow(to, pen)
+            onDispose { }
+        }
         KeepFullscreen()
         HintBox {
             Column(

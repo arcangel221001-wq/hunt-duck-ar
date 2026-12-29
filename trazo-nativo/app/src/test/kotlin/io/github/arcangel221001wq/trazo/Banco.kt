@@ -8,6 +8,8 @@ import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
@@ -74,6 +76,25 @@ open class NoActions : Actions {
     override fun importTip(brushId: String, invert: Boolean) {}
     override fun importBrush() {}
     override fun shareBrush(id: String) {}
+}
+
+/** Dónde está la punta del lápiz en la ventana, cuándo, y con qué presión. */
+class Tip(val x: Float, val y: Float, val t: Long, val p: Float = .5f)
+
+/**
+ * Lo que manda la tableta cuando se usa el lápiz: la [action] (de Android, o uno de los números de Samsung), dónde está ahora la punta y
+ * las muestras intermedias ([past]). [window]: dónde está la ventana en la pantalla.
+ */
+fun penEvent(action: Int, at: Tip, buttons: Int = 0, past: List<Tip> = emptyList(), tool: Int = MotionEvent.TOOL_TYPE_STYLUS, down: Long = at.t,
+             window: Pair<Float, Float> = 0f to 0f, meta: Int = 0): MotionEvent {
+    val source = when (tool) { MotionEvent.TOOL_TYPE_MOUSE -> InputDevice.SOURCE_MOUSE; MotionEvent.TOOL_TYPE_FINGER -> InputDevice.SOURCE_TOUCHSCREEN; else -> InputDevice.SOURCE_STYLUS }
+    fun at(q: Tip) = arrayOf(MotionEvent.PointerCoords().also { it.x = q.x + window.first; it.y = q.y + window.second; it.pressure = q.p })
+    val all = past + at
+    val props = arrayOf(MotionEvent.PointerProperties().also { it.id = 0; it.toolType = tool })
+    val e = MotionEvent.obtain(down, all[0].t, action, 1, props, at(all[0]), meta, buttons, 1f, 1f, 7, 0, source, 0)
+    for (q in all.drop(1)) e.addBatch(q.t, at(q), meta)
+    e.offsetLocation(-window.first, -window.second)
+    return e
 }
 
 /** Una superficie cualquiera (la GPU de las pruebas no dibuja en ella). */

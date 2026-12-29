@@ -166,7 +166,7 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
         // el lápiz manda: se acaba lo que hacían los dedos
         endFingers()
         requestUnbufferedDispatch(e)
-        val button = (e.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY)) != 0
+        val button = (e.buttonState and PenButton.BITS) != 0
         startPen(e.getPointerId(i), e.getX(i), e.getY(i), if (hasPressure(e, i)) e.getPressure(i).coerceIn(.01f, 1f) else 1f, e.eventTime,
             finger = false, eraser = type == MotionEvent.TOOL_TYPE_ERASER, button = button)
         predictor?.record(e)

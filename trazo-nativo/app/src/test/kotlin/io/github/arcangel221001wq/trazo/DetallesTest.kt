@@ -1,5 +1,6 @@
 package io.github.arcangel221001wq.trazo
 
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -344,6 +348,36 @@ class DetallesTest {
         keys(800); assertEquals("si no se escribe en él, no se mueve", at, bottom(), .5f)
         field().performClick(); rest(); assertTrue("${bottom()} de $end", bottom() <= end)
         keys(0); assertEquals("vuelve a su lugar", at, bottom(), .5f)
+    }
+
+    /** Lo que hace el botón del lápiz se elige en «Ajustes del S Pen», y ahí mismo se ve si la tableta avisa al apretarlo. */
+    @Test fun elBotonDelLapizSeEligeYSePrueba() {
+        gallery(); m.dialog = "pen"; rest()
+        rule.onNodeWithText("Botón del lápiz").assertIsDisplayed()
+        rule.onNodeWithText("Cuentagotas").assertIsSelected()
+        for (a in (PenActions.held + PenActions.once).reversed()) {
+            rule.onNodeWithText(a.name).assertIsNotSelected(); tap(a.name)
+            rule.onNodeWithText(a.name).assertIsSelected(); assertEquals(a.id, m.penButton)
+        }
+        val names = (PenActions.held + PenActions.once).map { it.name }
+        fun chosen() = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)).fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }.filter { it in names }
+        assertEquals("una sola", listOf("Cuentagotas"), chosen())
+        // el menú radial es de la otra versión: aquí se ve elegido lo que hace en su lugar
+        m.choosePenButton("radial"); rest(); assertEquals(listOf("Rueda de color"), chosen())
+        val ask = "Para probarlo, apriétalo y toca aquí con el lápiz"; val works = "Funciona: Trazo nota cuando aprietas el botón"
+        var t = 0L
+        fun pen(action: Int, buttons: Int) {
+            val at = rule.onNodeWithTag("pen-test").fetchSemanticsNode().boundsInWindow.center
+            t += 100; val e = penEvent(action, Tip(at.x, at.y, t), buttons)
+            rule.runOnUiThread { windows().last().let { w -> if (action > 200) w.dispatchGenericMotionEvent(e) else w.dispatchTouchEvent(e) } }; rest()
+        }
+        rule.onNodeWithTag("pen-test").performScrollTo(); rest()
+        pen(MotionEvent.ACTION_DOWN, 0); pen(MotionEvent.ACTION_UP, 0); rule.onNodeWithText(ask).assertIsDisplayed()
+        // la ventana del cuadro es otra: también le llegan los números de Samsung
+        pen(211, MotionEvent.BUTTON_STYLUS_PRIMARY); assertTrue(m.penKey.on); rule.onNodeWithText(works).assertIsDisplayed()
+        pen(212, 0); assertFalse(m.penKey.on); rule.onNodeWithText(works).assertIsDisplayed()
+        // la próxima vez se vuelve a probar
+        m.dialog = null; rest(); m.dialog = "pen"; rest(); rule.onNodeWithTag("pen-test").performScrollTo(); rest(); rule.onNodeWithText(ask).assertIsDisplayed()
     }
 
     /** En pantalla completa, los cuadros y los menús tampoco muestran las barras del sistema: si no, todo lo de atrás salta. */

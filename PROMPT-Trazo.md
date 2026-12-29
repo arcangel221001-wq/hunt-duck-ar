@@ -1,9 +1,9 @@
-# Prompt de Trazo 2.10: la app completa y todas sus funciones
+# Prompt de Trazo 2.11: la app completa y todas sus funciones
 
 > **Cómo usarlo.** Copia todo desde «Tu papel» hasta el final y pégalo en una conversación nueva con una IA.
 > En la última sección, «Lo que necesito», escribe tu pedido: seguir programando la app, escribir el manual o la
 > ficha de la tienda, preparar un tutorial, planear pruebas en la tableta, etc.
-> El texto describe la app tal como está en la versión 2.10 (diciembre de 2026), con sus dos versiones.
+> El texto describe la app tal como está en la versión 2.11 (diciembre de 2026), con sus dos versiones.
 
 ---
 
@@ -21,7 +21,7 @@ Eres un experto en apps de dibujo para tabletas Android y conoces a fondo Trazo,
 Trazo es una app para dibujar, pintar y editar imágenes en tabletas Android con lápiz, pensada para una tableta
 Samsung con S Pen. Se instala como **Trazo 2**:
 
-- paquete `io.github.arcangel221001wq.trazo2`, versión 2.10 (código de versión 14);
+- paquete `io.github.arcangel221001wq.trazo2`, versión 2.11 (código de versión 15);
 - Android 10 o más nuevo;
 - funciona sin conexión, sin anuncios, sin analítica y sin cuentas.
 
@@ -90,23 +90,29 @@ Valen para las dos versiones, y para todo lo que se agregue:
   - `engine/`: el motor, en Kotlin puro sobre una interfaz de OpenGL. Documento y capas, pinceles y puntas, trazos
     con máscara, dedo, 16 modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas,
     selección, transformar, licuar, ajustes, guías, cambio de tamaño del lienzo, PSD y el lector de .abr.
-  - `app/`: la app. Hilo de OpenGL, lápiz y dedos, gestos, guardado, formas y vértices, la interfaz (galería,
+  - `app/`: la app. Hilo de OpenGL, lápiz (y su botón, `PenButton.kt`) y dedos, gestos, guardado, formas y vértices, la interfaz (galería,
     barras, paneles, acciones, diálogos, rueda de color), la versión completa (`FullStudio.kt`), el formato .trazo
     (`TrazoFile.kt`) y el paso de un dibujo de una versión a la otra (`Pass.kt`).
 - Pruebas:
   - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
     que se corrigió y otras con acciones al azar.
   - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
-    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 229 pruebas. `RevisionTest` y
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 248 pruebas. `RevisionTest` y
     `RevisionConLetraGrandeTest` recorren 73 pantallas en ocho ventanas y revisan en cada una las reglas de la interfaz;
     `RespuestaTest` mueve cada control de esas pantallas y mira que enseñe lo elegido.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
+- **El botón del lápiz** pasa por un solo lugar, `PenButton.kt`, antes de llegar a ninguna vista:
+  - las Samsung con Android 13 o anterior mandan los toques con el botón apretado con números propios (211 apoyar, 212 levantar,
+    213 mover, 214 cancelar) que las vistas de Android no conocen: ahí vuelven a ser los de siempre;
+  - la WebView se queda con los toques que traen el botón y la página no los ve: a ella le llegan sin él y con la tecla Meta;
+  - sin tocar la pantalla también cuenta, al soltarlo, como un clic. Si antes de soltarlo el lápiz toca la pantalla, el apretón es de
+    ese toque: así uno nunca hace dos cosas.
 
 ### Versión completa (web)
 
-- Un solo archivo, `trazo-rueda-color/index.html` (unos 530 KB), con todo el estudio en JavaScript, y sus tipografías
+- Un solo archivo, `trazo-rueda-color/index.html` (unos 540 KB), con todo el estudio en JavaScript, y sus tipografías
   con sus licencias en `trazo-rueda-color/fonts/`. Al compilar, Gradle copia los dos dentro de la app.
-- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 172 pruebas, 332 escenas y acciones al azar.
+- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 192 pruebas, 332 escenas y acciones al azar.
 - Dentro de Trazo 2 corre en una WebView. La página se sirve desde la propia app
   (`https://appassets.androidplatform.net/web/index.html`), sin Internet.
 - El puente de JavaScript **«TrazoAndroid»** le da a la página:
@@ -114,11 +120,13 @@ Valen para las dos versiones, y para todo lo que se agregue:
   - compartir con otras apps;
   - pantalla completa (es la misma en las dos versiones);
   - decirle a la app con qué color se estaba dibujando, al pasar a la versión tablet;
+  - guardar lo que hace el botón del lápiz (es lo mismo en las dos versiones);
   - pasar archivos a la versión tablet y recibirlos de ella, por partes y de cualquier tamaño;
   - volver a un dibujo que la versión tablet ya tiene, sin pasarlo otra vez;
   - saber la versión de la app y si quedó un dibujo abierto.
-- La app llama a la página con `trazoRecibir` (un archivo), `trazoBack` («Atrás»), `trazoFlush` (guardar ya) y `trazoEntrar` (al
-  mostrarla: el color y la pantalla completa).
+- La app llama a la página con `trazoRecibir` (un archivo), `trazoBack` («Atrás»), `trazoFlush` (guardar ya), `trazoEntrar` (al
+  mostrarla: el color, la pantalla completa y lo que hace el botón del lápiz) y `trazoLapiz` (el botón del lápiz cambió
+  sin tocar la pantalla: si está apretado, si eso completó un clic, y dónde).
 - Si Android cierra la página para liberar memoria, la app la vuelve a abrir con lo último guardado y avisa
   («El lienzo se reinició…»).
 - La misma página funciona sola en un navegador y ahí se puede instalar como app web. En el navegador no aparecen el
@@ -420,7 +428,13 @@ Valen para las dos versiones, y para todo lo que se agregue:
 ### 5.16 S Pen y la mano
 
 - Presión en el tamaño y la opacidad. Curva de presión: Suave, Normal o Firme.
-- Botón del lápiz: Cuentagotas o Nada. La goma del lápiz borra (al licuar, restaura).
+- **Botón del lápiz:** se elige lo que hace en Ajustes del S Pen, lo primero de todo. Es lo mismo en las dos versiones.
+  - Mientras lo aprietas (la herramienta no cambia): Cuentagotas (al empezar), Borrar, Difuminar, Mover la vista o Nada.
+  - Cada vez que lo aprietas: Deshacer, Rehacer, Rueda de color (se abre en la punta), Pincel o borrador,
+    Intercambiar colores, Elegir pincel, Capas o Ajustar a la pantalla. Se hacen al tocar con el botón apretado (y ese toque no
+    dibuja), o al apretarlo y soltarlo con el lápiz cerca de la pantalla, sin tocarla.
+  - Debajo hay una línea para probarlo: se enciende y dice que funciona si la tableta avisa cuando se aprieta.
+- La goma del lápiz borra. Al licuar, borrar (con la goma o con el botón) restaura.
 - Con el dedo:
   - Automático: dibuja hasta que usas el S Pen; desde entonces el dedo mueve, gira y hace zoom;
   - Dibujar;
@@ -514,7 +528,7 @@ Valen para las dos versiones, y para todo lo que se agregue:
 4. **Varita mágica** (W): tolerancia, contiguo, todas las capas.
 5. **Recortar** (C): proporción; Intro aplica; Restablecer.
 6. **Cuentagotas** (I): todas las capas o la capa actual, tamaño de la muestra.
-7. **Pincel corrector puntual** (J) y **Tampón de clonar** (S): alineado, todas las capas; el botón del S Pen fija
+7. **Pincel corrector puntual** (J) y **Tampón de clonar** (S): alineado, todas las capas; el botón del lápiz fija
    el origen.
 8. **Pincel**, **Pluma G**, **Lápiz**, **Rotulador**, **Aerógrafo** y **Sustitución de color** (B).
 9. **Borrador** y **Borrador mágico** (E). El mágico tiene tolerancia, contiguo, todas las capas y opacidad.
@@ -667,7 +681,7 @@ Valen para las dos versiones, y para todo lo que se agregue:
   - «Simetría»: refleja cada trazo de izquierda a derecha.
   - Las formas rápidas también funcionan en 3D.
 - **Gestos:** con el S Pen, un dedo gira la vista y dos dedos la mueven y la acercan. Si dibujas con el dedo, dos
-  dedos giran y tres mueven. El botón del S Pen gira la vista (o borra trazos, si así se elige).
+  dedos giran y tres mueven. El botón del lápiz gira la vista; con «Borrar» borra trazos, y con «Mover la vista» la mueve.
 - «Listo» (Intro) pasa la vista a la capa; «Cancelar» descarta lo hecho en esa sesión. El botón 3D de la capa, o
   Capa › Editar en 3D, la vuelve a abrir.
 - El modelo se descarga como **.glb** (botón de la vista 3D o Capa › Exportar modelo 3D).
@@ -675,6 +689,8 @@ Valen para las dos versiones, y para todo lo que se agregue:
 ### 6.12 S Pen, mano y gestos
 
 - **Ajustes del S Pen:**
+  - botón del lápiz: lo mismo que en la versión tablet (5.16), y además Menú radial (en la versión tablet abre la rueda de color).
+    «Capas» abre aquí el panel de color y capas. Con el tampón de clonar, el botón siempre fija el origen;
   - con el dedo: Automático, Dibujar, o Mover y hacer zoom;
   - la presión: de suave a firme;
   - la mano: Ignorarla (normal), Ignorarla (estricto) o No ignorarla;
@@ -685,8 +701,7 @@ Valen para las dos versiones, y para todo lo que se agregue:
 - **Ajustes de gestos** (cada uno se elige):
   - toque con dos dedos (deshacer), con tres (rehacer) y con cuatro (rueda de color);
   - mantener un dedo quieto (nada, cuentagotas bajo el dedo, menú radial…);
-  - botón del S Pen: cuentagotas mientras lo aprietas, borrar mientras lo aprietas, nada, menú radial, rueda de
-    color, deshacer, rehacer, pincel o borrador, o intercambiar colores;
+  - botón del lápiz: el mismo ajuste de Ajustes del S Pen;
   - las acciones posibles: Deshacer, Rehacer, Menú radial, Rueda de color, Cuentagotas, Pincel o borrador,
     Intercambiar colores, Elegir pincel, Capa nueva, Panel de color y capas, Ajustar a la pantalla, Voltear la vista y
     Pantalla completa;
@@ -782,7 +797,7 @@ Valen para las dos versiones, y para todo lo que se agregue:
   no los pierda.
 - La versión completa es `trazo-rueda-color/index.html`, y la compilación la copia a la app. No cambies los nombres
   de los métodos del puente «TrazoAndroid» (`version`, `setImmersive`, `setEditor`, `soltar`, `modo`, `volver`,
-  `color`, `begin`, `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
+  `color`, `boton`, `begin`, `chunk`, `end`, `abort`): la página los usa, y las reglas de `proguard-rules.pro` hacen que R8 los conserve.
 - Corre las pruebas del motor, de la app y de la versión completa antes de entregar, y mira las capturas de
   `app/build/ui-shots`. Cada error corregido tiene su prueba: si cambias algo y una falla, el error volvió.
 - Una pantalla nueva tiene que cumplir las reglas de la interfaz (sección 2): agrégala al recorrido de `RevisionTest.kt`.

@@ -9,7 +9,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 - La interfaz es **Jetpack Compose**: un estudio de dibujo para tableta, con íconos, nombres y colores propios de Trazo (grafito y naranja).
 - Paquete `io.github.arcangel221001wq.trazo2`, nombre «Trazo 2». La app «Trazo» de antes (la web sola) ya no hace
   falta: su versión completa viene dentro (ver abajo cómo pasar los dibujos).
-- La 2.10 se instala **encima de la 2.9 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
+- La 2.11 se instala **encima de la 2.10 y de cualquier Trazo 2 anterior** (firmada con el mismo certificado) y conserva los
   dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora y en dos tabletas Android **virtuales**. No se probó en
@@ -18,10 +18,10 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
 >   control que detiene la prueba si se usa mal OpenGL;
-> - **la app, 229 pruebas:** el lápiz, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+> - **la app, 248 pruebas:** el lápiz y su botón, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
-> - **la versión completa, 172 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
+> - **la versión completa, 192 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
 >   (`../trazo-rueda-color/pruebas/LEEME.md`);
 > - **ir y volver de una versión a la otra,** desde los dos lados: con cambios, sin cambios, cambiado en las dos, borrado en una,
 >   dañado, sin espacio, tocando el botón dos veces o «Atrás» mientras pasa;
@@ -48,6 +48,24 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 >   versión completa el 3D, importar pinceles y exportar;
 > - **Android 14 virtual,** con la 2.8: la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y
 >   volver). La versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
+
+## Novedades de la 2.11: el botón del lápiz hace lo que tú elijas
+
+- **Dónde se elige:** en **«Ajustes del S Pen»**, lo primero de todo. En la versión tablet, en Acciones → Preferencias; en la
+  completa, en Archivo. Lo que elijas en una vale en la otra.
+- **Mientras lo aprietas:** Cuentagotas (como hasta ahora), Borrar, Difuminar, Mover la vista o Nada. Al soltarlo sigues con tu
+  herramienta: no hay que volver a elegirla.
+- **Cada vez que lo aprietas:** Deshacer, Rehacer, Rueda de color (se abre en la punta del lápiz), Pincel o borrador, Intercambiar
+  colores, Elegir pincel, Capas o Ajustar a la pantalla. En la versión completa, también Menú radial. Se hacen al tocar con el
+  botón apretado (y ese toque no dibuja), o al apretarlo y soltarlo con el lápiz cerca de la pantalla, sin tocarla.
+- **Se puede probar ahí mismo:** una línea se enciende cuando Trazo nota que lo aprietas.
+- **Ahora el botón responde en más tabletas y en las dos versiones.** Las Samsung con Android 13 o anterior mandan los toques con el
+  botón apretado de una forma propia, y Trazo no los entendía: no pasaba nada. En la versión completa el botón no llegaba nunca,
+  porque el navegador que lleva dentro se lo quedaba.
+- **En 3D,** el botón gira la vista; con «Borrar» borra trazos, con «Mover la vista» la mueve, y con «Pincel o borrador» cambia
+  entre dibujar y borrar sin salir del 3D.
+- Con el tampón de clonar (versión completa), el botón siempre fija el origen, como antes.
+- Si al apretarlo sin tocar la pantalla se abre un menú de la tableta, se apaga en los ajustes de la tableta, en la parte del S Pen.
 
 ## Novedades de la 2.10: más fácil de ver, de tocar y de entender
 
@@ -466,6 +484,7 @@ Trazo ya dibujaba todo con la GPU (OpenGL ES 3). El modo nuevo exprime más el h
 |---|---|
 | `engine/` | El motor, en Kotlin puro sobre una interfaz de OpenGL: documento y capas, pinceles, trazos con máscara, dedo, modos de fusión, máscaras de recorte, historial en la GPU, vista, bote de pintura, formas, selección, transformar, licuar, ajustes, guías, cambio de tamaño del lienzo y PSD. |
 | `app/` | La app de Android: hilo de OpenGL, entrada del lápiz y de los dedos, gestos, guardado, formas y vértices, interfaz (galería, barras, paneles, acciones, diálogos, rueda de color de 4 dedos). |
+| `app/…/PenButton.kt` | El botón del lápiz: lo que puede hacer, y lo que manda cada tableta (también las Samsung, que usan números propios) vuelto siempre igual para la app y para la página. |
 | `app/…/FullStudio.kt` | La versión completa: la WebView con la página de `../trazo-rueda-color/index.html` (se copia dentro de la app al compilar) y el puente «TrazoAndroid» (guardar, compartir, pantalla completa, pasar archivos). |
 | `app/…/TrazoFile.kt` | El formato .trazo (el mismo en las dos versiones), leído y escrito por partes. |
 | `app/…/Pass.kt` | El mismo dibujo en las dos versiones: las marcas con que cada una sabe si el que llega es el que ya tiene, uno más nuevo o uno que cambió por su lado. |

@@ -51,6 +51,10 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         fun webImmersive(on: Boolean)
         /** El color con el que se venía dibujando en la página, al salir de ella: la versión tablet sigue con el mismo. */
         fun webColor(rgb: Int) {}
+        /** Lo que se eligió para el botón del lápiz ([PenActions]), o null si nada: también es lo mismo en las dos. */
+        val penButton: String? get() = null
+        /** Se eligió otra cosa en la página. */
+        fun webPenButton(id: String) {}
         /** Vuelve a la versión tablet; con [project] (un .trazo), lo abre allá. */
         fun showTablet(project: File?)
         /** ¿La versión tablet tiene el dibujo [id], con todo lo de la marca [mark]? (Se llama desde el hilo del puente. Ver [Pass].) */
@@ -154,15 +158,26 @@ class FullStudio(private val ctx: Context, private val host: Host) {
     private var color: Int? = null
 
     /**
-     * Lo que es igual en las dos versiones, al mostrar esta: la pantalla completa y, si se viene de la otra, el color [rgb] con el que se
-     * dibujaba. Al abrir la app, o si la página se cierra y se vuelve a abrir, ella recuerda el suyo.
+     * Lo que es igual en las dos versiones, al mostrar esta: la pantalla completa, lo que hace el botón del lápiz y, si se viene de la otra, el
+     * color [rgb] con el que se dibujaba. Al abrir la app, o si la página se cierra y se vuelve a abrir, ella recuerda el suyo.
      */
     fun enter(rgb: Int?) { color = rgb; if (ready) greet() }
 
     private fun greet() {
         val hex = color?.let { "#%06x".format(it and 0xFFFFFF) }.orEmpty()
         color = null
-        web?.evaluateJavascript("window.trazoEntrar&&trazoEntrar('$hex',$immersive)", null)
+        web?.evaluateJavascript("window.trazoEntrar&&trazoEntrar('$hex',$immersive,'${host.penButton.orEmpty()}')", null)
+    }
+
+    /**
+     * El botón del lápiz se apretó o se soltó sin tocar la pantalla, y si con eso se completó un clic (ver [PenButton.air]): el navegador no se
+     * lo cuenta a la página, que sabrá si le sirve. ([x], [y]): dónde está la punta, en la ventana.
+     */
+    fun penButton(on: Boolean, click: Boolean, x: Float, y: Float) {
+        val w = web ?: return
+        if (!ready) return
+        val at = IntArray(2).also(w::getLocationInWindow)
+        w.evaluateJavascript("window.trazoLapiz&&trazoLapiz($on,$click,${x - at[0]},${y - at[1]})", null)
     }
 
     /** Se oculta (se pasó a la versión tablet): se guarda lo que falte y se pausa. */
@@ -356,6 +371,9 @@ class FullStudio(private val ctx: Context, private val host: Host) {
             val rgb = hex?.takeIf(HEX::matches)?.drop(1)?.toInt(16) ?: return
             main.post { host.webColor(rgb) }
         }
+
+        /** Lo que se eligió para el botón del lápiz (la clave de una de las [PenActions]). */
+        @JavascriptInterface fun boton(id: String?) { if (id != null && PenActions.known(id)) main.post { host.webPenButton(id) } }
 
         /** Si se está dibujando (para volver directo al dibujo si Android cierra la app). */
         @JavascriptInterface fun setEditor(on: Boolean) { prefs.edit().putBoolean("web.enEditor", on).apply() }
