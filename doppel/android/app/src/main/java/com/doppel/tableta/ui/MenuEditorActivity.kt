@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -54,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doppel.tableta.DoppelApp
@@ -238,9 +238,14 @@ private fun ItemRow(
                 SlotGlyph(SlotIcon.decode(item.icon) ?: Wheels.defaultIcon(item.action), style, 24.dp)
             }
             Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(item.label, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Hint(detail)
+            // La letra se achica si una palabra no cabe (en un teléfono, con las tres
+            // flechas al lado), en vez de partirla a la mitad.
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val room = maxWidth
+                Column {
+                    FitText(item.label, room, 17.sp, lineHeight = 22.sp)
+                    Hint(detail)
+                }
             }
             IconButton(onClick = onUp, enabled = !first) { Icon(Icons.Rounded.ArrowUpward, contentDescription = "Subir «${item.label}»") }
             IconButton(onClick = onDown, enabled = !last) { Icon(Icons.Rounded.ArrowDownward, contentDescription = "Bajar «${item.label}»") }

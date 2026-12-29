@@ -20,6 +20,7 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.core.graphics.withTranslation
 import com.doppel.tableta.input.FingerView
 import com.doppel.tableta.screen.ScreenMirror
 import java.util.concurrent.atomic.AtomicBoolean
@@ -441,10 +442,7 @@ internal class SurfacePainter(val ink: InkState, private val density: Float, siz
         tmp.set(w / 2 - lineW / 2 - padX, top, w / 2 + lineW / 2 + padX, top + layout.height + 2 * padY)
         val radius = minOf(16 * density, tmp.height() / 2)
         c.drawRoundRect(tmp, radius, radius, pill)
-        c.save()
-        c.translate(w / 2 - layout.width / 2f, top + padY)
-        layout.draw(c)
-        c.restore()
+        c.withTranslation(w / 2 - layout.width / 2f, top + padY) { layout.draw(this) }
         pill.alpha = 200
         return !sticky
     }

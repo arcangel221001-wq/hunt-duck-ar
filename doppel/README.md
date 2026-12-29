@@ -29,8 +29,14 @@ puede mostrar la pantalla de la PC, para dibujar viendo el lienzo bajo el lápiz
 - **Cable USB, enchufar y listo:** al conectar el cable, Doppel se abre sola en la
   tableta y se conecta por él; si ya estaba por Wi-Fi, se pasa sola al cable.
 
-Son dos partes: la **app de la tableta** (`android/`) y el **programa de la PC**
-(`pc/`), que recibe el lápiz y lo convierte en un lápiz de Windows Ink (o de Linux o macOS).
+Son dos partes: la **app de la tableta** (`android/`), que se instala desde Google Play, y el
+**programa de la PC** (`pc/`), que es gratis y recibe el lápiz y lo convierte en un lápiz de
+Windows Ink (o de Linux o macOS).
+
+**Precio:** la app se prueba gratis 3 días desde la primera vez que se conecta a la PC.
+Después, *Doppel completo* es un pago único con Google Play, sin suscripción ni anuncios.
+Probar el lápiz y los gestos en la tableta siempre es gratis. Cómo publicarla y venderla:
+[PUBLICAR.md](PUBLICAR.md).
 
 ```
  Tableta (app Doppel)                               PC (programa doppel)
@@ -86,10 +92,21 @@ Sistema → Privacidad y seguridad → Accesibilidad*.
 
 ### En la tableta
 
-Instala `doppel.apk` (en Android, permite *Instalar apps desconocidas* para el
-navegador o el administrador de archivos que uses). Requiere Android 8 o posterior.
-Funciona con cualquier lápiz activo que Android reconozca (S Pen, USI, Wacom EMR…);
-con el dedo también funciona, pero sin presión.
+Instala **Doppel desde Google Play**
+(<https://play.google.com/store/apps/details?id=com.doppel.tableta>). Requiere Android 8
+o posterior. Funciona con cualquier lápiz activo que Android reconozca (S Pen, USI, Wacom
+EMR…); con el dedo también funciona, pero sin presión. Si conectas por cable una tableta
+que no tiene Doppel, la PC abre Google Play en ella, en la página de la app.
+
+La prueba gratis de 3 días empieza la primera vez que la app se conecta a la PC. Al
+terminar, la app pide comprar *Doppel completo* antes de conectar. Si ya la compraste con
+tu cuenta de Google (por ejemplo, en otra tableta), toca *Ya la compré*. Los pagos que se
+confirman después, como en efectivo, desbloquean la app cuando Google los confirma.
+
+Las compilaciones de prueba (el APK de los artefactos de GitHub Actions o el que compilas
+tú) se instalan a mano y tienen la misma prueba gratis. La compra solo funciona en la app
+instalada desde Google Play. Para pasar de un APK de prueba a la de Google Play, desinstala
+el APK primero: tienen firmas distintas.
 
 ### Si ya usabas Dopler
 
@@ -110,7 +127,7 @@ entre sí: cambia los dos.
   - Después puedes borrar el `.exe` de Dopler. Su carpeta (`%APPDATA%\Dopler`,
     `~/.config/Dopler` o `~/Library/Application Support/Dopler`) ya no se usa; si al
     borrarla Windows dice que un archivo está en uso, bórrala después de reiniciar.
-- **En la tableta:** instala `doppel.apk` y desinstala la app Dopler. Es una app nueva:
+- **En la tableta:** instala Doppel desde Google Play y desinstala la app Dopler. Es una app nueva:
   la primera conexión pide el PIN otra vez, y la rueda de 4 dedos y los ajustes empiezan
   como vienen (Android no deja que una app lea los datos de otra). Si conectas por
   cable y la tableta solo tiene Dopler, la PC te avisa qué instalar; por Wi-Fi también lo
@@ -398,7 +415,10 @@ en Linux y `~/Library/Application Support/Doppel` en macOS. El inicio automátic
   5. En Linux, si dice «No hay permiso para usar…», escribe `U` en su ventana.
 - **«El cable USB está listo, pero el programa Doppel no está abierto en la PC»:** abre
   el programa en la PC (o espera a que diga «USB: … listo»).
-- **La PC dice «… no tiene la app Doppel»:** instala `doppel.apk` en la tableta.
+- **La PC dice «… no tiene la app Doppel»:** la PC abre Google Play en la tableta: instálala
+  desde ahí. Si la tableta no tiene Play Store, la PC te da la dirección de la página.
+- **«Esta copia de Doppel no viene de Google Play»:** la compra solo funciona con la app
+  instalada desde Google Play. Desinstala la que tienes e instálala desde Play.
 - **No se ve la pantalla de la PC:** se necesita Doppel 1.1 o más nueva en la PC y en la tableta, y la
   PC con Windows. Revisa *Ajustes → Pantalla de la PC* y el menú de botones. Si la imagen va
   lenta por Wi-Fi, elige la calidad *Rápida* o usa el cable.
@@ -430,13 +450,20 @@ En Windows se compila como programa «de ventanas» (`-H windowsgui`) para que n
 consola al iniciar sesión; la ventana de texto la crea Doppel cuando hace falta. En macOS
 hace falta cgo (Xcode Command Line Tools); en Windows y Linux, no.
 
-**App de Android** (JDK 17 o posterior y el SDK de Android 35):
+**App de Android** (JDK 17 o posterior y el SDK de Android 36):
 
 ```sh
 cd doppel/android
-./gradlew assembleRelease     # app/build/outputs/apk/release/app-release.apk
+./gradlew assembleRelease     # APK de prueba: app/build/outputs/apk/release/app-release.apk
 ./gradlew testDebugUnitTest   # pruebas
+DOPPEL_UPLOAD_KEYSTORE=/ruta/doppel-subida.p12 DOPPEL_UPLOAD_PASSWORD=… ./gradlew bundleRelease
+                              # App Bundle para Google Play (ver PUBLICAR.md)
 ```
+
+El App Bundle para Google Play se firma con la **llave de subida**, que es privada y no
+está en el repositorio. Sin ella, `bundleRelease` se niega a armarlo. El APK de prueba se
+firma con la llave pública del repositorio. Las capturas, el icono y los textos de la ficha
+de Google Play están en `play/` (cómo regenerarlos: `play/FICHA.md`).
 
 Las pruebas incluyen la lógica del lápiz, del rechazo de palma y de los gestos, el
 protocolo (con los vectores de `protocolo/vectores.json`, los mismos que usa el
@@ -463,7 +490,9 @@ ventana y el segundo plano del programa ya compilado, y la mudanza desde Dopler 
 programa de Dopler 1.3.0 de verdad (compilado de esa versión): que Doppel lo cierre, ocupe
 su puerto, cambie su inicio automático y reemplace su controlador USB; también compila
 para macOS.
-Al subir una etiqueta `doppel-vX.Y.Z` publica una versión con los ejecutables y el APK.
+Al subir una etiqueta `doppel-vX.Y.Z` publica una versión con los programas de la PC (la app
+va por Google Play). Si el repositorio tiene los secretos de la llave de subida, también deja
+el App Bundle firmado (artefacto `android-aab-google-play`).
 
 **Estructura:**
 
@@ -471,14 +500,18 @@ Al subir una etiqueta `doppel-vX.Y.Z` publica una versión con los ejecutables y
 doppel/
 ├── protocolo/   especificación del protocolo (PROTOCOLO.md) y vectores de prueba
 ├── pc/          programa de la PC (Go): red, emparejamiento, inyección por sistema
-└── android/     app de la tableta (Kotlin): entrada, palma, gestos, rueda, menú, ajustes
+├── android/     app de la tableta (Kotlin): entrada, palma, gestos, rueda, menú, ajustes, compra
+├── play/        ficha de Google Play: textos, icono, gráfico destacado y capturas
+├── sitio/       sitio de Doppel y política de privacidad (repositorio doppel, GitHub Pages)
+└── PUBLICAR.md  cómo publicar y vender Doppel en Google Play
 ```
 
 ## 8. Privacidad y seguridad
 
 - Todo funciona en tu red local o por el cable: no hay cuentas, ni servidores, ni
-  conexión a internet (salvo la primera vez, para descargar `adb` de Google si no está;
-  `--sin-adb` lo evita).
+  anuncios, ni rastreadores. Solo se usa internet para la compra con Google Play (en la
+  tableta) y, la primera vez, para descargar `adb` de Google si no está (`--sin-adb` lo
+  evita). Política de privacidad: <https://arcangel221001-wq.github.io/doppel/privacidad.html>.
 - En Windows, la tecla `F` agrega en el firewall un permiso solo para Doppel y solo para
   equipos de la misma red (subred local); Windows pide confirmación antes.
 - El controlador USB de Doppel (tecla `U`) no agrega código a Windows: usa WinUSB, de
@@ -492,6 +525,6 @@ doppel/
   (`adb reverse`), no por la red.
 - El tráfico va autenticado pero **no cifrado**: alguien en tu misma red podría ver
   los movimientos del lápiz y los atajos que mandas (no lo que escribes en la PC).
-- La llave con la que se firma el APK está en el repositorio (`android/app/keystore/`)
-  para que cualquier compilación pueda actualizar la app sin desinstalarla. Si vas a
-  distribuir tu propia versión, crea tu propia llave.
+- La llave con la que se firma el APK de prueba está en el repositorio
+  (`android/app/keystore/`) para que cualquier compilación pueda actualizar esa app sin
+  desinstalarla. La versión de Google Play la firma Google; la llave de subida es privada.

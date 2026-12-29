@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /**
  * ¿Puede conectarse esta tableta? Con la prueba gratis en marcha (o sin
@@ -74,7 +75,7 @@ class License(
     private fun save(t: Trial) {
         if (t == trial) return
         trial = t
-        prefs.edit().putLong(FIRST, t.firstConnectionMs).putLong(LATEST, t.latestSeenMs).apply()
+        prefs.edit { putLong(FIRST, t.firstConnectionMs).putLong(LATEST, t.latestSeenMs) }
     }
 
     private fun markOwned(v: Boolean) {
@@ -82,7 +83,7 @@ class License(
         if (v) paywall = false
         if (v == owned) return
         owned = v
-        prefs.edit().putBoolean(OWNED, v).apply()
+        prefs.edit { putBoolean(OWNED, v) }
     }
 
     override fun onPrice(price: String?) {

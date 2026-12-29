@@ -128,7 +128,8 @@ fun Page(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() 
 @Composable
 fun ScreenHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+        // Con su propio alto de renglón: en un teléfono el título puede ocupar dos.
+        Text(title, fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
         TextButton(onClick = onBack) { Text("Listo", fontSize = 16.sp) }
     }
 }

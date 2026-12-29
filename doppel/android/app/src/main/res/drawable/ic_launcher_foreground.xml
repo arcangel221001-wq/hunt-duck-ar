@@ -16,15 +16,13 @@
         android:pivotX="54"
         android:pivotY="52"
         android:rotation="45">
+        <!-- Cuerpo y punta en una sola figura: sin una línea fina entre los dos -->
         <path
             android:fillColor="#FFF5F3FF"
-            android:pathData="M48,30 L60,30 L60,64 L48,64 Z" />
+            android:pathData="M48,30 L60,30 L60,64 L56,72 L52,72 L48,64 Z" />
         <path
             android:fillColor="#FFA5B4FC"
             android:pathData="M48,24 Q48,21 51,21 L57,21 Q60,21 60,24 L60,30 L48,30 Z" />
-        <path
-            android:fillColor="#FFF5F3FF"
-            android:pathData="M48,64 L60,64 L54,76 Z" />
         <path
             android:fillColor="#FF1E1B4B"
             android:pathData="M52,72 L56,72 L54,76 Z" />

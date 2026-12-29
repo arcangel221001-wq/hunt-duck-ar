@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppel · tu tableta Android como tableta de dibujo para la PC</title>
+<meta name="description" content="Dibuja en tu tableta Android y el trazo aparece en tu PC, con presión, inclinación, gestos y una rueda de herramientas con 4 dedos. Por cable USB o Wi-Fi.">
+<link rel="icon" href="icono.png">
+<meta property="og:title" content="Doppel: tableta de dibujo">
+<meta property="og:description" content="Tu tableta Android como tableta de dibujo para la PC.">
+<meta property="og:image" content="https://arcangel221001-wq.github.io/doppel/grafico-destacado.png">
+<style>
+  :root { --bg: #12121A; --panel: #1E1E2A; --panel-hi: #2A2A3A; --ink: #EDEDF5; --muted: #A0A0B8; --coral: #FF8A65; --line: #34344A; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Inter, Roboto, "Segoe UI", system-ui, sans-serif; }
+  a { color: var(--coral); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  header.top .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 22px; }
+  header.top img { width: 40px; height: 40px; border-radius: 10px; }
+  .hero { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: center; padding: 32px 0 48px; }
+  .hero h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.08; margin: 0 0 16px; letter-spacing: -0.5px; }
+  .hero h1 span { color: var(--coral); }
+  .hero p.lead { font-size: 20px; color: #D6D4E6; margin: 0 0 26px; }
+  .hero img.shot { width: 100%; border-radius: 18px; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 22px; border-radius: 999px; font-weight: 600; text-decoration: none; }
+  .btn.primary { background: var(--coral); color: #2B0E05; }
+  .btn.ghost { border: 1.5px solid var(--line); color: var(--coral); }
+  .note { color: var(--muted); font-size: 15px; margin-top: 14px; }
+  section { padding: 40px 0; border-top: 1px solid var(--line); }
+  section h2 { font-size: 30px; line-height: 1.2; margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border-radius: 18px; padding: 20px 22px; }
+  .card h3 { margin: 0 0 6px; font-size: 19px; }
+  .card p { margin: 0; color: #CFCDE0; }
+  ol.steps { padding-left: 22px; }
+  ol.steps li { margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code { background: var(--panel-hi); padding: 1px 6px; border-radius: 6px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: 15px; }
+  footer a { margin-right: 18px; }
+  @media (max-width: 800px) { .hero { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="./"><img src="icono.png" alt="">Doppel</a>
+  <a href="privacidad.html">Privacidad</a>
+</header>
+
+<div class="hero">
+  <div>
+    <h1>Tu tableta Android, <span>tableta de dibujo</span> para tu PC</h1>
+    <p class="lead">Dibuja en la tableta y el trazo aparece en tu programa de dibujo de la PC, con
+    presión, inclinación, gestos y una rueda de herramientas con 4 dedos.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://play.google.com/store/apps/details?id=com.doppel.tableta">App para la tableta · Google Play</a>
+      <a class="btn ghost" href="https://github.com/arcangel221001-wq/hunt-duck-ar/releases/latest">Programa para la PC (gratis)</a>
+    </div>
+    <p class="note">Prueba gratis de 3 días; después, un pago único en Google Play, sin suscripción ni anuncios.</p>
+  </div>
+  <img class="shot" src="captura-rueda.png" alt="La rueda de herramientas de Doppel abierta sobre un dibujo en la tableta">
+</div>
+
+<section>
+  <h2>Lo que hace</h2>
+  <div class="grid">
+    <div class="card"><h3>Lápiz de verdad</h3><p>Presión, inclinación y hover; botón lateral y punta de borrador. Rechaza la palma mientras dibujas.</p></div>
+    <div class="card"><h3>Gestos</h3><p>2 dedos deshacen, 3 rehacen y 4 abren la rueda de herramientas donde tocas.</p></div>
+    <div class="card"><h3>Tu rueda, tu menú</h3><p>Elige qué hace cada botón y cómo se ve: cientos de iconos, emoji o texto. Con perfiles para programas de dibujo populares.</p></div>
+    <div class="card"><h3>Tu pantalla en la tableta</h3><p>Con Windows, ves el lienzo de la PC bajo el lápiz y dibujas justo donde ves.</p></div>
+    <div class="card"><h3>Cable o Wi-Fi</h3><p>Por cable USB, el menor retraso: al conectarlo, Doppel se abre y se conecta sola. Por Wi-Fi, con un PIN.</p></div>
+    <div class="card"><h3>Sin retraso de más</h3><p>Va a la frecuencia máxima de tu pantalla y manda cada muestra del lápiz al instante.</p></div>
+  </div>
+</section>
+
+<section id="empezar">
+  <h2>Cómo empezar</h2>
+  <ol class="steps">
+    <li><strong>En la tableta:</strong> instala <a href="https://play.google.com/store/apps/details?id=com.doppel.tableta">Doppel desde Google Play</a> (Android 8 o posterior).</li>
+    <li><strong>En la PC:</strong> descarga el programa de la
+      <a href="https://github.com/arcangel221001-wq/hunt-duck-ar/releases/latest">última versión</a> y ábrelo.
+      En Windows, si aparece «Windows protegió tu PC», toca <em>Más información → Ejecutar de todas formas</em>.</li>
+    <li><strong>Conecta:</strong> por cable USB, activa la depuración USB en la tableta (la app te lleva al
+      ajuste) y conecta el cable. Por Wi-Fi, con las dos en la misma red, toca tu PC en la app y escribe el
+      PIN que muestra la PC.</li>
+  </ol>
+  <table>
+    <tr><th>Sistema de la PC</th><th>Archivo</th></tr>
+    <tr><td>Windows 10 u 11 (Intel o AMD)</td><td><code>doppel-windows-amd64.exe</code></td></tr>
+    <tr><td>Windows en ARM</td><td><code>doppel-windows-arm64.exe</code></td></tr>
+    <tr><td>Linux</td><td><code>doppel-linux-amd64</code> o <code>doppel-linux-arm64</code></td></tr>
+    <tr><td>macOS (experimental)</td><td><code>doppel-macos</code></td></tr>
+  </table>
+  <p class="note">Instrucciones completas y solución de problemas en el
+    <a href="https://github.com/arcangel221001-wq/hunt-duck-ar/blob/claude/vibrant-hawking-gt2974/doppel/README.md">manual de Doppel</a>.</p>
+</section>
+
+<section>
+  <h2>Precio</h2>
+  <p>El programa de la PC es gratis. La app de la tableta se prueba gratis durante 3 días desde la primera
+  vez que la conectas a tu PC. Después, <strong>Doppel completo</strong> es un pago único dentro de la app,
+  con tu cuenta de Google: sin suscripción, sin anuncios, y sirve en tus otros dispositivos con la misma
+  cuenta. Probar el lápiz y los gestos en la tableta siempre es gratis.</p>
+</section>
+
+<section>
+  <h2>Soporte</h2>
+  <p>¿Dudas, problemas o ideas? Escribe a <a href="mailto:arcangel221001@gmail.com">arcangel221001@gmail.com</a>.</p>
+</section>
+
+<footer>
+  <a href="privacidad.html">Política de privacidad</a>
+  <a href="mailto:arcangel221001@gmail.com">Contacto</a>
+  <span>© 2026 Doppel</span>
+</footer>
+</div>
+</body>
+</html>

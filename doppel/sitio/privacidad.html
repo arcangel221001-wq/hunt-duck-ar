@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidad · Doppel</title>
+<meta name="description" content="Qué datos maneja Doppel, la app que convierte tu tableta Android en una tableta de dibujo para la PC.">
+<link rel="icon" href="icono.png">
+<style>
+  :root { --bg: #12121A; --panel: #1E1E2A; --ink: #EDEDF5; --muted: #A0A0B8; --coral: #FF8A65; --line: #34344A; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 Inter, Roboto, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  a { color: var(--coral); }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header img { width: 48px; height: 48px; border-radius: 12px; }
+  header a { text-decoration: none; font-weight: 700; font-size: 22px; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 24px 0 4px; }
+  h2 { font-size: 23px; line-height: 1.3; margin: 36px 0 8px; }
+  h3 { font-size: 18px; margin: 22px 0 4px; }
+  .date, .muted { color: var(--muted); }
+  .box { background: var(--panel); border-radius: 16px; padding: 4px 22px; margin: 18px 0; }
+  ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 56px 0 8px; }
+  nav.lang { margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+<header><img src="icono.png" alt=""><a href="./">Doppel</a></header>
+<nav class="lang"><a href="#english">English version</a></nav>
+
+<h1>Política de privacidad</h1>
+<p class="date">Vigente desde el 29 de diciembre de 2026.</p>
+
+<p>Doppel es una app para Android y un programa para la PC que convierten tu tableta o
+teléfono en una tableta de dibujo para tu computadora. Esta política explica qué datos
+maneja Doppel, para qué y dónde quedan. Se aplica a la app de Google Play y al programa
+de la PC.</p>
+
+<div class="box">
+<h2>En resumen</h2>
+<ul>
+  <li>Doppel no tiene cuentas, ni anuncios, ni rastreadores, ni servidores propios. El
+  desarrollador de Doppel no recibe ningún dato tuyo.</li>
+  <li>Lo que dibujas, tus gestos y la imagen de tu pantalla viajan solo entre tu tableta y tu
+  PC, por tu red local o por el cable USB.</li>
+  <li>La compra de Doppel completo la procesa Google Play.</li>
+</ul>
+</div>
+
+<h2>1. Lo que viaja entre tu tableta y tu PC</h2>
+<p>Para funcionar, la app y el programa de la PC intercambian, directamente entre tus dos
+aparatos:</p>
+<ul>
+  <li>Los movimientos del lápiz y de los dedos: posición, presión, inclinación, distancia
+  y botones del lápiz. También los atajos y herramientas que eliges en el menú o en la
+  rueda. Con ellos la PC mueve su lápiz, su pantalla táctil y su teclado.</li>
+  <li>El nombre y el modelo de la tableta, el nombre de la PC y datos técnicos de la conexión
+  (versión, tamaño de la pantalla). Sirven para que los dos aparatos se encuentren en la red y
+  se emparejen.</li>
+  <li>Si activas <em>Pantalla de la PC</em>, la imagen de tu monitor, para verla en la tableta.</li>
+</ul>
+<p>Estos datos no pasan por servidores del desarrollador ni de nadie más, y no se guardan:
+se usan en el momento. Por Wi-Fi, una tableta solo puede conectarse a tu PC si escribe el
+PIN que muestra la PC, y después cada mensaje va firmado con una clave propia. Pero
+<strong>no van cifrados</strong>: alguien conectado a tu misma red podría verlos. Por eso
+conviene usar Doppel en redes de confianza, como la de tu casa, o por cable USB.</p>
+
+<h2>2. Lo que se guarda en tus aparatos</h2>
+<ul>
+  <li><strong>En la tableta:</strong> tus ajustes, la rueda de 4 dedos, el menú de botones,
+  las PCs emparejadas con sus claves, y la fecha de tu primera conexión (para contar los 3
+  días de prueba gratis). Nada de esto sale de la tableta.</li>
+  <li><strong>En la PC:</strong> la configuración del programa y las tabletas emparejadas,
+  en la carpeta de configuración de tu usuario.</li>
+</ul>
+
+<h2>3. La compra (Google Play)</h2>
+<p>Si compras Doppel completo, el pago lo hace Google Play con tu cuenta de Google. Doppel
+no ve ni guarda tu forma de pago ni tus datos personales: solo le pregunta a Google Play si
+tu cuenta tiene la compra, para desbloquear la app. Para eso usa la biblioteca de compras de
+Google Play (Google Play Billing), que también manda a Google datos técnicos de diagnóstico
+sobre las compras. Google trata esos datos según su
+<a href="https://policies.google.com/privacy?hl=es-419">Política de Privacidad</a>.</p>
+
+<h2>4. Descarga de las herramientas USB (programa de la PC)</h2>
+<p>Para usar el cable USB, el programa de la PC necesita las herramientas oficiales de
+Android de Google (<code>adb</code>). Si no las tienes, las descarga una vez desde
+<code>dl.google.com</code>. Es una descarga normal: Google recibe lo que recibe cualquier
+servidor web en una descarga, como tu dirección IP. Puedes evitarla con
+<code>doppel --sin-adb</code>.</p>
+
+<h2>5. Lo que Doppel no hace</h2>
+<ul>
+  <li>No pide tu nombre, correo ni ningún otro dato personal.</li>
+  <li>No usa tu ubicación, cámara, micrófono, contactos ni tus archivos.</li>
+  <li>No tiene anuncios, no mide cómo usas la app y no vende ni comparte datos con nadie.</li>
+</ul>
+
+<h2>6. Niñas y niños</h2>
+<p>Doppel no está dirigida a menores de 13 años y no recopila datos de nadie a sabiendas,
+tampoco de menores.</p>
+
+<h2>7. Cómo borrar tus datos</h2>
+<ul>
+  <li>En la tableta, desinstalar Doppel borra todo lo que guarda. En <em>Ajustes</em>,
+  <em>Restablecer</em> vuelve los ajustes a como venían.</li>
+  <li>En la PC, <code>doppel --olvidar</code> borra los emparejamientos. Borrar la carpeta de
+  configuración de Doppel borra lo demás.</li>
+  <li>Tu compra queda registrada en tu cuenta de Google. La ves en Google Play, en
+  <em>Pagos y suscripciones → Presupuesto e historial</em>.</li>
+</ul>
+
+<h2>8. Cambios a esta política</h2>
+<p>Si Doppel cambia la forma en que maneja tus datos, esta página se actualiza con la fecha
+nueva antes de que llegue el cambio.</p>
+
+<h2>9. Contacto</h2>
+<p>¿Dudas sobre tu privacidad o sobre Doppel? Escribe a
+<a href="mailto:arcangel221001@gmail.com">arcangel221001@gmail.com</a>.</p>
+
+<hr>
+<h1 id="english" lang="en">Privacy policy</h1>
+<div lang="en">
+<p class="date">Effective December 29, 2026.</p>
+<p>Doppel is an Android app and a PC program that turn your tablet or phone into a drawing
+tablet for your computer. The app's interface is in Spanish. This policy applies to the app on
+Google Play and to the PC program.</p>
+
+<div class="box">
+<h2>Summary</h2>
+<ul>
+  <li>Doppel has no accounts, no ads, no trackers and no servers of its own. The developer
+  of Doppel does not receive any of your data.</li>
+  <li>Your drawing input, your gestures and the image of your screen travel only between your
+  tablet and your PC, over your local network or the USB cable.</li>
+  <li>The purchase of the full version is processed by Google Play.</li>
+</ul>
+</div>
+
+<h3>What travels between your tablet and your PC</h3>
+<p>Pen and finger input (position, pressure, tilt, distance, buttons) and the shortcuts you
+choose. The tablet's name and model, the PC's name and technical connection details, so the
+two devices can find each other and pair. If you turn on <em>PC screen</em>, the image of your
+monitor. This data goes directly between your own devices, is used on the fly and is not
+stored. Over Wi-Fi, a tablet can only connect after entering the PIN shown on the PC, and
+messages are authenticated, but they are <strong>not encrypted</strong>: someone on the same
+network could see them. Use Doppel on trusted networks or over USB.</p>
+
+<h3>What is stored on your devices</h3>
+<p>On the tablet: your settings, the 4-finger wheel, the button menu, the paired PCs with their
+keys, and the date of your first connection (for the 3-day free trial). On the PC: the program's
+settings and the paired tablets. None of this leaves your devices.</p>
+
+<h3>Purchases (Google Play)</h3>
+<p>Payments are handled by Google Play with your Google account. Doppel never sees your payment
+details. It only asks Google Play whether your account owns the purchase. The Google Play
+Billing library used for this also sends technical diagnostic data about purchases to Google,
+which handles it under the <a href="https://policies.google.com/privacy?hl=en">Google Privacy
+Policy</a>.</p>
+
+<h3>USB tools download (PC program)</h3>
+<p>To use the USB cable, the PC program downloads Google's official Android tools
+(<code>adb</code>) once from <code>dl.google.com</code> if they are missing. Avoid it with
+<code>doppel --sin-adb</code>.</p>
+
+<h3>What Doppel does not do</h3>
+<p>It does not ask for personal information, does not use your location, camera, microphone,
+contacts or files, has no ads, does not track how you use it, and does not sell or share data.
+Doppel is not directed to children under 13.</p>
+
+<h3>Deleting your data</h3>
+<p>Uninstalling the app deletes everything it stores on the tablet. On the PC,
+<code>doppel --olvidar</code> deletes the pairings, and deleting Doppel's settings folder removes
+the rest. Your purchase stays in your Google account.</p>
+
+<h3>Changes and contact</h3>
+<p>If this policy changes, this page will be updated with a new date. Questions:
+<a href="mailto:arcangel221001@gmail.com">arcangel221001@gmail.com</a>.</p>
+</div>
+</main>
+</body>
+</html>

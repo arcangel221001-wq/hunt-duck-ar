@@ -10,6 +10,8 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import com.doppel.tableta.net.Connection
 import com.doppel.tableta.net.ScreenFormat
 import com.doppel.tableta.net.ScreenFrameMsg
@@ -178,7 +180,7 @@ class ScreenMirror(threads: Int = defaultThreads()) : Connection.ScreenSink {
 
     private fun decode(t: ScreenTile, tile: Int): Patch? {
         val reuse = pool.poll()?.also { poolSize.decrementAndGet() }
-            ?: runCatching { Bitmap.createBitmap(tile, tile, Bitmap.Config.ARGB_8888) }.getOrNull()
+            ?: runCatching { createBitmap(tile, tile) }.getOrNull()
         val opts = BitmapFactory.Options().apply {
             inMutable = true
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -336,7 +338,7 @@ class ScreenMirror(threads: Int = defaultThreads()) : Connection.ScreenSink {
 
     private fun cell(i: Int, w: Int, h: Int): Bitmap {
         cells[i]?.let { return it }
-        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val b = createBitmap(w, h)
         b.eraseColor(Color.BLACK)
         cells[i] = b
         return b
@@ -410,11 +412,10 @@ class ScreenMirror(threads: Int = defaultThreads()) : Connection.ScreenSink {
             arrow.close()
             arrowEdge.strokeWidth = 1.4f * s
         }
-        c.save()
-        c.translate(x, y)
-        c.drawPath(arrow, arrowFill)
-        c.drawPath(arrow, arrowEdge)
-        c.restore()
+        c.withTranslation(x, y) {
+            drawPath(arrow, arrowFill)
+            drawPath(arrow, arrowEdge)
+        }
     }
 
     companion object {

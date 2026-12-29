@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -446,12 +447,16 @@ class MainActivity : ComponentActivity() {
                     Icon(if (pc.usb) Icons.Rounded.Usb else Icons.Rounded.Wifi, contentDescription = null, tint = Bg, modifier = Modifier.size(24.dp))
                 }
                 Spacer(Modifier.width(14.dp))
+                // En un teléfono, «Conectar» va abajo: así el nombre de la PC
+                // (por ejemplo «DESKTOP-AB12CDE») cabe sin partirse a la mitad.
+                val narrow = LocalConfiguration.current.screenWidthDp < 480
                 Column(Modifier.weight(1f)) {
                     Text(pc.name, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     val how = if (pc.usb) "Por cable USB" else "Wi-Fi · ${pc.host}"
                     Hint("$how · ${Wire.osName(pc.os)} · Doppel ${pc.version}")
+                    if (narrow) Text("Conectar", color = Coral, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 }
-                Text("Conectar", color = Coral, fontWeight = FontWeight.SemiBold)
+                if (!narrow) Text("Conectar", color = Coral, fontWeight = FontWeight.SemiBold)
             }
         }
     }

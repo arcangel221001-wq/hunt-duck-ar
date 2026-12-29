@@ -4,6 +4,22 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Llave de subida a Google Play: privada, nunca en el repositorio. Se indica con
+// las variables DOPPEL_UPLOAD_KEYSTORE (ruta del archivo .p12), DOPPEL_UPLOAD_PASSWORD
+// y, si no es «upload», DOPPEL_UPLOAD_ALIAS; o con las propiedades
+// doppel.upload.keystore, doppel.upload.password y doppel.upload.alias en
+// ~/.gradle/gradle.properties.
+fun uploadSetting(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: (findProperty(prop) as String?)?.takeIf { it.isNotBlank() }
+
+val uploadKeystore = uploadSetting("DOPPEL_UPLOAD_KEYSTORE", "doppel.upload.keystore")?.let { file(it) }
+val uploadPassword = uploadSetting("DOPPEL_UPLOAD_PASSWORD", "doppel.upload.password")
+val uploadAlias = uploadSetting("DOPPEL_UPLOAD_ALIAS", "doppel.upload.alias") ?: "upload"
+val hasUploadKey = uploadKeystore != null && uploadPassword != null
+if (uploadKeystore != null && !uploadKeystore.isFile) {
+    throw GradleException("No existe la llave de subida $uploadKeystore (DOPPEL_UPLOAD_KEYSTORE).")
+}
+
 android {
     namespace = "com.doppel.tableta"
     compileSdk = 36
@@ -18,14 +34,24 @@ android {
         resourceConfigurations += listOf("es", "en")
     }
 
-    // Llave incluida en el repositorio para que cualquier compilación (local o
-    // en GitHub Actions) pueda actualizar la app instalada sin desinstalarla.
+    // «doppel»: llave pública del repositorio, para las versiones de prueba (cualquier
+    // compilación, local o en GitHub Actions, puede actualizar la app sin desinstalarla).
+    // «upload»: la llave de subida a Google Play (ver arriba); Google vuelve a firmar
+    // la app con su propia llave antes de instalarla.
     signingConfigs {
         create("doppel") {
             storeFile = file("keystore/doppel.keystore")
             storePassword = "doppel-tableta"
             keyAlias = "doppel"
             keyPassword = "doppel-tableta"
+        }
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = uploadPassword
+                keyAlias = uploadAlias
+                keyPassword = uploadPassword
+            }
         }
     }
 
@@ -34,7 +60,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("doppel")
+            signingConfig = signingConfigs.getByName(if (hasUploadKey) "upload" else "doppel")
         }
         debug {
             signingConfig = signingConfigs.getByName("doppel")
@@ -83,4 +109,15 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.6.1")
+}
+
+// El App Bundle es lo que se sube a Google Play: firmarlo con la llave pública del
+// repositorio la convertiría en la llave de subida, y cualquiera podría usarla.
+gradle.taskGraph.whenReady {
+    if (!hasUploadKey && allTasks.any { it.path == ":app:bundleRelease" || it.path == ":app:signReleaseBundle" }) {
+        throw GradleException(
+            "bundleRelease necesita la llave de subida a Google Play: define DOPPEL_UPLOAD_KEYSTORE " +
+                "y DOPPEL_UPLOAD_PASSWORD (ver doppel/PUBLICAR.md).",
+        )
+    }
 }

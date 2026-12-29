@@ -1,6 +1,9 @@
 # Doppel: compila y prueba el programa de la PC (Windows, Linux, macOS) y la
 # app de Android. Solo se ejecuta cuando cambia algo dentro de doppel/.
-# Al subir una etiqueta doppel-vX.Y.Z publica una versión con los ejecutables y el APK.
+# Al subir una etiqueta doppel-vX.Y.Z publica una versión con los programas de la PC
+# (la app de la tableta se distribuye por Google Play). Si el repositorio tiene los
+# secretos DOPPEL_UPLOAD_KEYSTORE_B64 y DOPPEL_UPLOAD_PASSWORD, también arma el App
+# Bundle firmado para subirlo a Google Play (ver doppel/PUBLICAR.md).
 name: Doppel
 
 on:
@@ -148,8 +151,10 @@ jobs:
           path: doppel/pc/dist/doppel-macos
 
   android:
-    name: Android · pruebas, lint y APK
+    name: Android · pruebas, lint, APK y App Bundle
     runs-on: ubuntu-latest
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.DOPPEL_UPLOAD_KEYSTORE_B64 != '' && secrets.DOPPEL_UPLOAD_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -179,12 +184,31 @@ jobs:
             doppel/android/app/build/test-results
             doppel/android/app/build/capturas-rueda
           retention-days: 7
-      - name: Preparar el APK
-        run: cp doppel/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/doppel.apk"
+      # APK firmado con la llave pública del repositorio: solo para probar (la compra
+      # funciona únicamente con la app instalada desde Google Play).
+      - name: Preparar el APK de prueba
+        run: cp doppel/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/doppel-prueba.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: doppel-android
-          path: ${{ runner.temp }}/doppel.apk
+          name: android-apk-prueba
+          path: ${{ runner.temp }}/doppel-prueba.apk
+      - name: App Bundle para Google Play (firmado con la llave de subida)
+        if: env.HAS_UPLOAD_KEY == 'true'
+        working-directory: doppel/android
+        env:
+          UPLOAD_KEYSTORE_B64: ${{ secrets.DOPPEL_UPLOAD_KEYSTORE_B64 }}
+          DOPPEL_UPLOAD_PASSWORD: ${{ secrets.DOPPEL_UPLOAD_PASSWORD }}
+        run: |
+          key="$RUNNER_TEMP/llave-subida.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$UPLOAD_KEYSTORE_B64" | base64 -d > "$key"
+          DOPPEL_UPLOAD_KEYSTORE="$key" ./gradlew --no-daemon bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/doppel.aab"
+      - if: env.HAS_UPLOAD_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab-google-play
+          path: ${{ runner.temp }}/doppel.aab
 
   release:
     name: Publicar versión
@@ -206,4 +230,4 @@ jobs:
           ls -l dist
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
             --title "Doppel ${GITHUB_REF_NAME#doppel-v}" \
-            --notes "Programa para la PC (Windows, Linux y macOS) y app para la tableta (doppel.apk). Instrucciones en doppel/README.md."
+            --notes "Programa de Doppel para la PC (Windows, Linux y macOS). La app de la tableta se instala desde Google Play: https://play.google.com/store/apps/details?id=com.doppel.tableta. Instrucciones en doppel/README.md."

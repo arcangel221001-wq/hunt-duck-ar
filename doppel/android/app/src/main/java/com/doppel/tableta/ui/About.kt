@@ -3,7 +3,6 @@ package com.doppel.tableta.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.doppel.tableta.BuildConfig
 
 /** Direcciones públicas de Doppel. */
@@ -45,8 +45,8 @@ val ThirdParty = listOf(
 )
 
 fun openLink(context: Context, url: String) {
-    val intent = if (url.contains('@') && !url.startsWith("http")) Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$url"))
-    else Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    val intent = if (url.contains('@') && !url.startsWith("http")) Intent(Intent.ACTION_SENDTO, "mailto:$url".toUri())
+    else Intent(Intent.ACTION_VIEW, url.toUri())
     try {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
@@ -62,7 +62,7 @@ fun AboutSection() {
     Section("Acerca de Doppel") {
         Hint("Doppel ${BuildConfig.VERSION_NAME}. El programa para la PC (Windows, macOS y Linux) es gratis y se descarga en el sitio de Doppel.")
         Spacer(Modifier.height(4.dp))
-        Hint("Doppel no recopila tus datos: el lápiz, los gestos y la imagen de la pantalla solo viajan entre esta tableta y tu PC.")
+        Hint("Sin cuentas, anuncios ni rastreadores: el lápiz, los gestos y la imagen de la pantalla solo viajan entre esta tableta y tu PC. La compra la procesa Google Play.")
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = { openLink(context, Links.SITE) }) { Text("Sitio y programa para la PC") }

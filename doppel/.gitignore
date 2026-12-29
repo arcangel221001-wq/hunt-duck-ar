@@ -16,3 +16,7 @@ pc/dist/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Llave de subida a Google Play: nunca en el repositorio.
+*.p12
+*.jks

@@ -3,6 +3,7 @@ package com.doppel.tableta
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import androidx.core.content.edit
 import com.doppel.tableta.license.License
 import com.doppel.tableta.license.NoStore
 import com.doppel.tableta.license.PlayStore
@@ -36,7 +37,7 @@ class DoppelApp : Application() {
         } else {
             ByteArray(16).also {
                 SecureRandom().nextBytes(it)
-                prefs.edit().putString(Settings.DEVICE_ID, it.toHex()).apply()
+                prefs.edit { putString(Settings.DEVICE_ID, it.toHex()) }
             }
         }
 
@@ -50,7 +51,7 @@ class DoppelApp : Application() {
                 tokenPrefs.getString(serverId.toHex(), null)?.takeIf { it.length == 64 }?.hexToBytes()
 
             override fun put(serverId: ByteArray, token: ByteArray) {
-                tokenPrefs.edit().putString(serverId.toHex(), token.toHex()).apply()
+                tokenPrefs.edit { putString(serverId.toHex(), token.toHex()) }
             }
         }
     }
@@ -67,7 +68,7 @@ class DoppelApp : Application() {
     }
 
     fun forgetPairings() {
-        getSharedPreferences("doppel_tokens", Context.MODE_PRIVATE).edit().clear().apply()
+        getSharedPreferences("doppel_tokens", Context.MODE_PRIVATE).edit { clear() }
     }
 
     companion object {
