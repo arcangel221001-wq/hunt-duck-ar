@@ -110,6 +110,8 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding().imePadding()) {
                     Home()
                 }
+                PaywallDialog(DoppelApp.instance.license, ::buy)
+                ThanksDialog(DoppelApp.instance.license)
             }
         }
     }
@@ -128,6 +130,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        DoppelApp.instance.license.observe()
+        DoppelApp.instance.license.refresh()
         stylus = hasStylus()
         discovery = Discovery({ list ->
             main.post {
@@ -175,9 +179,17 @@ class MainActivity : ComponentActivity() {
         if (st.connected && !was.connected) discovery?.probeUsbNow()
     }
 
+    /** Conectarse a una PC: con la prueba gratis en marcha (o sin empezar) o con Doppel comprado. */
     private fun open(host: String, port: Int, name: String) {
+        val license = DoppelApp.instance.license
+        if (!license.canConnect()) {
+            license.paywall = true
+            return
+        }
         startActivity(TabletActivity.intent(this, host, port, name))
     }
+
+    private fun buy() = DoppelApp.instance.license.buy(this)
 
     /** "192.168.1.20" o "192.168.1.20:47800". */
     private fun parseAddress(text: String): Pair<String, Int>? {
@@ -208,6 +220,7 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Header()
+                    LicenseCard(DoppelApp.instance.license, ::buy)
                     if (twoColumns) {
                         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {

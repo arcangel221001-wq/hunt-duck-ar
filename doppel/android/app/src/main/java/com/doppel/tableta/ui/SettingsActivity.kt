@@ -63,8 +63,11 @@ class SettingsActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding().imePadding()) {
                     var version by remember { mutableIntStateOf(0) }
                     // Al restablecer, "version" cambia y todo se vuelve a leer.
-                    androidx.compose.runtime.key(version) { SettingsScreen(onReset = { version++ }, onBack = { finish() }) }
+                    androidx.compose.runtime.key(version) {
+                        SettingsScreen(onReset = { version++ }, onBack = { finish() }, onBuy = { DoppelApp.instance.license.buy(this@SettingsActivity) })
+                    }
                 }
+                ThanksDialog(DoppelApp.instance.license)
             }
         }
     }
@@ -180,7 +183,7 @@ private fun CurvePreview(min: Float, max: Float, sens: Float) {
 }
 
 @Composable
-private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
+private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit, onBuy: () -> Unit) {
     val app = DoppelApp.instance
     val s = app.settings
     var preset by remember { mutableStateOf(s.presetId) }
@@ -217,6 +220,8 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
     var askReset by remember { mutableStateOf(false) }
 
     Page("Ajustes", onBack) {
+        LicenseCard(app.license, onBuy, showOwned = true)
+
         Section("Programa de dibujo") {
             Hint("Define los atajos de deshacer y rehacer, el menú de botones y la rueda de 4 dedos iniciales.")
             ChoiceChips(Presets.all.map { it.id }, preset, { Presets.byId(it).name }) { if (it != preset) askPreset = it }
@@ -394,12 +399,14 @@ private fun SettingsScreen(onReset: () -> Unit, onBack: () -> Unit) {
         }
 
         Section("Restablecer") {
-            Hint("Vuelve todos estos ajustes, el menú de botones y la rueda de 4 dedos a como estaban al instalar Doppel. Las PCs emparejadas se conservan.")
+            Hint("Vuelve todos estos ajustes, el menú de botones y la rueda de 4 dedos a como estaban al instalar Doppel. Las PCs emparejadas, la prueba gratis y la compra se conservan.")
             Spacer(Modifier.height(12.dp))
             OutlinedButton(onClick = { askReset = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = Bad)) {
                 Text("Restablecer todos los ajustes")
             }
         }
+
+        AboutSection()
     }
 
     askPreset?.let { id ->

@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * acuse solo después de mostrar.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenMirrorTest {
     private class Recorder : ScreenMirror.Callbacks {

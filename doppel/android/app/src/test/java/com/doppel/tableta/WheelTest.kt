@@ -35,7 +35,7 @@ import kotlin.math.sin
 
 /** La rueda de 4 dedos: cómo se guarda, qué trae cada programa, sus iconos y qué hay bajo el dedo. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class WheelTest {
     private fun settings(): Settings {
         val ctx = ApplicationProvider.getApplicationContext<Context>()

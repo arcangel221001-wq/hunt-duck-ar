@@ -54,7 +54,7 @@ import kotlin.math.abs
  * al programa de la PC) comprueban que lleguen a la PC simulada.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-mdpi")
+@Config(sdk = [36], qualifiers = "w1280dp-h800dp-land-mdpi")
 class AppUiTest {
     private var proc: Process? = null
     private val lines = CopyOnWriteArrayList<String>()
@@ -384,6 +384,7 @@ class AppUiTest {
         val port = startServer()
         val ctx = ApplicationProvider.getApplicationContext<DoppelApp>()
         val intent: Intent = TabletActivity.intent(ctx, "127.0.0.1", port, "PC de prueba")
+        assertFalse("la prueba gratis aún no empieza", ctx.license.trial.started)
         launch(TabletActivity::class.java, intent) { ctl ->
             val a = ctl.get()
             val end = System.currentTimeMillis() + 10_000
@@ -392,6 +393,7 @@ class AppUiTest {
                 Thread.sleep(10)
             }
             assertTrue("la tableta no se conectó:\n" + lines.joinToString("\n"), a.ui.connected)
+            assertTrue("la prueba gratis empieza con la primera conexión", ctx.license.trial.started)
             waitLine(Regex("Conectada «.+» por (USB|cable)"))
             idle(100)
 

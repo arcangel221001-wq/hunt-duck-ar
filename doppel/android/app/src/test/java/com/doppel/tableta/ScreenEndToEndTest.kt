@@ -40,7 +40,7 @@ import kotlin.concurrent.thread
  * Se ejecuta solo si DOPPEL_SERVER apunta al ejecutable de la PC.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenEndToEndTest {
     private var proc: Process? = null

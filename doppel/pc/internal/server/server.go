@@ -587,7 +587,7 @@ func (s *Server) discoveryLoop() {
 			ip := addr.IP.String()
 			if last, ok := oldApps[ip]; !ok || time.Since(last) > time.Hour {
 				oldApps[ip] = time.Now()
-				s.opts.Logf("Wi-Fi: la tableta %s busca esta PC con la app vieja «Dopler». Instala doppel.apk en ella (la app ahora se llama Doppel).", ip)
+				s.opts.Logf("Wi-Fi: la tableta %s busca esta PC con la app vieja «Dopler». Instala Doppel desde Google Play en ella (la app ahora se llama Doppel).", ip)
 			}
 		}
 	}

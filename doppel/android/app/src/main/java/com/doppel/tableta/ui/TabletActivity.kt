@@ -242,6 +242,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
 
     override fun onStop() {
         super.onStop()
+        app.license.observe()
         started = false
         main.removeCallbacks(reconnectTask)
         controller.suspend()
@@ -396,6 +397,12 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
 
     private fun connect() {
         main.removeCallbacks(reconnectTask)
+        if (!app.license.canConnect()) {
+            // Terminó la prueba gratis: la pantalla principal muestra la compra.
+            app.license.paywall = true
+            finish()
+            return
+        }
         ui.fatal = null
         val c = Connection(host, port, deviceInfo(refreshHz), app.tokens, this, connectionOptions(this, settings.useUdp))
         c.screenSink = mirror
@@ -445,6 +452,7 @@ class TabletActivity : ComponentActivity(), Connection.Listener, InputController
             is Connection.Status.Connected -> {
                 val info = s.session
                 session = info
+                app.license.onConnected() // la primera vez empieza la prueba gratis
                 lastServerId = info.serverId
                 resetMirror()
                 retryDelayMs = 0

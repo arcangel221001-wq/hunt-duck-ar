@@ -402,21 +402,40 @@ func TestADBReportsMissingAppAndReverseErrors(t *testing.T) {
 	f := newFakeADB(t)
 	f.shellOut = "Starting: Intent { cmp=com.doppel.tableta/.ui.MainActivity }\nError type 3\n" +
 		"Error: Activity class {com.doppel.tableta/com.doppel.tableta.ui.MainActivity} does not exist.\n"
+	// Abrir Google Play en la tableta funciona (como en una tableta con Play Store).
+	playOpened := "Starting: Intent { act=android.intent.action.VIEW dat=market://details/... flg=0x10000000 }\n"
+	f.shellBy = map[string]string{"am start -a android.intent.action.VIEW": playOpened}
 	logs := &logRec{}
 	runADB(t, &ADB{Port: 47800, Logf: logs.logf, OpenApp: true, ServerAddr: f.addr})
 	time.Sleep(50 * time.Millisecond)
 	f.setDevices(tabletLine)
-	logs.wait(t, "SM X710 no tiene la app Doppel", time.Second)
+	logs.wait(t, "SM X710 no tiene la app Doppel. Se abrió Google Play en la tableta", time.Second)
+	if n := f.count("R52T30ABCDE|shell:am start -a android.intent.action.VIEW -f 0x10000000 -d 'market://details?id=com.doppel.tableta'"); n != 1 {
+		t.Errorf("la página de Doppel en Google Play se abrió %d veces", n)
+	}
+
+	// Sin Play Store: se da la dirección de la página.
+	n := newFakeADB(t)
+	n.shellOut = f.shellOut
+	n.shellBy = map[string]string{"am start -a android.intent.action.VIEW": "Error: Activity not started, unable to resolve Intent\n"}
+	logs4 := &logRec{}
+	runADB(t, &ADB{Port: 47800, Logf: logs4.logf, OpenApp: true, ServerAddr: n.addr})
+	time.Sleep(50 * time.Millisecond)
+	n.setDevices(tabletLine)
+	logs4.wait(t, "SM X710 no tiene la app Doppel. Instálala desde Google Play: "+PlayURL, time.Second)
 
 	// Con la app vieja («Dopler»), se dice cuál instalar.
 	o := newFakeADB(t)
 	o.shellOut = f.shellOut
-	o.shellBy = map[string]string{"pm path com.dopler.tableta": "package:/data/app/~~x1/com.dopler.tableta-2/base.apk\n"}
+	o.shellBy = map[string]string{
+		"pm path com.dopler.tableta":             "package:/data/app/~~x1/com.dopler.tableta-2/base.apk\n",
+		"am start -a android.intent.action.VIEW": playOpened,
+	}
 	logs3 := &logRec{}
 	runADB(t, &ADB{Port: 47800, Logf: logs3.logf, OpenApp: true, ServerAddr: o.addr})
 	time.Sleep(50 * time.Millisecond)
 	o.setDevices(tabletLine)
-	logs3.wait(t, "SM X710 tiene la app vieja «Dopler». Instala doppel.apk", time.Second)
+	logs3.wait(t, "SM X710 tiene la app vieja «Dopler». Se abrió Google Play en la tableta para instalar Doppel", time.Second)
 
 	g := newFakeADB(t)
 	g.revFail = "cannot bind listener: Address already in use"

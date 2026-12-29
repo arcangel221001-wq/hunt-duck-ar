@@ -3,6 +3,9 @@ package com.doppel.tableta
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import com.doppel.tableta.license.License
+import com.doppel.tableta.license.NoStore
+import com.doppel.tableta.license.PlayStore
 import com.doppel.tableta.net.TokenStore
 import com.doppel.tableta.net.hexToBytes
 import com.doppel.tableta.net.toHex
@@ -16,6 +19,10 @@ class DoppelApp : Application() {
         private set
     lateinit var deviceId: ByteArray
         private set
+
+    /** La prueba gratis y la compra (las pruebas la cambian por una con reloj falso). */
+    lateinit var license: License
+        internal set
 
     override fun onCreate() {
         super.onCreate()
@@ -32,6 +39,10 @@ class DoppelApp : Application() {
                 prefs.edit().putString(Settings.DEVICE_ID, it.toHex()).apply()
             }
         }
+
+        license = License(getSharedPreferences(License.PREFS, Context.MODE_PRIVATE))
+        // En las pruebas (Robolectric) no hay Play Store: usan una tienda falsa o ninguna.
+        license.useStore(if (Build.FINGERPRINT == "robolectric") NoStore else PlayStore(this))
 
         val tokenPrefs = getSharedPreferences("doppel_tokens", Context.MODE_PRIVATE)
         tokens = object : TokenStore {

@@ -17,6 +17,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Doppel">
 
+        <!-- Android 16 (API 36) ignora en tabletas la orientación que pide la app.
+             Doppel la necesita: la orientación elegida en Ajustes hace que la tableta
+             coincida con el monitor. Esta excepción oficial vale mientras se apunte a
+             API 36; con API 37 ya no existe. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

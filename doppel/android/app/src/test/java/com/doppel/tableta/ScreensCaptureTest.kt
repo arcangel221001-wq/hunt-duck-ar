@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.core.view.drawToBitmap
+import com.doppel.tableta.license.License
 import com.doppel.tableta.net.FoundPc
 import com.doppel.tableta.net.Wire
 import com.doppel.tableta.settings.IconStyle
@@ -69,7 +70,7 @@ import java.io.File
  * build/capturas-app/<tamaño>/revision.txt dice cuál.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreensCaptureTest {
     private val root = File(System.getenv("DOPPEL_CAPTURAS_APP") ?: "build/capturas-app")
@@ -235,6 +236,27 @@ class ScreensCaptureTest {
         open(WheelEditorActivity::class.java) { a -> shot(d, "07-rueda", a) }
         open(PenTestActivity::class.java) { a -> shot(d, "08-prueba-del-lapiz", a) }
         session(d)
+        license(d)
+    }
+
+    /** La prueba gratis en marcha, terminada y la compra (con un Google Play de mentiras). */
+    private fun license(d: File) {
+        val hour = 60L * 60 * 1000
+        val prefs = DoppelApp.instance.getSharedPreferences(License.PREFS, android.content.Context.MODE_PRIVATE)
+        var now = System.currentTimeMillis() - 26 * hour
+        val license = License(prefs) { now }.also { it.useStore(FakeStore()) }
+        DoppelApp.instance.license = license
+        license.onConnected()
+        now += 26 * hour
+        license.observe()
+        open(MainActivity::class.java) { a -> shot(d, "09-inicio-prueba-gratis", a) }
+        now += 3 * 24 * hour
+        open(MainActivity::class.java) { a ->
+            shot(d, "09b-inicio-prueba-terminada", a)
+            click(a, "Conectar por USB")
+            shot(d, "09c-compra", a)
+        }
+        open(SettingsActivity::class.java) { a -> shot(d, "09d-ajustes-compra", a) }
     }
 
     /** La capa de la sesión (menú, PIN, error, rueda, editor) sobre un dibujo de la PC. */

@@ -58,7 +58,7 @@ import java.time.Duration
  * Las imágenes quedan en build/capturas-rueda para verlas.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-xhdpi")
+@Config(sdk = [36], qualifiers = "w1280dp-h800dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WheelScreenshotTest {
     private val out = File(System.getenv("DOPPEL_CAPTURAS") ?: "build/capturas-rueda").apply { mkdirs() }

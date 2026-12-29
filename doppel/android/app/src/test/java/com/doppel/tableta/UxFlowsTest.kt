@@ -36,7 +36,7 @@ import org.robolectric.shadows.ShadowDialog
  * acción de cada control, buscándolo por su nombre.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w1280dp-h800dp-land-xhdpi")
+@Config(sdk = [36], qualifiers = "w1280dp-h800dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UxFlowsTest {
     private val serverId = ByteArray(16) { it.toByte() }

@@ -400,7 +400,7 @@ func TestDiscoveryFromOldApp(t *testing.T) {
 	if n, err := u.Read(make([]byte, 512)); err == nil {
 		t.Fatalf("se le respondió a la app vieja (%d bytes)", n)
 	}
-	want := "la tableta 127.0.0.1 busca esta PC con la app vieja «Dopler». Instala doppel.apk"
+	want := "la tableta 127.0.0.1 busca esta PC con la app vieja «Dopler». Instala Doppel desde Google Play"
 	if got := strings.Count(h.logText(), want); got != 1 {
 		t.Fatalf("avisos: %d\n%s", got, h.logText())
 	}

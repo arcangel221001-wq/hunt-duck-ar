@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.doppel.tableta"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.doppel.tableta"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 7
-        versionName = "1.5.0"
+        targetSdk = 36
+        versionCode = 8
+        versionName = "1.6.0"
         // La app está en español; no hace falta empaquetar las traducciones de las bibliotecas a otros idiomas.
         resourceConfigurations += listOf("es", "en")
     }
@@ -76,9 +76,11 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
+    // Compra única con Google Play (Billing 8: Google Play exige 8 o posterior hasta agosto de 2027).
+    implementation("com.android.billingclient:billing:8.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.6.1")
 }

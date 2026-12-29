@@ -23,8 +23,11 @@ import (
 // AppComponent es la pantalla de inicio de la app de la tableta; con el extra
 // AppUSBExtra se conecta sola por el cable.
 const (
-	AppComponent = "com.doppel.tableta/.ui.MainActivity"
-	AppUSBExtra  = "com.doppel.tableta.USB"
+	AppPackage   = "com.doppel.tableta"
+	AppComponent = AppPackage + "/.ui.MainActivity"
+	AppUSBExtra  = AppPackage + ".USB"
+	// PlayURL es la página de la app en Google Play.
+	PlayURL = "https://play.google.com/store/apps/details?id=" + AppPackage
 	// OldAppPackage es la app con el nombre anterior de Doppel («Dopler»).
 	OldAppPackage = "com.dopler.tableta"
 )
@@ -433,14 +436,29 @@ func (a *ADB) openApp(ctx context.Context, serial, name string) {
 	case err != nil:
 		a.Logf("USB: no se pudo abrir Doppel en %s (%v). Ábrela a mano.", name, err)
 	case (strings.Contains(out, "does not exist") || strings.Contains(out, "Error type 3")) && a.hasOldApp(ctx, serial):
-		a.attention("USB: %s tiene la app vieja «Dopler». Instala doppel.apk en la tableta (la app ahora se llama Doppel) y después desinstala Dopler.", name)
+		if a.openPlay(ctx, serial) {
+			a.attention("USB: %s tiene la app vieja «Dopler». Se abrió Google Play en la tableta para instalar Doppel (la app ahora se llama Doppel); después desinstala Dopler.", name)
+		} else {
+			a.attention("USB: %s tiene la app vieja «Dopler». Instala Doppel desde Google Play (%s) y después desinstala Dopler.", name, PlayURL)
+		}
 	case strings.Contains(out, "does not exist") || strings.Contains(out, "Error type 3"):
-		a.attention("USB: %s no tiene la app Doppel. Instala doppel.apk en la tableta.", name)
+		if a.openPlay(ctx, serial) {
+			a.attention("USB: %s no tiene la app Doppel. Se abrió Google Play en la tableta: instálala y se conecta sola por el cable.", name)
+		} else {
+			a.attention("USB: %s no tiene la app Doppel. Instálala desde Google Play: %s", name, PlayURL)
+		}
 	case strings.Contains(out, "Error"):
 		a.Logf("USB: no se pudo abrir Doppel en %s: %s", name, firstLine(out))
 	default:
 		a.Logf("USB: se abrió Doppel en %s; se conecta sola por el cable.", name)
 	}
+}
+
+// openPlay abre en la tableta la página de Doppel en Google Play; false si no
+// se pudo (por ejemplo, una tableta sin Play Store).
+func (a *ADB) openPlay(ctx context.Context, serial string) bool {
+	out, err := a.shell(ctx, serial, "am start -a android.intent.action.VIEW -f 0x10000000 -d 'market://details?id="+AppPackage+"'")
+	return err == nil && !strings.Contains(out, "Error")
 }
 
 // hasOldApp dice si la tableta tiene la app con el nombre anterior («Dopler»).

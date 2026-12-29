@@ -29,7 +29,7 @@ import (
 	"doppel/internal/usbdriver"
 )
 
-const appVersion = "1.4.0"
+const appVersion = "1.5.0"
 
 func main() {
 	os.Exit(run(os.Args[1:]))
