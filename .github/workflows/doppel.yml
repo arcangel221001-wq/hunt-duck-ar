@@ -70,6 +70,7 @@ jobs:
       # Doppel se llamaba «Dopler»: su programa publicado (1.3.0), compilado
       # desde esa versión, para probar que Doppel toma su lugar en la PC.
       - name: Dopler 1.3.0 (el nombre anterior), para probar la mudanza
+        working-directory: ${{ github.workspace }} # git archive toma las rutas desde aquí
         run: |
           $sha = 'a88ca181cdbc06d2c440b25949664f09b501ae54'
           git fetch --no-tags --depth=1 origin $sha
