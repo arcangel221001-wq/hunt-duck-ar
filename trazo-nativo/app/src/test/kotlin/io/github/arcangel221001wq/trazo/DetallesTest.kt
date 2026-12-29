@@ -1,11 +1,14 @@
 package io.github.arcangel221001wq.trazo
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -31,10 +35,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.arcangel221001wq.trazo.engine.*
 import io.github.arcangel221001wq.trazo.gl.Shown
 import io.github.arcangel221001wq.trazo.ui.App
@@ -378,6 +384,22 @@ class DetallesTest {
         pen(212, 0); assertFalse(m.penKey.on); rule.onNodeWithText(works).assertIsDisplayed()
         // la próxima vez se vuelve a probar
         m.dialog = null; rest(); m.dialog = "pen"; rest(); rule.onNodeWithTag("pen-test").performScrollTo(); rest(); rule.onNodeWithText(ask).assertIsDisplayed()
+    }
+
+    /** Con un teclado se ve en qué botón se está, también en los que tienen su propio borde, elegidos o no. */
+    @Test fun conUnTecladoSeVeDondeSeEsta() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        gallery(); m.dialog = "pen"; rest()
+        for (name in listOf("Borrar", "Cuentagotas", "Listo")) {
+            val node = rule.onNodeWithText(name)
+            /** Cuántos renglones, de arriba abajo, son una raya de lado a lado con el color del marco. */
+            fun lines(): Int {
+                val r = node.fetchSemanticsNode().boundsInWindow; val v = windows().last()
+                val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(Canvas(b)) }
+                return (r.top.roundToInt() until r.bottom.roundToInt()).count { y -> (r.left.roundToInt() + 30 until r.right.roundToInt() - 30).all { x -> b.getPixel(x, y) == Th.ink.toArgb() } }
+            }
+            assertEquals(name, 0, lines()); node.requestFocus(); rest(); node.assertIsFocused(); assertEquals("$name: 2 dp arriba y 2 abajo", 8, lines())
+        }
     }
 
     /** En pantalla completa, los cuadros y los menús tampoco muestran las barras del sistema: si no, todo lo de atrás salta. */

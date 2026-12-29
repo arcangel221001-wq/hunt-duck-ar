@@ -98,7 +98,8 @@ class PenButton {
         val t = e.eventTime
         val lit = on
         var done = false
-        if (a == MotionEvent.ACTION_HOVER_EXIT) { lastAt = t; show(false) }
+        // se aleja, o va a tocar, con el botón apretado: todavía no se sabe qué fue. (Si el aviso lo trae suelto, se soltó en el aire)
+        if (a == MotionEvent.ACTION_HOVER_EXIT && down) { lastAt = t; show(false) }
         else {
             if (a == MotionEvent.ACTION_HOVER_ENTER) {
                 // volvió al aire: ya no toca (si lo que tocaba era un cuadro que se cerró en ese momento, nadie avisó que se levantó)

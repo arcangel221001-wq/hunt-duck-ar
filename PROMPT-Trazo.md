@@ -97,7 +97,7 @@ Valen para las dos versiones, y para todo lo que se agregue:
   - `./gradlew :engine:test`: el motor en una GPU real (EGL sin ventana con llvmpipe); 128 pruebas, una por cada error
     que se corrigió y otras con acciones al azar.
   - `./gradlew :app:testDebugUnitTest`: con Robolectric y el motor de verdad; usa la app con el lápiz y los dedos,
-    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 248 pruebas. `RevisionTest` y
+    compone cada pantalla y guarda capturas en `app/build/ui-shots`; 250 pruebas. `RevisionTest` y
     `RevisionConLetraGrandeTest` recorren 73 pantallas en ocho ventanas y revisan en cada una las reglas de la interfaz;
     `RespuestaTest` mueve cada control de esas pantallas y mira que enseñe lo elegido.
   - `./gradlew assembleRelease`: el APK, reducido con R8.
@@ -106,13 +106,16 @@ Valen para las dos versiones, y para todo lo que se agregue:
     213 mover, 214 cancelar) que las vistas de Android no conocen: ahí vuelven a ser los de siempre;
   - la WebView se queda con los toques que traen el botón y la página no los ve: a ella le llegan sin él y con la tecla Meta;
   - sin tocar la pantalla también cuenta, al soltarlo, como un clic. Si antes de soltarlo el lápiz toca la pantalla, el apretón es de
-    ese toque: así uno nunca hace dos cosas.
+    ese toque: así uno nunca hace dos cosas;
+  - al levantar el lápiz, la WebView manda además un clic a lo que haya en ese lugar. Si el toque ya hizo su acción, ahí está lo que
+    ella acaba de abrir (el menú radial, los pinceles, el panel de capas): la página no deja pasar ese clic. Lo mismo al mantener un
+    dedo quieto.
 
 ### Versión completa (web)
 
 - Un solo archivo, `trazo-rueda-color/index.html` (unos 540 KB), con todo el estudio en JavaScript, y sus tipografías
   con sus licencias en `trazo-rueda-color/fonts/`. Al compilar, Gradle copia los dos dentro de la app.
-- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 192 pruebas, 332 escenas y acciones al azar.
+- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 195 pruebas, 332 escenas y acciones al azar.
 - Dentro de Trazo 2 corre en una WebView. La página se sirve desde la propia app
   (`https://appassets.androidplatform.net/web/index.html`), sin Internet.
 - El puente de JavaScript **«TrazoAndroid»** le da a la página:

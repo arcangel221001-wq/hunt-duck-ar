@@ -123,6 +123,16 @@ class BotonTest {
         assertFalse(pen.on); assertEquals("lo que se ve en la prueba", 4, pen.times)
     }
 
+    /** Android junta los avisos de cada cuadro: si se suelta y se aleja enseguida, el primero que lo trae suelto es el que dice que se fue. */
+    @Test fun soltarloYAlejarseEnseguidaTambienEsUnClic() {
+        enter(0); hover(10, s); exit(60); assertEquals(listOf("apretado 5,5", "clic 5,5"), said)
+        // y es uno solo: ni al volver, ni al tocar, ni al irse otra vez se repite
+        enter(100); hover(110); exit(120); down(130); up(140); enter(150); exit(160); assertEquals(1, clicks())
+        // si el apretón fue de un toque, alejarse después con el botón suelto no agrega nada
+        enter(300); hover(310, s); exit(320, s); down(330, s); up(340, s); enter(350, s); exit(360); assertEquals(1, clicks())
+        enter(500); hover(510, s); exit(560); assertEquals(2, clicks())
+    }
+
     /** Si mientras se aprieta el lápiz toca la pantalla, el apretón es de ese toque: al soltarlo ya no hace nada más. */
     @Test fun siTocaLaPantallaElApretonEsDeEseToque() {
         // en el orden en que lo manda Android: al tocar, el lápiz deja de estar en el aire

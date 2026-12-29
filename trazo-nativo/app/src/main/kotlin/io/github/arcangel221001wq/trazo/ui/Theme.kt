@@ -274,8 +274,9 @@ private class VeilNode(private val from: InteractionSource) : Modifier.Node(), D
         val a = veil.value
         if (a > 0f) drawRect(Th.ink, alpha = a)
         if (focused) {
-            val w = 2.dp.toPx()
-            drawRoundRect(Th.ink, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(minOf(9.dp.toPx(), size.minDimension / 2)), Stroke(w))
+            // hacia adentro: el borde que tienen algunos botones se pinta encima, y lo taparía
+            val w = 2.dp.toPx(); val g = w * 1.5f
+            drawRoundRect(Th.ink, Offset(g, g), Size(size.width - 2 * g, size.height - 2 * g), CornerRadius(minOf(7.dp.toPx(), size.minDimension / 2 - g)), Stroke(w))
         }
     }
 }

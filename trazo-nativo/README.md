@@ -18,10 +18,10 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
 >   control que detiene la prueba si se usa mal OpenGL;
-> - **la app, 248 pruebas:** el lápiz y su botón, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
+> - **la app, 250 pruebas:** el lápiz y su botón, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
-> - **la versión completa, 192 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
+> - **la versión completa, 195 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
 >   (`../trazo-rueda-color/pruebas/LEEME.md`);
 > - **ir y volver de una versión a la otra,** desde los dos lados: con cambios, sin cambios, cambiado en las dos, borrado en una,
 >   dañado, sin espacio, tocando el botón dos veces o «Atrás» mientras pasa;
@@ -66,6 +66,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
   entre dibujar y borrar sin salir del 3D.
 - Con el tampón de clonar (versión completa), el botón siempre fija el origen, como antes.
 - Si al apretarlo sin tocar la pantalla se abre un menú de la tableta, se apaga en los ajustes de la tableta, en la parte del S Pen.
+- Con un teclado conectado, el marco blanco que dice en qué botón estás se ve entero también en las opciones que tienen borde.
 
 ## Novedades de la 2.10: más fácil de ver, de tocar y de entender
 
