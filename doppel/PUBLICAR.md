@@ -186,8 +186,17 @@ Es obligatoria para cuentas personales nuevas antes de publicar.
   `main`, en `https://arcangel221001-wq.github.io/doppel/`. Revisa que abran la página y
   `privacidad.html` antes de ponerlas en Play Console.
 - **Programa de la PC**: el sitio lo descarga de la última versión publicada en GitHub
-  (*Releases*). Se publica subiendo una etiqueta `doppel-vX.Y.Z`; el flujo de GitHub Actions
-  compila y adjunta los programas. La app ya no se adjunta: su canal es Google Play.
+  (*Releases*). Para publicar una, en el repositorio `hunt-duck-ar`:
+  1. *Releases → Draft a new release*.
+  2. En *Choose a tag* escribe `doppel-vX.Y.Z` (por ejemplo, `doppel-v1.5.0`) y elige
+     *Create new tag … on publish*.
+  3. En *Target* elige la rama donde está Doppel (`claude/vibrant-hawking-gt2974`, o `main`
+     si ya la uniste). Con `main` sin Doppel, la versión se queda sin programas.
+  4. Título `Doppel X.Y.Z`. Como descripción: «Programa de Doppel para la PC (Windows, Linux
+     y macOS). La app de la tableta se instala desde Google Play.» Toca *Publish release*.
+
+  En unos 10 minutos, GitHub Actions compila, prueba y adjunta los programas (lo mismo pasa
+  si subes la etiqueta con git). La app ya no se adjunta: su canal es Google Play.
 
 ## 9. Versiones nuevas
 

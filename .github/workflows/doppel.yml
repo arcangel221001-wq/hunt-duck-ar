@@ -223,11 +223,17 @@ jobs:
           pattern: doppel-*
           path: dist
           merge-multiple: true
-      - name: Crear la versión en GitHub
+      - name: Crear la versión en GitHub (o adjuntar los programas si ya existe)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "Doppel ${GITHUB_REF_NAME#doppel-v}" \
-            --notes "Programa de Doppel para la PC (Windows, Linux y macOS). La app de la tableta se instala desde Google Play: https://play.google.com/store/apps/details?id=com.doppel.tableta. Instrucciones en doppel/README.md."
+          # Si la versión se creó desde la página de GitHub (Releases → Draft a new
+          # release, que también crea la etiqueta), solo se le adjuntan los programas.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "Doppel ${GITHUB_REF_NAME#doppel-v}" \
+              --notes "Programa de Doppel para la PC (Windows, Linux y macOS). La app de la tableta se instala desde Google Play: https://play.google.com/store/apps/details?id=com.doppel.tableta. Instrucciones en doppel/README.md."
+          fi

@@ -490,8 +490,9 @@ ventana y el segundo plano del programa ya compilado, y la mudanza desde Dopler 
 programa de Dopler 1.3.0 de verdad (compilado de esa versión): que Doppel lo cierre, ocupe
 su puerto, cambie su inicio automático y reemplace su controlador USB; también compila
 para macOS.
-Al subir una etiqueta `doppel-vX.Y.Z` publica una versión con los programas de la PC (la app
-va por Google Play). Si el repositorio tiene los secretos de la llave de subida, también deja
+Al subir una etiqueta `doppel-vX.Y.Z`, o al crear esa versión desde la página de GitHub
+(*Releases → Draft a new release*, ver [PUBLICAR.md](PUBLICAR.md)), publica los programas de la
+PC en la versión (la app va por Google Play). Si el repositorio tiene los secretos de la llave de subida, también deja
 el App Bundle firmado (artefacto `android-aab-google-play`).
 
 **Estructura:**
