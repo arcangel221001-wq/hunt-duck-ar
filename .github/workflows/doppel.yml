@@ -1,0 +1,208 @@
+# Doppel: compila y prueba el programa de la PC (Windows, Linux, macOS) y la
+# app de Android. Solo se ejecuta cuando cambia algo dentro de doppel/.
+# Al subir una etiqueta doppel-vX.Y.Z publica una versión con los ejecutables y el APK.
+name: Doppel
+
+on:
+  push:
+    branches: ['**']
+    tags: ['doppel-v*']
+    paths:
+      - 'doppel/**'
+      - '.github/workflows/doppel.yml'
+  pull_request:
+    paths:
+      - 'doppel/**'
+      - '.github/workflows/doppel.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: doppel-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pc:
+    name: PC · pruebas y ejecutables (Windows, Linux)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: doppel/pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: doppel/pc/go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Compilar para Windows y Linux
+        run: |
+          mkdir -p dist
+          for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64; do
+            os=${t%/*}; arch=${t#*/}; ext=""; flags="-s -w"
+            # En Windows es un programa «de ventanas»: no abre una consola al
+            # iniciar sesión (la ventana de texto la crea Doppel cuando hace falta).
+            if [ "$os" = windows ]; then ext=".exe"; flags="-s -w -H windowsgui"; fi
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$flags" -o "dist/doppel-$os-$arch$ext" ./cmd/doppel
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doppel-pc
+          path: doppel/pc/dist/*
+
+  pc-windows:
+    name: PC · pruebas en Windows (inyección real)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: doppel/pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: doppel/pc/go.mod
+          cache: false
+      - run: go vet ./...
+      # Doppel se llamaba «Dopler»: su programa publicado (1.3.0), compilado
+      # desde esa versión, para probar que Doppel toma su lugar en la PC.
+      - name: Dopler 1.3.0 (el nombre anterior), para probar la mudanza
+        run: |
+          $sha = 'a88ca181cdbc06d2c440b25949664f09b501ae54'
+          git fetch --no-tags --depth=1 origin $sha
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = Join-Path $env:RUNNER_TEMP 'dopler-1.3.0'
+          git archive --format=zip -o "$dir.zip" $sha dopler/pc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive "$dir.zip" -DestinationPath $dir
+          $exe = Join-Path $dir 'dopler.exe'
+          Push-Location (Join-Path $dir 'dopler/pc')
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o $exe ./cmd/dopler
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Pop-Location
+          & $exe --version
+          "DOPPEL_REAL_OLD=$exe" >> $env:GITHUB_ENV
+      - name: Lápiz y táctil virtuales de Windows
+        run: go test -v -count=1 -run TestWindowsNativeInjection ./internal/inject
+      - name: Firewall de Windows (diagnóstico y permiso real)
+        run: go test -v -count=1 -run 'TestRealFirewall|TestShellExecuteInfoSize' ./internal/firewall
+      - name: Captura de pantalla real (Desktop Duplication y GDI)
+        run: go test -v -count=1 -run 'TestCapture|TestStreamerRealScreen' ./internal/screen
+      - name: Cable USB con el adb real (descarga, inicio del servidor y protocolo)
+        env:
+          DOPPEL_REAL_ADB: descargar
+        run: go test -v -count=1 -timeout 5m -run TestRealADBProtocol ./internal/server
+      - name: Controlador USB (catálogo de Windows, firma, instalación real y cambio del de Dopler)
+        env:
+          DOPPEL_REAL_DRIVER: '1'
+        run: go test -v -count=1 -timeout 15m -run 'TestINFParsesWithSetupAPI|TestMakeCatalogAndSign|TestRealDriverInstall|TestRealReplacesOldDriver|TestExitCodes' ./internal/usbdriver
+      - name: Detección USB al conectar (tableta de prueba sin controlador)
+        env:
+          DOPPEL_REAL_USB: '1'
+        run: go test -v -count=1 -timeout 5m -run 'TestStructSizes|TestOnBus|TestScanRealBus|TestRealNoDriverTablet' ./internal/usb
+      - name: Icono junto al reloj, inicio con Windows y un solo Doppel abierto
+        env:
+          DOPPEL_REAL_TRAY: '1'
+          DOPPEL_REAL_AUTOSTART: '1'
+        run: go test -v -count=1 -timeout 5m ./internal/tray ./internal/autostart ./internal/instance
+      - name: Doppel publicado (segundo plano, ventana, vuelta al segundo plano y mudanza desde Dopler)
+        env:
+          DOPPEL_REAL_APP: '1'
+        run: go test -v -count=1 -timeout 10m -run 'TestRealAppOnWindows|TestRealCloseGoesToBackground|TestRealTakesOverFromDopler' ./cmd/doppel
+      - run: go test -count=1 ./...
+
+  pc-macos:
+    name: PC · macOS (experimental)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: doppel/pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: doppel/pc/go.mod
+          cache: false
+      - run: go vet ./...
+      # Con el enlazador de Apple, como el ejecutable publicado: el macOS
+      # nuevo no abre los programas sin LC_UUID que usan Security.framework
+      # (el enlazador interno de Go 1.22 no lo pone).
+      - run: go test -ldflags=-linkmode=external ./...
+      - name: Compilar (Apple Silicon e Intel en un solo ejecutable)
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/doppel-arm64 ./cmd/doppel
+          CGO_ENABLED=1 GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/doppel-amd64 ./cmd/doppel
+          lipo -create -output dist/doppel-macos dist/doppel-arm64 dist/doppel-amd64
+          rm dist/doppel-arm64 dist/doppel-amd64
+          file dist/doppel-macos
+          dyld_info -uuid dist/doppel-macos 2>/dev/null || otool -l dist/doppel-macos | grep -A2 LC_UUID | head -6
+          ./dist/doppel-macos --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doppel-macos
+          path: doppel/pc/dist/doppel-macos
+
+  android:
+    name: Android · pruebas, lint y APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: doppel/pc/go.mod
+          cache: false
+      - name: Programa de la PC para las pruebas de punta a punta
+        working-directory: doppel/pc
+        run: go build -o "$RUNNER_TEMP/doppel" ./cmd/doppel
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Pruebas, lint y APK
+        working-directory: doppel/android
+        env:
+          DOPPEL_SERVER: ${{ runner.temp }}/doppel
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+      - name: Informes de pruebas y lint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-android
+          path: |
+            doppel/android/app/build/reports
+            doppel/android/app/build/test-results
+            doppel/android/app/build/capturas-rueda
+          retention-days: 7
+      - name: Preparar el APK
+        run: cp doppel/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/doppel.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doppel-android
+          path: ${{ runner.temp }}/doppel.apk
+
+  release:
+    name: Publicar versión
+    if: startsWith(github.ref, 'refs/tags/doppel-v')
+    needs: [pc, pc-windows, pc-macos, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: doppel-*
+          path: dist
+          merge-multiple: true
+      - name: Crear la versión en GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "Doppel ${GITHUB_REF_NAME#doppel-v}" \
+            --notes "Programa para la PC (Windows, Linux y macOS) y app para la tableta (doppel.apk). Instrucciones en doppel/README.md."

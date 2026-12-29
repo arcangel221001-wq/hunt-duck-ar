@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Doppel" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/doppel_bg</item>
+        <item name="android:statusBarColor">@color/doppel_bg</item>
+        <item name="android:navigationBarColor">@color/doppel_bg</item>
+    </style>
+
+    <style name="Theme.Doppel.Fullscreen">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowDisablePreview">false</item>
+    </style>
+</resources>
