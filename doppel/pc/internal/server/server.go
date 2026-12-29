@@ -541,7 +541,6 @@ func (s *Server) udpLoop() {
 		if ss == nil || subtle.ConstantTimeCompare(tok[:], ss.udpToken[:]) != 1 || !addr.IP.Equal(ss.remoteIP) {
 			continue
 		}
-		s.UDPPackets.Add(1)
 		if !ss.udpOK.Load() && ss.udpOK.CompareAndSwap(false, true) {
 			// La tableta usa UDP como ruta principal solo tras esta confirmación.
 			go func() { _ = ss.send(protocol.MsgUDPOK, nil) }()
@@ -556,6 +555,8 @@ func (s *Server) udpLoop() {
 				s.opts.Engine.Touch(ss.id, f)
 			}
 		}
+		// Se cuenta ya entregado al motor (las pruebas esperan a este número).
+		s.UDPPackets.Add(1)
 	}
 }
 
