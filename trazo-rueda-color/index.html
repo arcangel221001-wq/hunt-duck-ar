@@ -1763,13 +1763,17 @@ function prompt2(title,val){const i=mk('input');i.type='text';i.value=val;i.maxL
  addEventListener('keydown',e=>{if(e.key.length>1&&!['Shift','Control','Alt','Meta'].includes(e.key))set('key')},true)}
 /* al levantar el lápiz o el dedo, el navegador manda además un clic a lo que haya en ese lugar. Si ese toque ya hizo su acción (con el botón
    del lápiz, o al mantener el dedo quieto), ahí está lo que ella acaba de sacar (el menú radial, los pinceles, el panel de capas), y el clic lo
-   usaría sin querer: no llega a nadie. Los del teclado y los del programa vienen sin cuenta (detail 0) y siguen su camino */
+   usaría sin querer */
 let SPENT=false;
 addEventListener('pointerdown',()=>{SPENT=false},{capture:true,passive:true});
+/* lo que se estaba escribiendo se da por escrito, como en cualquier otro toque */
+const spentBlur=()=>{const a=document.activeElement;if(a&&a!==TA&&a.matches('input,textarea'))a.blur()};
+/* se le pide al navegador que no lo mande. Tiene que ser aquí: con la página ocupada, llega cuando ya empezó el toque siguiente */
+addEventListener('touchend',e=>{if(SPENT&&e.cancelable){e.preventDefault();spentBlur()}},{capture:true,passive:false});
+/* y si lo manda igual (con el lápiz de una computadora no hay touchend), no llega a nadie. Los del teclado y los del programa vienen sin
+   cuenta (detail 0) y siguen su camino */
 for(const t of['mousedown','mouseup','click','auxclick','contextmenu'])addEventListener(t,e=>{if(!SPENT||!e.detail&&t!=='contextmenu')return;
- e.preventDefault();e.stopImmediatePropagation();
- /* lo que se estaba escribiendo se da por escrito, como en cualquier otro toque */
- if(t==='mousedown'){const a=document.activeElement;if(a&&a!==TA&&a.matches('input,textarea'))a.blur()}else if(t==='click')SPENT=false},true);
+ e.preventDefault();e.stopImmediatePropagation();if(t==='mousedown')spentBlur();else if(t==='click')SPENT=false},true);
 /* mantener presionado un botón, o acercarle el S Pen, dice su nombre sin usarlo (con el mouse lo hace el navegador). Los que ya hacen
    algo al mantenerlos presionados (grupos de herramientas, colores) quedan aparte */
 {const tip=$('#tip');let b=null,tm=0,x0=0,y0=0,eat=false;

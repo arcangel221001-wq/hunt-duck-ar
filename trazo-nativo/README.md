@@ -13,7 +13,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
   dibujos y los pinceles propios.
 
 > **Importante:** esta versión se compiló y se probó en la computadora y en dos tabletas Android **virtuales**. No se probó en
-> una tableta real ni con pinceles reales de Photoshop: falta ver allí la presión del S Pen, la palma y la rapidez.
+> una tableta real ni con pinceles reales de Photoshop: falta ver allí la presión y el botón del S Pen, la palma y la rapidez.
 > Las pruebas son:
 > - **el motor, 128 pruebas** en una GPU por software (Mesa llvmpipe): una por cada error corregido; acciones al azar en las
 >   que deshacer todo tiene que devolver el principio y rehacer, el final (también con la memoria de la GPU casi llena); y un
@@ -21,7 +21,7 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 > - **la app, 250 pruebas:** el lápiz y su botón, los dedos, los gestos, las herramientas y los menús, dibujando de verdad con esa misma
 >   GPU; y lo que puede salir mal: quedarse sin espacio, un guardado a medias, una capa dañada, que Android cierre la app o
 >   reinicie la GPU, que otra app mande un archivo mientras dibujas;
-> - **la versión completa, 195 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
+> - **la versión completa, 196 pruebas** en Chromium, 332 escenas comparadas con la 2.7 y acciones al azar
 >   (`../trazo-rueda-color/pruebas/LEEME.md`);
 > - **ir y volver de una versión a la otra,** desde los dos lados: con cambios, sin cambios, cambiado en las dos, borrado en una,
 >   dañado, sin espacio, tocando el botón dos veces o «Atrás» mientras pasa;
@@ -39,15 +39,20 @@ texto, filtros y selecciones), y se pasa de una a otra sin salir, también desde
 >   completa, en tres ventanas;
 > - archivos grandes, en las dos versiones, con la 2.8: un .abr de 269 MB (solo y dentro de un .zip) y un proyecto de 191 MB (en
 >   la versión tablet, con 512 MB de memoria);
-> - **Android 10 virtual,** con la app reducida como se entrega. Con la 2.10: instalarla encima de la 2.9 sin perder dibujos;
->   dibujar con lápiz; foto en una capa, un ajuste, capas, PNG, JPG, PSD, .trazo y compartir; los nombres de los botones, la rueda
->   de color, los cuadros y los paneles con el teclado en pantalla, el texto, mover y agrandar algo pequeño, la pantalla completa y
->   la interfaz clara; la versión completa (WebView 113): dibujar, sus listas y sus menús, el código de color con el teclado; ir y
->   volver entre las dos con el mismo dibujo, el mismo color y la pantalla completa; y cerrarla de golpe y volver a abrirla.
+> - **Android 10 virtual,** con la app reducida como se entrega. Con la 2.11: instalarla encima de la 2.10 sin perder dibujos, y el
+>   botón del lápiz en las dos versiones, al tocar y sin tocar la pantalla, con los avisos que manda una Samsung (Android 13 o
+>   anterior) y con los que arma Android para un lápiz conectado; elegir lo que hace en una versión y encontrarlo elegido en la otra.
+>   Con la 2.10: instalarla encima de la 2.9 sin perder dibujos; dibujar con lápiz; foto en una capa, un ajuste, capas, PNG, JPG,
+>   PSD, .trazo y compartir; los nombres de los botones, la rueda de color, los cuadros y los paneles con el teclado en pantalla, el
+>   texto, mover y agrandar algo pequeño, la pantalla completa y la interfaz clara; la versión completa (WebView 113): dibujar, sus
+>   listas y sus menús, el código de color con el teclado; ir y volver entre las dos con el mismo dibujo, el mismo color y la
+>   pantalla completa; y cerrarla de golpe y volver a abrirla.
 >   Con la 2.8 y la 2.9, además: licuar, la cámara, la tableta en vertical, media pantalla y un tercio, la letra grande, y en la
 >   versión completa el 3D, importar pinceles y exportar;
 > - **Android 14 virtual,** con la 2.8: la versión tablet (dibujar, licuar, alto rendimiento, pantalla completa, PNG, cerrar y
->   volver). La versión completa no se pudo ver ahí: el WebView de ese emulador se cierra con cualquier página.
+>   volver); y con la 2.11, instalarla encima sin perder el dibujo, y en la versión tablet el botón del lápiz: elegir lo que hace,
+>   probarlo en sus ajustes y usarlo, al tocar y sin tocar la pantalla. La versión completa no se pudo ver ahí: el WebView de ese
+>   emulador se cierra con cualquier página.
 
 ## Novedades de la 2.11: el botón del lápiz hace lo que tú elijas
 

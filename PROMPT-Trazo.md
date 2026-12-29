@@ -108,14 +108,15 @@ Valen para las dos versiones, y para todo lo que se agregue:
   - sin tocar la pantalla también cuenta, al soltarlo, como un clic. Si antes de soltarlo el lápiz toca la pantalla, el apretón es de
     ese toque: así uno nunca hace dos cosas;
   - al levantar el lápiz, la WebView manda además un clic a lo que haya en ese lugar. Si el toque ya hizo su acción, ahí está lo que
-    ella acaba de abrir (el menú radial, los pinceles, el panel de capas): la página no deja pasar ese clic. Lo mismo al mantener un
-    dedo quieto.
+    ella acaba de abrir (el menú radial, los pinceles, el panel de capas). La página le pide al navegador que no lo mande, en
+    `touchend`: atajarlo después no alcanza, porque puede llegar cuando ya empezó el toque siguiente. Lo mismo al mantener un dedo
+    quieto.
 
 ### Versión completa (web)
 
 - Un solo archivo, `trazo-rueda-color/index.html` (unos 540 KB), con todo el estudio en JavaScript, y sus tipografías
   con sus licencias en `trazo-rueda-color/fonts/`. Al compilar, Gradle copia los dos dentro de la app.
-- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 195 pruebas, 332 escenas y acciones al azar.
+- Pruebas: `node trazo-rueda-color/pruebas/todas.js`, en Chromium. 196 pruebas, 332 escenas y acciones al azar.
 - Dentro de Trazo 2 corre en una WebView. La página se sirve desde la propia app
   (`https://appassets.androidplatform.net/web/index.html`), sin Internet.
 - El puente de JavaScript **«TrazoAndroid»** le da a la página:

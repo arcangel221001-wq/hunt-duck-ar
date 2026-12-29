@@ -193,7 +193,7 @@ B('el menú radial, al tocar con el botón: se desliza hasta un espacio y se sue
   eq([q('#rad').hidden, q('#dlg').hidden], [false, true]);
   __E('radClose(true)');
   __ev('pointerdown', ...p, APP);
-  await __sleep(400); /* termina de abrirse */
+  await Promise.all(q('#rad').getAnimations({ subtree: true }).map(a => a.finished)); /* termina de abrirse */
   const b = [...document.querySelectorAll('#rad .rs')].find(b => /Lazo/.test(b.title)).getBoundingClientRect(),
     x = b.left + b.width / 2,
     y = b.top + b.height / 2;
@@ -282,6 +282,48 @@ B('mantener un dedo quieto: al levantarlo tampoco', async () => {
   levanta(...p, o);
   await __sleep(250);
   eq([q('#rad').hidden, q('#dlg').hidden], [false, true]);
+});
+/* con toques de verdad, que pasan por el navegador: con la página ocupada, el clic de un toque llega cuando ya empezó el siguiente */
+T('botón del lápiz: ese clic tampoco llega tarde, con el toque siguiente ya empezado', null, {
+  and: true,
+  node: async p => {
+    await p.evaluate(AYUDA);
+    const c = await p.context().newCDPSession(p),
+      t = (type, q) => c.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q[0], y: q[1] }] : [] });
+    const [ojo, otro, papel] = await p.evaluate(() => {
+      lista();
+      /* el dedo quieto, que pasa por el mismo camino que el lápiz: el navegador de las pruebas no sabe tocar con un lápiz */
+      __E("S.finger='nav';OPT.gh='side';toggleSide(true)");
+      const L = [centro('#layers [data-n="0"] .vis'), centro('#tabH')];
+      __E('toggleSide(false)');
+      return [...L, __scr(80, 60)];
+    });
+    await t('touchStart', ojo);
+    await p.evaluate(() => {
+      __E('holdFire()');
+      eq(q('#side').classList.contains('off'), false, 'sale el panel');
+      setTimeout(() => { for (const t0 = performance.now(); performance.now() - t0 < 300; ); }, 20);
+    });
+    await new Promise(r => setTimeout(r, 60));
+    await Promise.all([t('touchEnd'), t('touchStart', otro), t('touchEnd')]);
+    await p.evaluate(async () => {
+      await espera(() => q('#tabH').getAttribute('aria-selected') === 'true');
+      eq(cap(0).vis, true, 'la capa que quedó debajo sigue a la vista');
+      /* lo que se estaba escribiendo queda escrito, aunque ese clic ya no salga */
+      __E("OPT.gh='radial'");
+      const h = q('#hex');
+      h.focus();
+      h.select();
+      document.execCommand('insertText', false, '#00ff00');
+    });
+    await t('touchStart', papel);
+    await p.evaluate(() => __E('holdFire()'));
+    await t('touchEnd');
+    await p.evaluate(() => {
+      eq([q('#rad').hidden, __E('S.fg')], [false, '#00ff00']);
+      ok(document.activeElement !== q('#hex'), 'suelta el campo');
+    });
+  },
 });
 B(
   'la app manda px de la pantalla, no de la página',
