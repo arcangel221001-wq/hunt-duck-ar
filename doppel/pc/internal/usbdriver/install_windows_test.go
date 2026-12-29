@@ -269,6 +269,19 @@ func TestRealDriverInstall(t *testing.T) {
 	}
 }
 
+// waitProvider espera a que el controlador del dispositivo sea de want, y
+// dice de quién es al final.
+func waitProvider(instanceID, want string, within time.Duration) string {
+	deadline := time.Now().Add(within)
+	for {
+		p := swdevice.DriverProviderOf(instanceID)
+		if p == want || time.Now().After(deadline) {
+			return p
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
 // countCertsNamed cuenta los certificados con ese nombre en un almacén de la PC.
 func countCertsNamed(t *testing.T, store, name string) int {
 	t.Helper()
@@ -332,8 +345,9 @@ func TestRealReplacesOldDriver(t *testing.T) {
 		}
 		defer dev.Close()
 		inf, _, _ := waitDriver(dev.InstanceID, st.Where, 2*time.Minute)
-		t.Logf("con el de Dopler (%s), la tableta de prueba usa %q", st.Where, inf)
-		if !strings.EqualFold(inf, st.Where) {
+		prov := waitProvider(dev.InstanceID, "Dopler", time.Minute)
+		t.Logf("con el de Dopler (%s), la tableta de prueba usa %q, de %q", st.Where, inf, prov)
+		if !strings.EqualFold(inf, st.Where) || prov != "Dopler" {
 			t.Errorf("la tableta de prueba no tomó el controlador de Dopler")
 		}
 	}
@@ -357,9 +371,12 @@ func TestRealReplacesOldDriver(t *testing.T) {
 		}
 	}
 	if dev != nil {
+		// Windows puede volver a usar el mismo oemNN.inf: lo que cuenta es de
+		// quién es el controlador que tiene ahora.
 		inf, _, _ := waitDriver(dev.InstanceID, infs[0].name, 2*time.Minute)
-		t.Logf("con el de Doppel (%s), la tableta de prueba usa %q", infs[0].name, inf)
-		if !strings.EqualFold(inf, infs[0].name) {
+		prov := waitProvider(dev.InstanceID, "Doppel", 2*time.Minute)
+		t.Logf("con el de Doppel (%s), la tableta de prueba usa %q, de %q", infs[0].name, inf, prov)
+		if !strings.EqualFold(inf, infs[0].name) || prov != "Doppel" {
 			t.Errorf("la tableta de prueba no pasó al controlador de Doppel")
 		}
 	}

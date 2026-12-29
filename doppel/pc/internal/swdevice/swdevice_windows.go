@@ -210,14 +210,30 @@ func DriverOf(instanceID string) (inf string, status, problem uint32) {
 		return "", 0, 0
 	}
 	procCMGetDevNodeStatus.Call(uintptr(unsafe.Pointer(&status)), uintptr(unsafe.Pointer(&problem)), uintptr(inst), 0)
-	// DEVPKEY_Device_DriverInfPath
-	key := devPropKey{fmtid: syscall.GUID{Data1: 0xa8b865dd, Data2: 0x2e3d, Data3: 0x4094, Data4: [8]byte{0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6}}, pid: 5}
+	return driverProperty(inst, 5), status, problem // DEVPKEY_Device_DriverInfPath
+}
+
+// DriverProviderOf dice quién hizo el controlador que Windows le puso al
+// dispositivo (el «Provider» de su INF), o "" si no tiene.
+func DriverProviderOf(instanceID string) string {
+	id, _ := syscall.UTF16PtrFromString(instanceID)
+	var inst uint32
+	if r, _, _ := procCMLocateDevNodeW.Call(uintptr(unsafe.Pointer(&inst)), uintptr(unsafe.Pointer(id)), 0); r != 0 {
+		return ""
+	}
+	return driverProperty(inst, 9) // DEVPKEY_Device_DriverProvider
+}
+
+// driverProperty lee un texto del grupo de propiedades del controlador
+// ({a8b865dd-2e3d-4094-ad97-e593a70c75d6}).
+func driverProperty(inst uint32, pid uint32) string {
+	key := devPropKey{fmtid: syscall.GUID{Data1: 0xa8b865dd, Data2: 0x2e3d, Data3: 0x4094, Data4: [8]byte{0xad, 0x97, 0xe5, 0x93, 0xa7, 0x0c, 0x75, 0xd6}}, pid: pid}
 	buf := make([]uint16, 260)
 	size := uint32(len(buf) * 2)
 	var typ uint32
 	if r, _, _ := procCMGetDevNodePropertyW.Call(uintptr(inst), uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&typ)),
 		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0); r != 0 {
-		return "", status, problem
+		return ""
 	}
-	return syscall.UTF16ToString(buf), status, problem
+	return syscall.UTF16ToString(buf)
 }
