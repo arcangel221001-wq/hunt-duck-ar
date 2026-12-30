@@ -40,6 +40,7 @@ import org.robolectric.shadows.ShadowToast
 import org.robolectric.shadows.ShadowWebSettings
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import java.time.Duration
 
 /** La actividad con el motor de verdad: los selectores, el paso de una versión a la otra y lo que hace Android por su cuenta. */
@@ -88,6 +89,70 @@ class ActividadTest {
         a.openImage(false); answer(a, Uri.fromFile(image("otra.png", 33, 44)))
         m.waitFor("el dibujo nuevo") { m.doc?.w == 33 }
         assertEquals(2, m.store.list().size + if (m.saved) 0 else 1)
+    }
+
+    /** Un video, desde el selector: en el dibujo abierto o en uno nuevo, como se pidió, aunque Android cierre la app mientras tanto. */
+    @Test fun unVideoDesdeElSelector() {
+        val m = model(); val c = start(); val a = c.get(); m.start("Prueba")
+        m.film.opener = { PaintedVideo() }
+        a.openVideo(true); assertEquals(listOf("video/*"), shadowOf(a).peekNextStartedActivityForResult().intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList())
+        answer(a, null); m.settle(); assertNull(m.film.clip); assertNull(m.busy)
+        a.openVideo(false); answer(a, Uri.fromFile(image("paseo.mp4"))); m.waitFor("el video") { m.film.clip != null }
+        assertFalse(m.film.clip!!.into); assertEquals("video", m.dialog); m.film.choose(false)
+        a.openVideo(true); val code = shadowOf(a).nextStartedActivityForResult.requestCode
+        val state = Bundle(); c.pause().stop().saveInstanceState(state); m.settle()
+        MainActivity.Holder.model = null
+        val b = model(); b.film.opener = { PaintedVideo() }
+        val d = Robolectric.buildActivity(MainActivity::class.java).create(state)
+        b.docs.restore(state.getString("dibujo")!!)
+        d.start().restoreInstanceState(state)
+        d.get().activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(Uri.fromFile(image("paseo.mp4"))))
+        d.resume(); b.canvas()
+        b.waitFor("el video") { b.film.clip != null }; assertTrue("en el dibujo que estaba abierto", b.film.clip!!.into)
+        b.film.choose(true); b.waitFor("la animación") { b.busy == null && b.film.anim != null }
+        assertEquals("Prueba", b.doc!!.name); assertEquals(listOf("Video", "Capa 1"), b.doc!!.layers.map { it.name })
+    }
+
+    /** Una animación queda en la carpeta de lo que es, o pasa a otra app. Si no se puede, un aviso dice qué hacer. */
+    @Test fun exportarUnaAnimacion() {
+        val media = Robolectric.setupContentProvider(TwoVersionsTest.Media::class.java, "media")
+        val m = model(); val a = start().get(); m.start("Mi baile")
+        m.film.begin(AnimStart.ACTIVE); m.film.add(); m.waitFor("la animación") { m.film.anim?.frames?.size == 2 }
+        var full = false
+        m.store.video = { f, w, h, _ -> object : FilmFile {
+            override fun add(px: ByteBuffer, ticks: Int) { if (full) throw Problem("No hay lugar."); f.appendText("$w×$h ") }
+            override fun finish() {}
+            override fun close() {}
+        } }
+        fun export(k: FilmKind, share: Boolean) { a.exportFilm(FilmWay(k, 80, 60, true, 2), share); assertEquals("Exportando la animación…", m.busy); m.waitFor("que termine") { m.busy == null }; assertNull(m.busyStop) }
+        for ((k, said) in listOf(FilmKind.VIDEO to "Video guardado en Películas › Trazo", FilmKind.GIF to "GIF guardado en Imágenes › Trazo", FilmKind.FRAMES to "Cuadros guardados en Descargas › Trazo")) { export(k, false); assertEquals(said, m.toast) }
+        assertEquals(listOf("Mi baile.mp4", "Mi baile.gif", "Mi baile.zip"), media.names)
+        assertEquals("los dos cuadros, dos veces", "80×60 80×60 80×60 80×60 ", File(app.cacheDir, "media-1").readText())
+        assertEquals("GIF89a", File(app.cacheDir, "media-2").readBytes().decodeToString(0, 6))
+        export(FilmKind.VIDEO, true)
+        @Suppress("DEPRECATION") val send = shadowOf(a).nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(Intent.ACTION_SEND to "video/mp4", send.action to send.type)
+        full = true; export(FilmKind.VIDEO, false)
+        assertEquals("No se pudo exportar la animación" to "No hay lugar.", m.notice?.title to m.notice?.text); assertEquals(3, media.names.size)
+    }
+
+    /** «Compartir» un video con Trazo: un dibujo nuevo, que se llama como el video. «Atrás» deja de leerlo. */
+    @Test fun unVideoDeOtraApp() {
+        val m = model(); val c = start(); m.start("Prueba")
+        val here = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        m.film.opener = { PaintedVideo { if (it == 4) { here.countDown(); go.await(8, java.util.concurrent.TimeUnit.SECONDS) } } }
+        File(app.cacheDir, "share").mkdirs(); val f = image("paseo.mp4").copyTo(File(app.cacheDir, "share/Mi paseo.mp4"), true)
+        forgetSharedFolders()
+        c.newIntent(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", f)))
+        m.waitFor("el video") { m.film.clip != null }
+        assertEquals("Mi paseo", m.film.clip!!.name); assertFalse(m.film.clip!!.into)
+        m.film.choose(true)
+        val t0 = System.currentTimeMillis()
+        // (de a una tarea: el anillo que gira mientras se espera no termina nunca)
+        while (here.count > 0) { assertTrue("no empezó a leer", System.currentTimeMillis() - t0 < 8000); shadowOf(Looper.getMainLooper()).runOneTask() }
+        c.get().onBackPressedDispatcher.onBackPressed(); assertEquals("Cancelando…", m.busy); go.countDown()
+        m.waitFor("el dibujo de antes") { m.busy == null && m.doc != null }
+        assertEquals("Prueba", m.doc!!.name); assertNull(m.film.anim); assertEquals(1, m.store.list().size + if (m.saved) 0 else 1)
     }
 
     /** Con un tipo que este Android no usa para «.psd», un segundo PSD con el mismo nombre quedaría «Prueba.psd (1)», sin su terminación. */

@@ -28,6 +28,12 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
     private fun name(uri: Uri): String =
         given(uri) ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "el archivo"
 
+    /** Qué es, por su contenido o su nombre; si no alcanza, lo que dice quien lo tiene. */
+    private fun kind(uri: Uri, head: ByteArray, name: String): FileKind {
+        val k = ImportFiles.kind(head, name)
+        return if (k == FileKind.UNKNOWN && runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.startsWith("video/") == true) FileKind.VIDEO else k
+    }
+
     // ---------- imágenes y proyectos ----------
 
     /** Una imagen: en una capa nueva del dibujo abierto (lista para mover y escalar) o como dibujo nuevo, que se llama [title] (o como el archivo). */
@@ -37,6 +43,21 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
             val name = title ?: given(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Imagen"
             m.store.importImage(input(uri, NO_IMAGE), name)
             emptyList()
+        }
+    }
+
+    /** Un video, para dibujar encima: primero se elige qué parte. [into]: en el dibujo abierto; si no, en uno nuevo. */
+    fun video(uri: Uri, into: Boolean) {
+        m.busy = "Abriendo el video…"
+        m.onDisk({
+            val v = m.film.opener(uri)
+            // si el dibujo se estaba abriendo, ya terminó: el hilo del disco va en orden
+            val doc = try { if (into) m.rt.get { e -> if (e.ready) e.info() else null } else null } catch (t: Throwable) { v.close(); throw t }
+            Triple(v, given(uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "Animación", doc)
+        }) { r ->
+            m.busy = null
+            r.onSuccess { (v, name, doc) -> m.film.offer(v, name, doc) }
+                .onFailure { m.tell("No se pudo abrir el video", explain(it, "Algo falló al leerlo. Prueba a elegirlo otra vez; si está en la nube, descárgalo primero a la tableta.")) }
         }
     }
 
@@ -78,7 +99,7 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
         val unread = "Prueba a elegirlo otra vez; si está en la nube, descárgalo primero a la tableta."
         val head = runCatching { input(uri).use { ImportFiles.head(it) } }.getOrNull()
             ?: return tell("No se pudo abrir el archivo", "Trazo no pudo leer «$name». $unread")
-        return when (ImportFiles.kind(head, name)) {
+        return when (kind(uri, head, name)) {
             FileKind.ABR -> {
                 val f = try { input(uri).use { ImportFiles.copyTo(it, dir) } } catch (x: Exception) {
                     return tell("No se pudo leer el archivo", "Trazo no pudo leer «$name» completo. $unread")
@@ -91,6 +112,8 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
             FileKind.IMAGE -> if (from != From.BRUSHES) ({ image(uri, false) }) else tell("Es una imagen", "«$name» es una imagen, no un " +
                 "pincel. Para usarla como punta de un pincel, abre el editor de pinceles (toca dos veces un pincel tuyo) → Forma → " +
                 "Importar imagen. Para dibujar sobre ella, ábrela con «Importar» en la galería.")
+            FileKind.VIDEO -> if (from != From.BRUSHES) ({ video(uri, false) }) else tell("Es un video", "«$name» es un video, no un pincel. Para " +
+                "dibujar sobre él, ábrelo con «Importar» en la galería.")
             FileKind.ARCHIVE -> tell("Archivo comprimido", "«$name» está comprimido en un formato que Trazo no abre (.rar, .7z o .gz). " +
                 "Descomprímelo con una app de archivos y abre el .abr que trae. Los .zip sí se abren directo.")
             FileKind.PSD -> tell("Es un dibujo de Photoshop", "«$name» es un dibujo (.psd), no un archivo de pinceles. Los pinceles de " +
@@ -98,8 +121,8 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
             FileKind.ADOBE -> tell("No es un archivo de pinceles", "«$name» es de Photoshop, pero no trae pinceles (puede ser de texturas, " +
                 "degradados o ajustes de herramientas). Los pinceles de Photoshop vienen en archivos .abr.")
             FileKind.UNKNOWN -> tell("Trazo no reconoce este archivo", "«$name» no es un archivo que Trazo pueda abrir. Trazo importa " +
-                "pinceles de Photoshop (.abr, o un .zip que los traiga), pinceles de Trazo (.trazopincel), dibujos de Trazo (.trazo) e " +
-                "imágenes.")
+                "pinceles de Photoshop (.abr, o un .zip que los traiga), pinceles de Trazo (.trazopincel), dibujos de Trazo (.trazo), " +
+                "imágenes y videos.")
         }
     }
 
@@ -134,14 +157,15 @@ internal class Opener(private val ctx: Context, private val m: AppModel) {
     // ---------- para la versión completa ----------
 
     /**
-     * Prepara un archivo para la versión completa (en el hilo del disco): una copia en la tableta y su nombre. null si es un
-     * .trazopincel: esos son de la versión tablet.
+     * Prepara un archivo para la versión completa (en el hilo del disco): una copia en la tableta y su nombre. null si es algo de la
+     * versión tablet: un .trazopincel o un video.
      */
     fun forFull(uri: Uri): Pair<File, String>? {
         val name = name(uri)
         val failed = "No se pudo abrir «$name»"
         val head = input(uri, failed).use { ImportFiles.head(it) }
-        if (ImportFiles.kind(head, name) == FileKind.ZIP && brushIn(uri) != null) return null
+        val kind = kind(uri, head, name)
+        if (kind == FileKind.VIDEO || kind == FileKind.ZIP && brushIn(uri) != null) return null
         val f = input(uri, failed).use { ImportFiles.copyTo(it, File(ctx.cacheDir, "llevar")) } ?: throw Problem("No hay espacio en la tableta para abrir «$name»")
         return f to name
     }

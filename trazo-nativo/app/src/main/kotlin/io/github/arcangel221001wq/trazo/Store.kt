@@ -31,6 +31,8 @@ data class DrawingMeta(val id: String, val name: String, val w: Int, val h: Int,
  */
 class Store(internal val ctx: Context, internal val rt: RenderThread, internal val disk: Disk = Disk()) {
     val root = File(ctx.filesDir, "drawings").also { it.mkdirs() }
+    /** Quién escribe los videos (las pruebas ponen otro). */
+    internal var video: (File, Int, Int, Int) -> FilmFile = ::Mp4
     /** Los cuadros de la animación abierta. */
     internal val cels = CelFiles(ctx, disk)
 

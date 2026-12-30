@@ -89,6 +89,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.FilmWay
 import io.github.arcangel221001wq.trazo.CanvasView
 import io.github.arcangel221001wq.trazo.Refresh
 import io.github.arcangel221001wq.trazo.Screen
@@ -103,6 +104,10 @@ import kotlin.math.roundToInt
 /** Lo que necesita la actividad (elegir archivos, compartir, pantalla completa). */
 interface Actions {
     fun openImage(asLayer: Boolean)
+    /** Elegir un video para dibujar encima: en el dibujo abierto ([into]) o en uno nuevo. */
+    fun openVideo(into: Boolean) {}
+    /** Guardar la animación en un archivo o, con [share], pasarla a otra app. */
+    fun exportFilm(way: FilmWay, share: Boolean) {}
     fun openProject()
     fun saveProject()
     fun shareImage()
@@ -156,8 +161,12 @@ fun App(m: AppModel, act: Actions) {
         ToastHost(m)
         m.busy?.let { b ->
             Scrim(.35f) {
-                Row(Modifier.clip(Th.r10).background(Th.pn).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) { Spinner(); Txt(b) }
+                val stop = m.busyStop
+                Column(Modifier.padding(16.dp).clip(Th.r10).background(Th.pn).padding(horizontal = 18.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Spinner(); Txt(b, lines = 3) }
+                    if (stop != null) Btn("Cancelar", onClick = stop)
+                }
             }
         }
         m.glError?.let { e ->

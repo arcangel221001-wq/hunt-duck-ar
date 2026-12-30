@@ -1,6 +1,7 @@
 package io.github.arcangel221001wq.trazo
 
 import android.app.ActivityManager
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,6 +112,20 @@ class Film(private val m: AppModel) {
 
     /** La capa [id] es igual en todos los cuadros ([on]: con lo que tiene en el que se ve), o cambia de uno a otro. */
     fun still(id: Int, on: Boolean) = m.act { it.setAnimated(id, !on) }
+
+    // ---------- videos ----------
+
+    /** Cómo se abre un video (las pruebas ponen uno pintado). */
+    internal var opener: (Uri) -> Video = { FileVideo.open(m.ctx, it, m.store.importDir) }
+    /** El video que se está por insertar (en el cuadro «video»). */
+    var clip by mutableStateOf<Clip?>(null)
+        private set
+    /** Abre el cuadro para elegir qué parte de [v] se usa: en el dibujo abierto, [doc], o (null) en uno nuevo que se llama [name]. */
+    internal fun offer(v: Video, name: String, doc: DocInfo?) { pause(); clip?.close(); clip = Clip(m, v, name, doc); m.dialog = "video" }
+    /** [c] no se puede leer: no hay nada que elegir. */
+    internal fun unread(c: Clip) { if (c === clip) { choose(false); m.tell("No se pudo abrir el video", FileVideo.UNREADABLE) } }
+    /** Se cerró el cuadro. [go]: con «Insertar». */
+    fun choose(go: Boolean) { val c = clip; clip = null; m.dialog = null; if (go) c?.insert() else c?.close() }
 
     // ---------- papel cebolla ----------
 

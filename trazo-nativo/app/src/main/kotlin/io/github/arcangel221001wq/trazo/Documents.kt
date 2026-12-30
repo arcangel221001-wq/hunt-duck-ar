@@ -156,7 +156,7 @@ internal class Documents(private val m: AppModel) {
                 opening = false
                 m.busy = null
                 r.fold(::entered) { err ->
-                    m.say(explain(err, failed))
+                    if (err !is Stopped) m.say(explain(err, failed))
                     if (from == null) gallery() else back(from)
                 }
             }

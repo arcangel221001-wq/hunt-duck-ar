@@ -44,7 +44,11 @@ class ImportFilesTest {
         assertEquals(FileKind.IMAGE, kind("\u00ff\u00d8\u00ff\u00e0\u0000\u0010JFIF"))
         assertEquals(FileKind.IMAGE, kind("RIFF\u0000\u0000\u0000\u0000WEBPVP8 "))
         assertEquals(FileKind.IMAGE, kind("\u0000\u0000\u0000\u0018ftypheic\u0000\u0000"))
-        assertEquals("un video no es una imagen", FileKind.UNKNOWN, kind("\u0000\u0000\u0000\u0018ftypmp42\u0000\u0000"))
+        assertEquals("un video no es una imagen", FileKind.VIDEO, kind("\u0000\u0000\u0000\u0018ftypmp42\u0000\u0000"))
+        // los videos: MP4, MOV (también los que no empiezan por «ftyp»), WebM o MKV, y AVI
+        for (h in listOf("ftypisom", "ftypqt  ", "moov", "mdat", "wide")) assertEquals(h, FileKind.VIDEO, kind("\u0000\u0000\u0000\u0018$h"))
+        assertEquals(FileKind.VIDEO, kind("\u001a\u0045\u00df\u00a3\u0001\u0000")); assertEquals(FileKind.VIDEO, kind("RIFF\u0000\u0000\u0000\u0000AVI LIST"))
+        assertEquals("por su nombre", FileKind.VIDEO, kind("G@\u0011\u0010", "paseo.MTS"))
         assertEquals(FileKind.PROJECT, kind("{\"app\":\"trazo\",\"v\":2}"))
         assertEquals("con BOM y espacios", FileKind.PROJECT, kind("\u00ef\u00bb\u00bf \n {\"app\":\"trazo\"}"))
         // sin pistas en el contenido, el nombre

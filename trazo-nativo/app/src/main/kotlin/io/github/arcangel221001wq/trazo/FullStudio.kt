@@ -429,28 +429,16 @@ class FullStudio(private val ctx: Context, private val host: Host) {
         @JavascriptInterface fun abort(id: String?) { transfers.remove(id ?: return)?.let(::drop) }
     }
 
-    /** A Imágenes › Trazo (las imágenes) o Descargas › Trazo (lo demás). */
+    /** A la carpeta Trazo: en Imágenes, en Películas (los videos) o en Descargas (lo demás). */
     private fun save(t: Transfer): String {
         val image = t.type.startsWith("image/")
-        val coll = if (image) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        else MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val cr = ctx.contentResolver
-        val cv = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, t.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, if (image) t.type else plainType(t.name, t.type))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (image) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS) + "/Trazo")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = cr.insert(coll, cv) ?: throw IllegalStateException("MediaStore")
-        try {
-            (cr.openOutputStream(uri) ?: throw IllegalStateException("MediaStore")).use { o -> t.file.inputStream().use { it.copyTo(o, 1 shl 16) } }
-            cv.clear(); cv.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(uri, cv, null, null)
-        } catch (e: Exception) { runCatching { cr.delete(uri, null, null) }; throw e }
+        val to = if (image) Folder.PICTURES else if (t.type.startsWith("video/")) Folder.MOVIES else Folder.DOWNLOADS
+        val uri = ctx.keep(to, t.name, if (to == Folder.DOWNLOADS) plainType(t.name, t.type) else t.type) { o -> t.file.inputStream().use { it.copyTo(o, 1 shl 16) } }
         // si ya había uno con ese nombre, Android le agrega un número
         val name = runCatching {
-            cr.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         }.getOrNull() ?: t.name
-        return (if (image) "Se guardó en Imágenes › Trazo: " else "Se guardó en Descargas › Trazo: ") + name
+        return "Se guardó en ${to.label} › Trazo: $name"
     }
 
     private fun share(t: Transfer) {

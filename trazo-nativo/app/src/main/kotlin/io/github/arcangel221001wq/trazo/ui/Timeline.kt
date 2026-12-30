@@ -283,7 +283,7 @@ private suspend fun LazyListState.reveal(i: Int, smooth: Boolean) {
 
 private val SHOT = RoundedCornerShape(6.dp)
 /** Lo que va escrito encima de una miniatura. */
-private val NOTE = Color(0xFF17181B)
+internal val NOTE = Color(0xFF17181B)
 
 /** Un cuadro de la tira: su miniatura, su número y cuánto dura si es más de un tiempo. */
 @Composable

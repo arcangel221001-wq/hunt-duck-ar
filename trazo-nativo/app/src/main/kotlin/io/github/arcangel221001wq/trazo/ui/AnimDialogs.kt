@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -21,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.arcangel221001wq.trazo.AppModel
+import io.github.arcangel221001wq.trazo.FilmKind
+import io.github.arcangel221001wq.trazo.FilmWay
 import io.github.arcangel221001wq.trazo.engine.*
 import kotlin.math.roundToInt
 
@@ -60,7 +64,7 @@ fun AnimateDialog(m: AppModel, close: () -> Unit) {
 }
 
 /** Las velocidades que se ofrecen (con el deslizador se elige cualquier otra). */
-private val SPEEDS = listOf(6, 8, 12, 15, 24, 30)
+internal val SPEEDS = listOf(6, 8, 12, 15, 24, 30)
 
 /** Cómo se reproduce la animación y cómo se ve el papel cebolla. */
 @Composable
@@ -106,5 +110,46 @@ fun AnimEndDialog(m: AppModel, close: () -> Unit) {
     Dlg("¿Quitar la animación?", back, actions = { Btn("Cancelar", onClick = back); Btn("Quitar", icon = "trash", danger = true) { close(); m.film.end() } }) {
         Para("Queda solo el cuadro ${m.film.at + 1}, el que estás viendo, y se quitan " + (if (a.frames.size == 2) "el otro" else "los otros ${a.frames.size - 1}") +
             ". Puedes deshacerlo mientras el dibujo siga abierto.")
+    }
+}
+
+/** Guardar la animación en un archivo, o compartirla. */
+@Composable
+fun AnimExportDialog(m: AppModel, act: Actions, close: () -> Unit) {
+    val d = m.doc; val a = m.film.anim
+    if (d == null || a == null) { SideEffect(close); return }
+    var kind by remember { mutableStateOf(FilmKind.VIDEO) }
+    val sizes = remember(kind, d.w, d.h) { kind.sizes(d.w, d.h) }
+    var size by remember(sizes) { mutableStateOf(kind.usual(sizes)) }
+    var video by remember { mutableStateOf(true) }
+    var turns by remember { mutableIntStateOf(1) }
+    val again = kind == FilmKind.VIDEO && a.loop != Loop.ONCE
+    val go = { share: Boolean -> close(); act.exportFilm(FilmWay(kind, size.first, size.second, video, if (again) turns else 1), share) }
+    Dlg("Exportar la animación", close, width = 560.dp, actions = {
+        Btn("Cancelar", onClick = close); Btn("Compartir", icon = "share") { go(true) }; Btn("Guardar", icon = "down", pri = true) { go(false) }
+    }) {
+        Seg(FilmKind.entries.map { it.name to it.label }, kind.name) { kind = FilmKind.valueOf(it) }
+        Para(when (kind) {
+            FilmKind.VIDEO -> "Se ve en cualquier aparato y se puede subir a las redes. No lleva sonido." + if (d.paperOn) "" else " Un video no puede ser transparente: el fondo queda blanco."
+            FilmKind.GIF -> "Se mueve solo en los chats y en las páginas. Tiene hasta 256 colores por cuadro y, si es largo o lleva un video, pesa mucho."
+            FilmKind.FRAMES -> "Una imagen por tiempo, numeradas, en un .zip: para seguir en un programa de edición." + if (d.paperOn) "" else " El fondo queda transparente."
+        }, size = 13.5.sp)
+        val name = { (w, h): Pair<Int, Int> -> "$w\u00a0×\u00a0$h" }
+        if (sizes.size > 1) { Title("Tamaño"); Seg(sizes.map { name(it) to name(it) }, name(size)) { k -> size = sizes.first { name(it) == k } } }
+        if (d.layers.any { it.video && it.visible }) Toggle("Que se vea el video de abajo", video) { video = it }
+        val ticks = remember(a.frames, a.loop) { a.turn().size }
+        if (again) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Txt("Veces que se repite", Modifier.weight(1f, fill = false), size = 14.sp, lines = 2)
+            IconBtn("minus", "Una vez menos", size = 44.dp, enabled = turns > 1) { turns-- }
+            Txt("$turns", Modifier.widthIn(min = 28.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
+            IconBtn("plus", "Una vez más", size = 44.dp, enabled = turns < 20) { turns++ }
+        }
+        val px = name(size) + "\u00a0px"
+        val long = seconds(ticks * if (again) turns else 1, a.fps)
+        Para(when {
+            kind == FilmKind.FRAMES -> (if (ticks == 1) "Es 1 imagen" else "Son $ticks imágenes") + " de $px: ${a.fps} por segundo."
+            kind == FilmKind.GIF && a.loop != Loop.ONCE -> "Mide $px y dura $long. Vuelve a empezar solo."
+            else -> "Mide $px y dura $long."
+        }, size = 13.5.sp)
     }
 }

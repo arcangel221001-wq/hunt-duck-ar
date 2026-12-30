@@ -280,19 +280,7 @@ private fun Bitmap.writeTo(out: OutputStream, jpg: Boolean) {
 /** Guarda la imagen en Imágenes › Trazo. */
 fun Store.exportToGallery(name: String, jpg: Boolean): Uri {
     val bm = renderImage(jpg)
-    val r = ctx.contentResolver
-    val v = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, Store.safeName(name) + if (jpg) ".jpg" else ".png")
-        put(MediaStore.Images.Media.MIME_TYPE, if (jpg) "image/jpeg" else "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Trazo")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
-    val uri = r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: throw IOException("MediaStore")
-    try {
-        (r.openOutputStream(uri) ?: throw IOException("MediaStore")).use { bm.writeTo(it, jpg) }
-        r.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-    } catch (t: Throwable) { runCatching { r.delete(uri, null, null) }; throw t }
-    return uri
+    return ctx.keep(Folder.PICTURES, Store.safeName(name) + if (jpg) ".jpg" else ".png", if (jpg) "image/jpeg" else "image/png") { bm.writeTo(it, jpg) }
 }
 
 /** Escribe la imagen en la caché para compartirla. */

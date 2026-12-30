@@ -73,6 +73,8 @@ fun Dialogs(m: AppModel, act: Actions) {
         "animate" -> AnimateDialog(m, close)
         "anim" -> AnimDialog(m, close)
         "animEnd" -> AnimEndDialog(m, close)
+        "animExport" -> AnimExportDialog(m, act, close)
+        "video" -> VideoDialog(m)
         "renameLayer" -> {
             val l = m.doc?.layers?.firstOrNull { it.id == m.renameLayerId }
             if (l == null) SideEffect(close) else TextDialog("Nombre de la capa", l.name, close) { n -> m.act { it.setProps(l.id) { x -> x.name = n } } }

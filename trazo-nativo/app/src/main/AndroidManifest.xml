@@ -24,11 +24,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- «Compartir» una imagen con Trazo la abre como dibujo nuevo -->
+            <!-- «Compartir» con Trazo una imagen la abre como dibujo nuevo; un video, para animar encima -->
             <intent-filter android:label="@string/app_name">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
             <!-- un pincel (.trazopincel) o pinceles de Photoshop (.abr, o un .zip con varios) compartidos o abiertos
                  desde otra app se agregan a la biblioteca; un proyecto (.trazo, que la versión completa guarda como

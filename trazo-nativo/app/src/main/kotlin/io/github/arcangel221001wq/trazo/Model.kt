@@ -96,6 +96,8 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     var notice by mutableStateOf<Notice?>(null)
     /** Qué se está haciendo (tapa la pantalla mientras dura). */
     var busy by mutableStateOf<String?>(null)
+    /** Cómo se cancela lo que se está haciendo (null: no se puede). */
+    var busyStop by mutableStateOf<(() -> Unit)?>(null)
     var dialog by mutableStateOf<String?>(null)
     /** Capa a renombrar (diálogo). */
     var renameLayerId by mutableIntStateOf(-1)

@@ -223,6 +223,10 @@ fun Para(text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, co
 fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     clickable(interactionSource = null, indication = Veil, enabled = enabled, role = Role.Button, onClick = onClick)
 
+/** Lo mismo, y [touch] dice cuándo está apretado. */
+fun Modifier.tap(touch: MutableInteractionSource, enabled: Boolean, onClick: () -> Unit): Modifier =
+    clickable(interactionSource = touch, indication = Veil, enabled = enabled, role = Role.Button, onClick = onClick)
+
 /** Un botón que además hace algo al mantenerlo apretado; [holdName] dice qué (para el lector de pantalla). */
 fun Modifier.tapHold(holdName: String, onHold: (() -> Unit)?, onClick: () -> Unit): Modifier = combinedClickable(interactionSource = null,
     indication = Veil, role = Role.Button, onLongClickLabel = holdName, onLongClick = onHold, onClick = onClick)
@@ -533,7 +537,7 @@ fun Sep(vertical: Boolean = true) {
 }
 
 /** Lo que el lector de pantalla dice de un deslizador, y cómo lo mueve. */
-private fun Modifier.slider(name: String, say: String, value: Float, enabled: Boolean, set: (Float) -> Unit) = semantics {
+internal fun Modifier.slider(name: String, say: String, value: Float, enabled: Boolean, set: (Float) -> Unit) = semantics {
     if (name.isNotEmpty()) contentDescription = name
     if (say.isNotEmpty()) stateDescription = say
     progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
@@ -541,7 +545,7 @@ private fun Modifier.slider(name: String, say: String, value: Float, enabled: Bo
 }
 
 /** Sigue el toque [d] (en [at], dónde va) hasta saber si va hacia los lados. No, si va hacia arriba o abajo, o si se levantó antes ([tapped]). */
-private suspend fun AwaitPointerEventScope.sideways(d: PointerInputChange, at: FloatArray, tapped: () -> Unit): Boolean {
+internal suspend fun AwaitPointerEventScope.sideways(d: PointerInputChange, at: FloatArray, tapped: () -> Unit): Boolean {
     val slop = viewConfiguration.touchSlop
     while (true) {
         val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: return false

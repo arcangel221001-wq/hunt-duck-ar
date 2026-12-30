@@ -58,6 +58,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 "add" -> {
                     ActRow("Insertar una foto", "image") { close(); act.openImage(true) }
                     ActRow("Tomar una foto", "camera") { close(); act.takePhoto() }
+                    ActRow("Insertar un video", "video") { close(); act.openVideo(true) }
                     ActRow("Agregar texto", "text") { close(); m.dialog = "text" }
                     ActSep()
                     ActRow("Cortar", "cut") { close(); s.cut() }
@@ -94,13 +95,19 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                     ActRow("Información del lienzo", "info") { close(); m.dialog = "info" }
                 }
                 "share" -> {
-                    ActLabel("Imagen")
+                    val moving = m.film.anim != null
+                    if (moving) {
+                        ActLabel("Animación")
+                        ActRow("Exportar la animación", "film") { close(); m.dialog = "animExport" }
+                        ActSep()
+                    }
+                    ActLabel(if (moving) "El cuadro que se ve" else "Imagen")
                     ActRow("Compartir imagen…", "share") { close(); act.shareImage() }
                     ActRow("PNG en Imágenes", "down") { close(); act.exportImage(false) }
                     ActRow("JPG en Imágenes", "down") { close(); act.exportImage(true) }
                     ActSep()
                     ActLabel("Con capas")
-                    ActRow("PSD (Photoshop y otras apps)", "layers") { close(); act.exportPsd() }
+                    ActRow(if (moving) "PSD, solo con el cuadro que se ve" else "PSD (Photoshop y otras apps)", "layers") { close(); act.exportPsd() }
                     ActRow("Proyecto Trazo (.trazo)", "folder") { close(); act.saveProject() }
                     ActSep()
                     ActLabel("Versión completa")

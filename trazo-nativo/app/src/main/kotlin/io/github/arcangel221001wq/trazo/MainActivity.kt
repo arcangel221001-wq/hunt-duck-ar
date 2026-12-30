@@ -60,12 +60,15 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
 
     /** La imagen que se elige va en una capa nueva (si no, como dibujo nuevo). */
     private var asLayer = false
+    /** El video que se elige va en el dibujo abierto (si no, en uno nuevo). */
+    private var videoInto = false
     /** El pincel para el que se elige la punta. */
     private var tipFor = ""
     /** Dónde deja la foto la cámara. */
     private var photo: Uri? = null
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.image(it, asLayer) } }
+    private val pickVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.video(it, videoInto) } }
     private val pickProject = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.any(it, From.GALLERY) } }
     private val pickBrushes = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.any(it, From.BRUSHES) } }
     private val pickTip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { opener.tip(it, tipFor, false) } }
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         Th.light = m.studio.lightUi
         savedInstanceState?.let {
             asLayer = it.getBoolean("asLayer")
+            videoInto = it.getBoolean("videoInto")
             tipFor = it.getString("tipFor").orEmpty()
             photo = it.getString("photo")?.let(Uri::parse)
         }
@@ -100,8 +104,9 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         getSystemService(DisplayManager::class.java)?.registerDisplayListener(displays, Handler(mainLooper))
         setContent {
             // atrás: cierra lo que esté abierto (la rueda, un panel, la forma, la herramienta en uso) o, si no hay nada, vuelve a la galería
-            BackHandler(enabled = !fullShown && (m.screen == Screen.CANVAS || m.wheelAt != null)) {
+            BackHandler(enabled = !fullShown && (m.screen == Screen.CANVAS || m.wheelAt != null || m.busyStop != null)) {
                 when {
+                    m.busyStop != null -> m.busyStop?.invoke()
                     // el dibujo está pasando a la otra versión
                     passing -> {}
                     m.wheelAt != null -> m.wheelAt = null
@@ -132,6 +137,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("asLayer", asLayer)
+        outState.putBoolean("videoInto", videoInto)
         outState.putString("tipFor", tipFor)
         outState.putString("photo", photo?.toString())
         outState.putString("dibujo", m.doc?.id?.takeIf { m.screen == Screen.CANVAS })
@@ -201,11 +207,12 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         when {
             isFull -> toFull(uri)
             i.action == Intent.ACTION_SEND && i.type?.startsWith("image/") == true -> opener.image(uri, false)
+            i.action == Intent.ACTION_SEND && i.type?.startsWith("video/") == true -> opener.video(uri, false)
             else -> opener.any(uri, From.OUTSIDE)
         }
     }
 
-    /** Un archivo de otra app para la versión completa: lo abre la página (salvo los .trazopincel, que son de la versión tablet). */
+    /** Un archivo de otra app para la versión completa: lo abre la página (salvo los .trazopincel y los videos, que son de la versión tablet). */
     private fun toFull(uri: Uri) = m.onDisk({ opener.forFull(uri) }) { r ->
         r.onSuccess { f ->
             if (f != null && isFull) studio?.receive(f.first, f.second)
@@ -416,6 +423,11 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
         launch { pickImage.launch(arrayOf("image/*")) }
     }
 
+    override fun openVideo(into: Boolean) {
+        videoInto = into
+        launch { pickVideo.launch(arrayOf("video/*")) }
+    }
+
     override fun openProject() = launch { pickProject.launch(arrayOf("*/*")) }
     override fun importBrush() = launch { pickBrushes.launch(arrayOf("*/*")) }
 
@@ -473,6 +485,20 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     override fun shareImage() {
         val d = m.doc ?: return
         export("Preparando la imagen…", "No se pudo preparar la imagen", { m.store.imageForShare(d.name) }) { share(it, "image/png", "Compartir imagen") }
+    }
+
+    override fun exportFilm(way: FilmWay, share: Boolean) {
+        val d = m.doc ?: return
+        m.finish()
+        m.film.pause()
+        val work = Work(m, "Exportando la animación…")
+        m.onDisk({ try { if (share) m.store.filmForShare(d.name, way, work) else m.store.keepFilm(d.name, way, work) } finally { work.last() } }) { r ->
+            m.busy = null
+            r.onSuccess { to ->
+                if (to is File) share(to, way.kind.type, "Compartir animación")
+                else m.say((when (way.kind) { FilmKind.VIDEO -> "Video guardado"; FilmKind.GIF -> "GIF guardado"; FilmKind.FRAMES -> "Cuadros guardados" }) + " en ${way.kind.to.label} › Trazo")
+            }.onFailure { if (it !is Stopped) m.tell("No se pudo exportar la animación", explain(it, "Algo falló al escribirla. Prueba otra vez, o con un tamaño más chico.")) }
+        }
     }
 
     override fun shareBrush(id: String) {

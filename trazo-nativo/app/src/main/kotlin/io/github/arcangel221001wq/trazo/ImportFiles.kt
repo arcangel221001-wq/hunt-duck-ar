@@ -9,7 +9,7 @@ import java.nio.charset.Charset
 import java.util.zip.ZipInputStream
 
 /** Qué es un archivo que llega para importar. */
-enum class FileKind { ABR, ZIP, PROJECT, IMAGE, ARCHIVE, PSD, ADOBE, UNKNOWN }
+enum class FileKind { ABR, ZIP, PROJECT, IMAGE, VIDEO, ARCHIVE, PSD, ADOBE, UNKNOWN }
 
 /**
  * Reconocer y desarmar lo que se importa. Todo pasa por aquí (el «Importar» de la galería, el de los pinceles, «Abrir
@@ -38,12 +38,18 @@ object ImportFiles {
             at(0, "8B") -> FileKind.ADOBE
             at(0, "\u0089PNG") || (b(0) == 0xFF && b(1) == 0xD8 && b(2) == 0xFF) || at(0, "GIF8") || (at(0, "RIFF") && at(8, "WEBP")) ||
                 heif || at(0, "BM") -> FileKind.IMAGE
+            // MP4, MOV y 3GP; WebM y MKV; AVI
+            listOf("ftyp", "moov", "mdat", "wide", "free", "skip").any { at(4, it) } || (b(0) == 0x1A && b(1) == 0x45 && b(2) == 0xDF && b(3) == 0xA3) ||
+                (at(0, "RIFF") && at(8, "AVI ")) -> FileKind.VIDEO
             b(k) == '{'.code -> FileKind.PROJECT
             lower.endsWith(".abr") -> FileKind.ABR
             lower.endsWith(".trazo") -> FileKind.PROJECT
+            VIDEOS.any { lower.endsWith(it) } -> FileKind.VIDEO
             else -> FileKind.UNKNOWN
         }
     }
+
+    private val VIDEOS = listOf(".mp4", ".m4v", ".mov", ".3gp", ".webm", ".mkv", ".avi", ".ts", ".mts", ".m2ts", ".mpg", ".mpeg")
 
     /** Hasta [n] bytes del principio de [input]. */
     fun head(input: InputStream, n: Int = HEAD): ByteArray {

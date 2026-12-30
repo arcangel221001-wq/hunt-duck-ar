@@ -248,7 +248,7 @@ class CuadrosTest {
         File(dir(id), ink.getJSONObject(0).getString("file")).delete()
         val broken = File(dir(id), text.getJSONObject(1).getString("file")).also { it.writeText("esto no es una imagen") }
         open(id)
-        assertEquals("notice", m.dialog); assertTrue(m.notice!!.text, m.notice!!.text.contains("Capa 3"))
+        assertEquals("notice", m.dialog); assertTrue(m.notice!!.text, m.notice!!.text.contains("«Capa 2»"))
         m.act { it.showFrame(4) }; m.settle()
         assertTrue(m.toast.orEmpty(), m.toast.orEmpty().contains("cuadro"))
         for (i in listOf(1, 2, 3, 5)) assertArrayEquals("cuadro $i", a.frames[i], m.rt.get { e -> bytes(e.readFrame(i, 70, 50)) })
@@ -324,7 +324,7 @@ class CuadrosTest {
         c.put(7).put(JSONObject.NULL).put(JSONObject().put("t", 999).put("f", JSONArray(listOf(1))).put("png", of(5).getString("png")).put("x", 0).put("y", 0))
         c.put(JSONObject().put("t", t).put("f", 400).put("png", of(5).getString("png")))
         import(j.toString().toByteArray()); canvas()
-        assertEquals("notice", m.dialog); assertTrue(m.notice!!.text, m.notice!!.text.contains("Capa 3"))
+        assertEquals("notice", m.dialog); assertTrue(m.notice!!.text, m.notice!!.text.contains("«Capa 2»"))
         val b = all()
         assertEquals(a.doc, b.doc)
         for (i in listOf(2, 3, 5)) assertArrayEquals("cuadro $i", a.frames[i], b.frames[i])

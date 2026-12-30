@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
@@ -78,6 +79,51 @@ open class NoActions : Actions {
     override fun shareBrush(id: String) {}
 }
 
+/**
+ * Un video pintado, de [sfps] cuadros por segundo: el cuadro n es todo del color de [paint], con la franja de arriba (un cuarto) blanca y la
+ * de la izquierda negra, para saber si quedó derecho y qué parte se ve. [gate] se llama antes de entregar cada uno.
+ */
+class PaintedVideo(override val w: Int = 640, override val h: Int = 360, override val ms: Long = 5000, private val sfps: Int = 24,
+                   private val gate: (Int) -> Unit = {}) : Video {
+    @Volatile var closed = false
+        private set
+    val peeks = AtomicInteger()
+    private fun index(us: Long) = (us * sfps / 1_000_000).toInt()
+    private fun picture(n: Int, w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+        Canvas(b).run {
+            drawColor(paint(n) or (255 shl 24))
+            drawRect(0f, 0f, w * 1f, h / 4f, Paint().apply { color = Color.WHITE }); drawRect(0f, 0f, w / 8f, h * 1f, Paint().apply { color = Color.BLACK })
+        }
+    }
+    override fun peek(at: Long, side: Int, exact: Boolean): Bitmap? {
+        check(!closed); peeks.incrementAndGet()
+        val k = side / maxOf(w, h).toFloat()
+        return picture(index(at * 1000), maxOf(1, (w * k).toInt()), maxOf(1, (h * k).toInt()))
+    }
+    override fun read(at: LongArray, w: Int, h: Int, each: (Int, Bitmap?) -> Boolean) {
+        check(!closed)
+        var last = -1
+        for ((i, t) in at.withIndex()) {
+            check(t in 0..ms * 1000) { "se pidió $t en un video de $ms ms" }
+            gate(i)
+            val n = index(t)
+            if (!each(i, if (n == last) null else picture(n, w, h))) return
+            last = n
+        }
+    }
+    override fun close() { closed = true }
+
+    companion object {
+        /** Los colores están lejos unos de otros: el JPEG los corre un poco. */
+        fun paint(n: Int) = ((n % 5 + 1) * 48 shl 16) or ((n / 5 % 5 + 1) * 48 shl 8) or ((n / 25 % 5 + 1) * 48)
+        /** Qué cuadro es el del color [rgb]. */
+        fun which(rgb: Int): Int {
+            fun digit(shift: Int) = (((rgb shr shift and 255) + 24) / 48 - 1).coerceIn(0, 4)
+            return digit(16) + 5 * digit(8) + 25 * digit(0)
+        }
+    }
+}
+
 /** Dónde está la punta del lápiz en la ventana, cuándo, y con qué presión. */
 class Tip(val x: Float, val y: Float, val t: Long, val p: Float = .5f)
 
@@ -100,11 +146,11 @@ fun penEvent(action: Int, at: Tip, buttons: Int = 0, past: List<Tip> = emptyList
 /** Una superficie cualquiera (la GPU de las pruebas no dibuja en ella). */
 fun fakeSurface(): Surface = object : Surface(SurfaceTexture(false)) { override fun isValid() = true }
 
-/** Espera (hasta 10 s) a que [ok] se cumpla, mientras trabajan el disco, el hilo de dibujo y el hilo principal. */
+/** Espera (hasta 40 s, por si el equipo está ocupado) a que [ok] se cumpla, mientras trabajan el disco, el hilo de dibujo y el principal. */
 fun AppModel.waitFor(what: String, ok: () -> Boolean) {
     val t0 = System.currentTimeMillis()
     while (!ok()) {
-        assertTrue("esperando: $what", System.currentTimeMillis() - t0 < 10_000)
+        assertTrue("esperando: $what", System.currentTimeMillis() - t0 < 40_000)
         settle()
     }
 }

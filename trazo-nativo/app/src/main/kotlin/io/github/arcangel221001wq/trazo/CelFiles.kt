@@ -8,6 +8,7 @@ import io.github.arcangel221001wq.trazo.engine.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -72,6 +73,23 @@ internal class CelFiles(ctx: Context, private val disk: Disk) : Boxes {
         if (waiting.addAndGet(n) > most) job.run() else writers.execute(job)
         return b
     }
+
+    /** Guarda en un archivo una foto (un cuadro de un video) y la suelta. Espera a que esté en el disco. */
+    fun photo(bm: Bitmap): CelFile {
+        val w = bm.width; val h = bm.height
+        // primero en memoria: si el disco falla, Android no diría por qué
+        val o = ByteArrayOutputStream(1 shl 18)
+        try { if (!bm.compress(Bitmap.CompressFormat.JPEG, PHOTO, o)) throw IOException("no se pudo comprimir") } finally { bm.recycle() }
+        val f = fresh("jpg")
+        disk.create(f) { o.writeTo(it) }
+        return adopt(f, w, h)
+    }
+
+    /** Lo que queda libre en la tableta. */
+    val free: Long get() = root.apply { mkdirs() }.usableSpace
+
+    /** Una imagen que al final no se va a usar. */
+    fun drop(b: Box) { (b as? CelFile)?.let { alive.remove(it.name); File(here, it.name).delete() } }
 
     /** Una imagen de [w] × [h] que ya está entera en el disco. */
     fun adopt(f: File, w: Int, h: Int): CelFile = CelFile(w, h, f, null).also { alive[f.name] = WeakReference(it) }
@@ -183,6 +201,8 @@ internal class CelFiles(ctx: Context, private val disk: Disk) : Boxes {
         /** Esta vez que se abrió la app: puede haber dos [Store] a la vez, si se cierra y se abre enseguida. */
         val RUN = UUID.randomUUID().toString().take(8)
         val stores = AtomicInteger()
+        /** La calidad de los cuadros de un video: es una guía para dibujar encima. */
+        const val PHOTO = 88
     }
 }
 

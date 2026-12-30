@@ -142,9 +142,18 @@ abstract class Recorrido {
         m.dialog = "deleteBrush"; look("eliminar un pincel"); m.dialog = null; m.editBrush = null; rest()
     }
 
+    /** Elegir qué parte de un video se usa, y esperar mientras se lee. */
+    private fun video(name: String, w: Int, h: Int, ms: Long, into: Boolean, change: (Clip) -> Unit = {}) {
+        m.film.offer(PaintedVideo(w, h, ms), "Mi video", m.doc.takeIf { into })
+        m.waitFor("el video") { rule.waitForIdle(); m.film.clip!!.run { strip.size == Clip.STRIP && shown != null } }
+        change(m.film.clip!!); look(name); m.film.choose(false); rest()
+    }
+
     /** Lo que cambia en una animación, que tiene su línea de tiempo abajo. */
     private fun film() {
         val s = m.studio; val f = m.film
+        video("insertar un video", 1920, 1080, 64_300, into = false) { it.start(8000); it.end(60_000) }
+        video("insertar un video de otra forma", 720, 1280, 9000, into = true) { it.fill = true }
         m.dialog = "animate"; look("animar un dibujo"); m.dialog = null; rest()
         m.onLayer(m.doc!!.layers[1].id); rest()
         f.begin(AnimStart.ACTIVE); m.waitFor("la animación") { rule.waitForIdle(); f.anim != null }
@@ -156,10 +165,17 @@ abstract class Recorrido {
         m.waitFor("las miniaturas") { rule.waitForIdle(); f.at == 4 && f.shots.size >= 5 }
         look("línea de tiempo")
         rule.onAllNodesWithContentDescription("Cuadro 5 de 14", substring = true).onFirst().performClick(); look("opciones de un cuadro"); back()
+        video("insertar un video en una animación", 1280, 720, 5000, into = true)
         if (s.areaW < 760f) { press("Más de la animación"); look("más de la animación"); back() }
         f.low = true; look("línea de tiempo achicada"); f.low = false; rest()
         for (d in listOf("anim", "animEnd")) { m.dialog = d; look("cuadro $d"); m.dialog = null; rest() }
-        for (t in listOf("add", "canvas")) { m.setPref("actTab", t); s.pop = "actions"; look("acciones $t, en una animación"); s.pop = null; rest() }
+        for (t in listOf("add", "canvas", "share")) { m.setPref("actTab", t); s.pop = "actions"; look("acciones $t, en una animación"); s.pop = null; rest() }
+        // exportarla, sin y con un video debajo
+        m.dialog = "animExport"; for (k in FilmKind.entries) { tap(k.label); look("exportar la animación, ${k.label}") }; m.dialog = null; rest()
+        val shot = m.store.cels.photo(Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF335577.toInt()) })
+        m.act { e -> e.addVideo("Video", List(8) { shot }, Place.of(0f, 0f, e.doc.w.toFloat(), e.doc.h.toFloat(), 64, 36), 12) }
+        m.waitFor("el video") { rule.waitForIdle(); m.doc!!.layers.any { it.video } }; rest()
+        m.dialog = "animExport"; look("exportar la animación con un video"); m.dialog = null; rest()
         s.pop = "clip"; look("copiar y pegar, en una animación"); s.pop = "layers"; look("capas de una animación")
         press("Opciones de la capa"); look("opciones de una capa de la animación"); s.pop = null; rest()
         // las barras de abajo y los paneles, encima de la línea de tiempo

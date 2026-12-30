@@ -112,7 +112,7 @@ fun Home(m: AppModel, act: Actions) {
             if (selecting) Btn("Listo", pri = true) { selecting = false; selected.clear() }
             else Box {
                 IconBtn("plus", "Nuevo dibujo", Modifier.testTag("new"), size = 44.dp, iconSize = 26.dp, on = newMenu) { newMenu = !newMenu }
-                if (newMenu) NewCanvasMenu(m) { newMenu = false }
+                if (newMenu) NewCanvasMenu(m, act) { newMenu = false }
             }
         }) {
             if (selecting) {
@@ -130,6 +130,7 @@ fun Home(m: AppModel, act: Actions) {
                         MenuItem("Pinceles (.abr o .trazopincel)", icon = "brush") { act.importBrush() },
                         MenuItem("Proyecto de Trazo (.trazo)", icon = "folder") { act.openProject() },
                         MenuItem("Imagen como dibujo nuevo", icon = "image") { act.openImage(false) },
+                        MenuItem("Video, para animar encima", icon = "video") { act.openVideo(false) },
                     ), { importMenu = false })
                 }
                 TextBtn("Tomar foto") { act.takePhoto() }
@@ -142,10 +143,10 @@ fun Home(m: AppModel, act: Actions) {
                 Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Wordmark(48.dp, text = false)
                     Txt("Tu galería está vacía", size = 20.sp, weight = FontWeight.Bold)
-                    Txt("Elige un lienzo para empezar, o importa una imagen o un proyecto.", color = Th.mu, lines = 4, align = TextAlign.Center)
+                    Txt("Elige un lienzo para empezar, o importa una imagen, un video o un proyecto.", color = Th.mu, lines = 4, align = TextAlign.Center)
                     Box(Modifier.padding(top = 8.dp)) {
                         Btn("Nuevo dibujo", icon = "plus", pri = true, height = 46.dp) { firstMenu = true }
-                        if (firstMenu) NewCanvasMenu(m) { firstMenu = false }
+                        if (firstMenu) NewCanvasMenu(m, act) { firstMenu = false }
                     }
                 }
             }
@@ -226,7 +227,7 @@ private fun TextBtn(text: String, icon: String? = null, enabled: Boolean = true,
 
 /** Los lienzos para empezar un dibujo: uno a medida y los de la lista. */
 @Composable
-private fun NewCanvasMenu(m: AppModel, close: () -> Unit) = Menu(close, Modifier.width(340.dp)) {
+private fun NewCanvasMenu(m: AppModel, act: Actions, close: () -> Unit) = Menu(close, Modifier.width(340.dp)) {
     @Composable fun row(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().height(48.dp).tap(onClick = onClick)
         .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), content = content)
     Txt("Nuevo dibujo", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp).semantics { heading() }, size = 17.sp, weight = FontWeight.Bold)
@@ -239,6 +240,10 @@ private fun NewCanvasMenu(m: AppModel, close: () -> Unit) = Menu(close, Modifier
         Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Icon("film", size = 22.dp, color = Th.acTx) }
         Txt("Animación", Modifier.weight(1f), color = Th.acTx, weight = FontWeight.SemiBold)
         Txt(FILM.label, size = 12.5.sp, color = Th.mu)
+    }
+    row({ close(); act.openVideo(false) }) {
+        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Icon("video", size = 22.dp, color = Th.acTx) }
+        Txt("Animar sobre un video…", color = Th.acTx, weight = FontWeight.SemiBold)
     }
     Sep(vertical = false)
     Column(Modifier.heightIn(max = 500.dp).scrolls().padding(bottom = 6.dp)) {

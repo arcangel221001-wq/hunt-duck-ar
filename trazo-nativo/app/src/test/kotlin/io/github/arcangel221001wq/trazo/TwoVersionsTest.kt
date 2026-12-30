@@ -431,5 +431,13 @@ class TwoVersionsTest {
         while (m.brushLib.list.isEmpty() && System.currentTimeMillis() - t1 < 20_000) { m.store.io.submit {}.get(); idle() }
         assertFalse(a.isFull)
         assertTrue(m.brushLib.list.map { it.name }.toString(), m.brushLib.list.any { it.name.startsWith("Lápiz mío") })
+
+        // y un video, también: se reconoce por lo que trae, aunque llegue sin su terminación
+        a.openFull(false); val t2 = System.currentTimeMillis()
+        while (!a.isFull && System.currentTimeMillis() - t2 < 20_000) { m.store.io.submit {}.get(); idle() }
+        m.film.opener = { PaintedVideo() }
+        c.newIntent(Intent(Intent.ACTION_VIEW, Uri.fromFile(File(app.filesDir, "msf_1234").also { it.writeBytes("\u0000\u0000\u0000\u0018ftypmp42".toByteArray() + ByteArray(40)) })))
+        while (m.film.clip == null && System.currentTimeMillis() - t2 < 20_000) { m.store.io.submit {}.get(); idle() }
+        assertFalse(a.isFull); assertFalse(m.film.clip!!.into); m.film.choose(false)
     }
 }
