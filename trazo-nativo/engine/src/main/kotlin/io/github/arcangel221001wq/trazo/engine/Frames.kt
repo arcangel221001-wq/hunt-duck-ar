@@ -205,7 +205,7 @@ enum class AnimStart {
 }
 
 /** El dibujo pasa a ser una animación. */
-fun Engine.animate(how: AnimStart = AnimStart.ACTIVE, fps: Int = 12, loop: Loop = Loop.REPEAT) {
+fun Engine.animate(how: AnimStart = AnimStart.ACTIVE, fps: Int = Anim.FPS, loop: Loop = Loop.REPEAT) {
     if (!ready || animated) return
     settle()
     val label = "Animar el dibujo"

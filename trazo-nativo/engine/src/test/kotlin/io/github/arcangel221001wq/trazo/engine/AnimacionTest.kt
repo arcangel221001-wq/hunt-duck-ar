@@ -245,6 +245,62 @@ class AnimacionTest {
         e.release()
     }
 
+    @Test fun unDibujoNuevoPuedeSerYaUnaAnimacion() {
+        val e = Engine(TestGL.gl, listener)
+        e.newDoc(W, H, name = "Corto", animated = true)
+        assertEquals(1, e.count); assertEquals(Anim.FPS, e.doc.anim!!.fps)
+        assertTrue(e.doc.curLayer.animated)
+        // no es algo que se pueda deshacer: nació así
+        assertFalse(e.hist.canUndo)
+        e.put(art(0)); e.addFrame()
+        assertArrayEquals(bytes(art(0)), e.has(e.doc.curLayer, 0)); assertTrue(e.has(e.doc.curLayer, 1).all { it.toInt() == 0 })
+        e.release()
+    }
+
+    @Test fun seSabeSiUnDibujoEstaRecienEmpezado() {
+        val e = Engine(TestGL.gl, listener)
+        e.newDoc(W, H)
+        assertTrue(e.blank)
+        e.put(flat(0xFF0000, IRect(3, 3, 5, 5))); assertFalse("tiene algo", e.blank)
+        e.undo(); assertTrue(e.blank)
+        e.addLayer(); assertFalse("dos capas", e.blank)
+        e.undo(); e.setProps(e.doc.curLayer.id) { it.locked = true }; assertFalse("bloqueada", e.blank)
+        e.release()
+    }
+
+    @Test fun pegarEnLaCapaLlevaAlgoDeUnCuadroAOtro() {
+        val e = movie(3)
+        val ink = e.doc.layers[1]
+        e.showFrame(0); e.selectRect(20f, 20f, 60f, 50f, SelMode.REPLACE); assertTrue(e.copySelection()); e.selectNone()
+        e.showFrame(2)
+        val steps = e.hist.size
+        assertTrue(e.pasteInto())
+        assertEquals("un solo paso, en la misma capa", steps + 1, e.hist.size); assertEquals(2, e.doc.layers.size)
+        val want = bytes(art(2)); val from = bytes(art(0))
+        val now = bytes(e.readLayer(ink))
+        for (y in 0 until H) for (x in 0 until W) {
+            val i = (y * W + x) * 4
+            // el orden es rojo, verde, azul y alfa, ya multiplicados: lo pegado va encima
+            val a = if (x in 20 until 60 && y in 20 until 50) from[i + 3].toInt() and 255 else 0
+            for (c in 0..3) {
+                val top = if (a == 0) 0 else from[i + c].toInt() and 255
+                val v = top + (want[i + c].toInt() and 255) * (255 - a) / 255f
+                assertEquals("($x, $y) $c", v, (now[i + c].toInt() and 255).toFloat(), 1.01f)
+            }
+        }
+        // los otros cuadros no cambian
+        assertArrayEquals(bytes(art(0)), e.has(ink, 0)); assertArrayEquals(bytes(art(1)), e.has(ink, 1))
+        e.undo(); assertArrayEquals(want, bytes(e.readLayer(ink)))
+        // con la transparencia bloqueada, solo sobre lo que ya había
+        e.setProps(ink.id) { it.lockAlpha = true }
+        e.pasteInto()
+        val on = bytes(e.readLayer(ink)); for (i in 3 until on.size step 4) assertEquals(want[i], on[i])
+        e.setProps(ink.id) { it.locked = true }
+        val n = e.hist.size
+        assertFalse(e.pasteInto()); assertEquals(n, e.hist.size); assertTrue("bloqueada" in toasts.last())
+        e.release()
+    }
+
     @Test fun pegarEsSoloEnEsteCuadroYUnaImagenVaEnTodos() {
         val e = movie(2)
         e.selectRect(10f, 10f, 40f, 40f, SelMode.REPLACE)

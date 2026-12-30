@@ -142,8 +142,10 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     // ---------- documento ----------
 
-    fun newDoc(w: Int, h: Int, dpi: Float = 72f, paper: Int = 0xFFFFFF, name: String = "Sin título", id: String = "") {
+    /** Un documento vacío. [animated]: ya es una animación, con un cuadro. */
+    fun newDoc(w: Int, h: Int, dpi: Float = 72f, paper: Int = 0xFFFFFF, name: String = "Sin título", id: String = "", animated: Boolean = false) {
         beginDoc(w, h, dpi, paper, true, name, id)
+        if (animated) loadFrames(listOf(1), 0, Anim.FPS, Loop.REPEAT)
         finishDoc(0)
     }
 
@@ -198,7 +200,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     }
 
     fun finishDoc(cur: Int) {
-        if (doc.layers.isEmpty()) doc.layers.add(doc.newLayer("Capa 1"))
+        if (doc.layers.isEmpty()) doc.layers.add(animatedLayer("Capa 1"))
         doc.cur = cur.coerceIn(0, doc.layers.size - 1)
         ready = true
         // un dibujo se abre derecho y ajustado (después, la app puede devolverle la vista con que se dejó)
@@ -243,6 +245,9 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val before = doc.paper to doc.paperOn
         if (before != (rgb to on)) record(perform(PaperEdit(before, rgb to on)))
     }
+
+    /** Está recién empezado: una sola capa, sin nada. */
+    val blank get() = doc.layers.size == 1 && doc.curLayer.let { !it.animated && !it.locked && it.mask == null && look(it).tex.let { t -> g.boundsOf(t, Channel.ALPHA) == null } }
 
     fun setDpi(dpi: Float) { doc.dpi = dpi; publish() }
     fun rename(name: String) { doc.name = name; publish() }

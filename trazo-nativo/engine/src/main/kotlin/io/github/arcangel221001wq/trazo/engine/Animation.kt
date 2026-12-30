@@ -27,7 +27,7 @@ enum class Loop(val key: String, val label: String) {
 }
 
 /** La tira: los cuadros en orden, el que se ve ([at]) y la velocidad ([fps]: tiempos por segundo). No cambia: se reemplaza entera. */
-data class Anim(val frames: List<Frame>, val at: Int = 0, val fps: Int = 12, val loop: Loop = Loop.REPEAT) {
+data class Anim(val frames: List<Frame>, val at: Int = 0, val fps: Int = FPS, val loop: Loop = Loop.REPEAT) {
     init { require(at in frames.indices) { "el cuadro $at de ${frames.size}" } }
 
     /** El cuadro que se ve. */
@@ -53,6 +53,8 @@ data class Anim(val frames: List<Frame>, val at: Int = 0, val fps: Int = 12, val
         const val MAX_FRAMES = 999
         const val MAX_HOLD = 99
         const val MAX_FPS = 60
+        /** La velocidad con que se empieza: la de casi todo lo que se dibuja cuadro por cuadro. */
+        const val FPS = 12
     }
 }
 

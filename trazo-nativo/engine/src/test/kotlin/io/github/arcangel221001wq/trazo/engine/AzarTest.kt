@@ -112,7 +112,7 @@ class AzarTest {
             11 -> { e.selectNone(); return "deseleccionar" }
             12 -> { e.selectFeather(r.nextFloat() * 20); return "desvanecer" }
             13 -> { e.selectFromLayer(e.doc.layers[r.nextInt(e.doc.layers.size)].id, mode()); return "seleccionar capa" }
-            14 -> { e.copySelection(r.nextBoolean()); e.paste(); return "copiar y pegar" }
+            14 -> { e.copySelection(r.nextBoolean()); if (r.nextInt(3) == 0) { e.pasteInto(); return "copiar y pegar en la capa" }; e.paste(); return "copiar y pegar" }
             15 -> { e.cutAndPaste(); return "cortar y pegar" }
             16 -> { e.cutSelection(); return "cortar" }
             17, 18 -> {

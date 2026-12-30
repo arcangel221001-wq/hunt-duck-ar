@@ -61,15 +61,46 @@ fun Engine.paste(): Boolean {
     return true
 }
 
-private fun Engine.pasteEdit(label: String, c: Clip): Edit {
+/**
+ * Pegar en la capa activa, encima de lo que tiene: en una animación, para llevar algo de un cuadro a otro sin que quede en una capa aparte.
+ * Con la transparencia bloqueada, solo se ve sobre lo que ya había.
+ */
+fun Engine.pasteInto(): Boolean {
+    settle()
+    val c = clipboard ?: run { toast("No hay nada copiado"); return false }
+    val l = doc.curLayer
+    if (!editable(l)) return false
+    g.scope {
+        val t = tex(doc.w, doc.h)
+        t.clear()
+        val r = lay(c, t)
+        record(paintLayer("Pegar en la capa", l, r) {
+            if (l.lockAlpha) g.blendAtop() else g.blendNormal()
+            val p = g.copySel.use()
+            g.sampler(p, "u_tex", 0, t)
+            g.selection(p, 1, null)
+            p.i("u_inv", 0)
+            g.docPass(p, r, doc.w, doc.h)
+        })
+    }
+    return true
+}
+
+/** Copia [c] en [dst] (del tamaño del lienzo), en el mismo lugar o en el medio. Devuelve dónde quedó. */
+private fun Engine.lay(c: Clip, dst: Tex): IRect {
     val same = c.docW == doc.w && c.docH == doc.h
     val dx = if (same) c.rect.x0 else (doc.w - c.rect.w) / 2
     val dy = if (same) c.rect.y0 else (doc.h - c.rect.h) / 2
     // la parte que entra en el lienzo
     val r = IRect(dx, dy, dx + c.rect.w, dy + c.rect.h).clip(doc.w, doc.h)
+    g.blit(c.tex, IRect(r.x0 - dx, r.y0 - dy, r.x1 - dx, r.y1 - dy), dst, r.x0, r.y0)
+    return r
+}
+
+private fun Engine.pasteEdit(label: String, c: Clip): Edit {
     // en una animación, solo en el cuadro que se ve
     val l = animatedLayer("Pegado")
-    g.blit(c.tex, IRect(r.x0 - dx, r.y0 - dy, r.x1 - dx, r.y1 - dy), l.tex, r.x0, r.y0)
+    lay(c, l.tex)
     return insertLayer(label, l, doc.aboveGroup())
 }
 
