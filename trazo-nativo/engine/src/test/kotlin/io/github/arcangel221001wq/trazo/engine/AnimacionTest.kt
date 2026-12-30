@@ -725,7 +725,7 @@ class AnimacionTest {
         val e = load(layer("fondo", art(1)), layer("sombra", art(2), clip = true), layer("arriba", art(3)), cur = 0)
         val over = Place.of(0f, 0f, 160f, 120f, 80, 60)
         e.addVideo("Video", shots(4), over, 12)
-        assertEquals("encima de la activa y de lo que recorta", listOf("fondo", "sombra", "Video", "Capa 5", "arriba"), e.doc.layers.map { it.name })
+        assertEquals("encima de la activa y de lo que recorta", listOf("fondo", "sombra", "Video", "Capa 4", "arriba"), e.doc.layers.map { it.name })
         assertEquals(listOf(false, false, true, true, false), e.doc.layers.map { it.animated }); assertEquals(3, e.doc.cur)
         e.undo()
         assertEquals(3, e.doc.layers.size); assertEquals(0, e.doc.cur); assertNull(e.doc.anim)

@@ -355,7 +355,9 @@ fun Engine.addVideo(name: String, shots: List<Box>, place: Place, fps: Int) {
     if (!ready || shots.isEmpty()) return
     settle()
     val was = doc.anim
-    val cel = shots.map { Cel(it, place) }
+    // el mismo cuadro del video puede verse más de un tiempo
+    val same = HashMap<Box, Cel>()
+    val cel = shots.map { b -> same.getOrPut(b) { Cel(b, place) } }
     val at: Int
     val frames: List<Frame>
     val m = LinkedHashMap<Int, Cel>()
@@ -375,6 +377,7 @@ fun Engine.addVideo(name: String, shots: List<Box>, place: Place, fps: Int) {
     val video = { index: Int -> insertLayer("", filled(animatedLayer(name), m).also { it.video = true; it.locked = true }, index) }
     // un dibujo recién empezado, sin nada: se dibuja en la capa que ya tiene
     val blank = was == null && doc.layers.size == 1 && !cur.locked && cur.mask == null && stow(cur).blank
+    val next = doc.nextLayerName()
     val steps = ArrayList<() -> Edit>()
     if (blank || (cur.animated && !cur.video && !cur.locked)) {
         steps.add { strip("", anim, if (blank) mapOf(cur to Track(emptyMap())) else emptyMap()) }
@@ -387,7 +390,7 @@ fun Engine.addVideo(name: String, shots: List<Box>, place: Place, fps: Int) {
     } else {
         steps.add { strip("", anim) }
         steps.add { video(doc.aboveGroup()) }
-        steps.add { insertLayer("", animatedLayer(doc.nextLayerName()), doc.cur + 1) }
+        steps.add { insertLayer("", animatedLayer(next), doc.cur + 1) }
     }
     record(together("Insertar video", steps), 0L)
 }
