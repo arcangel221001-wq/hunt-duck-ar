@@ -67,6 +67,8 @@ class Studio(private val m: AppModel) {
     /** El tamaño del lienzo en la pantalla, en dp (para acomodar los paneles). */
     var areaW by mutableFloatStateOf(0f)
     var areaH by mutableFloatStateOf(0f)
+    /** El alto que queda para las barras y los paneles: sin la línea de tiempo de una animación, que va abajo de todo. */
+    val roomH get() = areaH - m.film.height
 
     /** Deja el panel [p] en ese lugar y con ese tamaño (dp). Sigue del costado del que quedó más cerca. */
     fun place(p: String, x: Float, y: Float, w: Float, h: Float) {
@@ -153,6 +155,8 @@ class Studio(private val m: AppModel) {
     fun copy(merged: Boolean = false) = m.act { it.copySelection(merged) }
     fun cut() = m.act { it.cutSelection() }
     fun paste() = m.act { it.paste() }
+    /** En la capa activa y no en una nueva: para llevar algo de un cuadro a otro. */
+    fun pasteInto() = m.act { it.pasteInto() }
     fun cutPaste() = m.act { it.cutAndPaste() }
 
     // ---------- transformar, ajustes y licuar: lo que está en curso ----------

@@ -227,6 +227,8 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
 
     /** Paneles, selección, transformar, ajustes, guías y preferencias. */
     val studio = Studio(this)
+    /** La animación: la línea de tiempo, reproducir y el papel cebolla. */
+    val film = Film(this)
 
     init {
         before?.let { f -> store.io.execute { runCatching { f.get(20, TimeUnit.SECONDS) } } }
@@ -247,10 +249,10 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     /** Le cuenta al motor (nuevo) todo lo que está elegido. */
     private fun sendAll() {
         val id = brushId(); val rgb = color; val g = gamma
-        val sym = studio.sym; val guide = studio.guide; val liq = studio.liq
+        val sym = studio.sym; val guide = studio.guide; val liq = studio.liq; val onion = film.onion
         val all = brush.mapValues { it.value.copy() }
         rt.post { e ->
-            e.tool = id; e.color = rgb; e.gamma = g; e.symmetry = sym; e.guide = guide; e.liquify = liq
+            e.tool = id; e.color = rgb; e.gamma = g; e.symmetry = sym; e.guide = guide; e.liquify = liq; e.onion = onion
             e.brushes.putAll(all)
         }
         sendInsets()
@@ -268,6 +270,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     override fun onEngine(e: Engine) {
         e.workspace = stage
         e.boxes = store.cels
+        film.budget(e)
         // las puntas y texturas propias se leen del disco cuando se pinta con ellas (pueden ser cientos)
         e.tipSource = { k -> brushLib.tip(k) }
         e.grainSource = { k -> brushLib.grain(k) }
@@ -285,6 +288,11 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
         val ib = Images.bitmap(t.px, t.w, t.h).asImageBitmap()
         main.post { if (t.id == -1) docThumb = ib else thumbs[t.id] = ib }
     }
+    override fun onFrameThumb(t: Thumb) {
+        val ib = Images.bitmap(t.px, t.w, t.h).asImageBitmap()
+        main.post { film.shot(t, ib) }
+    }
+    override fun onPlaying(p: Playing?) { main.post { film.plays(p) } }
     override fun onToast(msg: String) { main.post { say(msg) } }
     override fun onLiveClosed() = studio.liveClosed()
 
@@ -454,6 +462,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     fun fingerTap(n: Int, x: Float, y: Float) {
         if (screen != Screen.CANVAS || wheelAt != null) return
         when (n) {
+            1 -> if (film.playing != null) film.pause()
             2 -> undo()
             3 -> redo()
             else -> if (studio.fourFinger == "full") studio.hideUi = !studio.hideUi else openWheel(x, y)
@@ -490,7 +499,8 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     fun duplicateDrawings(ids: List<String>) = docs.duplicate(ids)
     fun deleteDrawings(ids: List<String>) = docs.delete(ids)
     fun renameDrawing(id: String, name: String) = docs.rename(id, name)
-    fun newDrawing(w: Int, h: Int, dpi: Float, paper: Int, name: String) = docs.create(w, h, dpi, paper, name)
+    /** Un dibujo nuevo. [animated]: ya es una animación. */
+    fun newDrawing(w: Int, h: Int, dpi: Float, paper: Int, name: String, animated: Boolean = false) = docs.create(w, h, dpi, paper, name, animated)
     fun openDrawing(id: String) = docs.open(id)
     /** Abre algo que viene de fuera como dibujo nuevo. [run] (en el hilo del disco) devuelve los nombres de las capas dañadas. */
     fun importDoc(label: String, run: () -> List<String>) = docs.import(label, run)
@@ -499,7 +509,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
     /** «Salir sin guardar», cuando no se pudo guardar. */
     fun leaveAnyway() = docs.leaveAnyway()
     fun saveNow(then: (Throwable?) -> Unit = {}) = docs.save(then)
-    fun onStop() = docs.onStop()
+    fun onStop() { if (film.playing != null) film.pause(); docs.onStop() }
     /** Se cierra la app: después de lo que falte guardar (el hilo del disco va en orden), se suelta la GPU. Avisa cuando terminó. */
     fun close(): Future<*> = docs.close()
 }

@@ -133,6 +133,7 @@ internal class Documents(private val m: AppModel) {
         m.doc = null; m.thumbs.clear(); m.docThumb = null
         m.shapes.discard()
         m.studio.forget()
+        m.film.forget()
         edits = 0L; unsavedSince = 0L; warned = false; m.saved = true
     }
 
@@ -182,8 +183,8 @@ internal class Documents(private val m: AppModel) {
     /** No se pudo abrir lo otro: de vuelta al dibujo en que se estaba. */
     private fun back(id: String) = m.onDisk({ stored(id) }) { r -> r.fold(::entered) { gallery() } }
 
-    fun create(w: Int, h: Int, dpi: Float, paper: Int, name: String) =
-        enter(null, "No se pudo crear el dibujo") { store.create(w, h, dpi, paper, name); Store.Entry(emptyList(), true) }
+    fun create(w: Int, h: Int, dpi: Float, paper: Int, name: String, animated: Boolean) =
+        enter(null, "No se pudo crear el dibujo") { store.create(w, h, dpi, paper, name, animated); Store.Entry(emptyList(), true) }
 
     fun open(id: String) = enter("Abriendo…", "No se pudo abrir el dibujo") { stored(id) }
 

@@ -134,7 +134,7 @@ fun BrushLibrary(m: AppModel, act: Actions, docked: Boolean = false, w: Dp = 500
                 val it = info.visibleItemsInfo.firstOrNull { v -> v.index == selIdx }
                 if (it == null || it.offset < info.viewportStartOffset || it.offset + it.size > info.viewportEndOffset) chips.scrollToItem(selIdx)
             }
-            LazyRow(Modifier.fillMaxWidth(), state = chips, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            LazyRow(Modifier.fillMaxWidth().fadeEnds(chips), state = chips, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(groups, key = { it.key }) { g -> GroupChip(m, g, g.key == sel) }
             }

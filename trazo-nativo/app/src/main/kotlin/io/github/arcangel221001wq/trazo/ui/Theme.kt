@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -402,7 +403,16 @@ fun Modifier.scrolls(): Modifier {
     return then(if (at.maxValue in 1 until Int.MAX_VALUE) Modifier.fadeEnds(at, tall = true) else Modifier).verticalScroll(at)
 }
 
-private fun Modifier.fadeEnds(at: ScrollState, tall: Boolean = false) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+private fun Modifier.fadeEnds(at: ScrollState, tall: Boolean = false) = fadeEnds(tall, { at.value.toFloat() }, { (at.maxValue - at.value).toFloat() })
+
+/** Lo mismo en una fila que arma solo lo que se ve. */
+fun Modifier.fadeEnds(at: LazyListState) = fadeEnds(false, { if (at.firstVisibleItemIndex > 0) Float.MAX_VALUE else at.firstVisibleItemScrollOffset.toFloat() }, {
+    val l = at.layoutInfo; val last = l.visibleItemsInfo.lastOrNull()
+    if (last == null) 0f else if (last.index < l.totalItemsCount - 1) Float.MAX_VALUE else (last.offset + last.size + l.afterContentPadding - l.viewportEndOffset).toFloat()
+})
+
+/** [before] y [after]: cuánto hay (px) más allá de cada borde. */
+private fun Modifier.fadeEnds(tall: Boolean, before: () -> Float, after: () -> Float) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
     // en una lista baja, menos; y nunca del todo: lo que asoma del renglón siguiente dice que hay más
     val r = if (tall) size.height else size.width; val w = minOf(28.dp.toPx(), r / 4)
@@ -411,7 +421,7 @@ private fun Modifier.fadeEnds(at: ScrollState, tall: Boolean = false) = graphics
         if (tall) drawRect(Brush.verticalGradient(veil, from, to), Offset(0f, x), Size(size.width, w), blendMode = BlendMode.DstIn)
         else drawRect(Brush.horizontalGradient(veil, from, to), Offset(x, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
     // de a poco: al llegar al final, el último renglón se ve entero
-    val a = minOf(w, at.value.toFloat()); val b = minOf(w, (at.maxValue - at.value).toFloat())
+    val a = minOf(w, before()); val b = minOf(w, after())
     if (a > 0f) fade(0f, a - w, a)
     if (b > 0f) fade(r - w, r + w - b, r - b)
 }
@@ -671,7 +681,7 @@ fun Seg(options: List<Pair<String, String>>, selected: String, modifier: Modifie
     Line(modifier.clip(Th.r10).background(Th.pn).border(1.dp, Th.ln, Th.r10).padding(3.dp).selectableGroup(), gap = 2.dp) {
         for ((k, label) in options) {
             val on = k == selected
-            Box(Modifier.heightIn(min = 36.dp).clip(Th.r8).background(if (on) Th.ac else Color.Transparent).pick(on) { onSelect(k) }.padding(horizontal = 11.dp),
+            Box(Modifier.widthIn(min = 38.dp).heightIn(min = 36.dp).clip(Th.r8).background(if (on) Th.ac else Color.Transparent).pick(on) { onSelect(k) }.padding(horizontal = 11.dp),
                 contentAlignment = Alignment.Center) { Txt(label, size = 13.5.sp, color = if (on) Th.onAc else Th.ink, weight = if (on) FontWeight.SemiBold else FontWeight.Normal, font = font?.invoke(k)) }
         }
     }
@@ -726,13 +736,16 @@ fun Modifier.readyToType(on: Boolean = true): Modifier {
 fun Modifier.fieldBox(focused: Boolean) = clip(Th.r8).background(Th.pn)
     .border(if (focused) 1.5.dp else 1.dp, if (focused) Th.ac else Th.mu.copy(alpha = .55f), Th.r8)
 
-/** Un deslizador de [width] con etiqueta y valor, para las barras de opciones y los diálogos: si no caben, el que se achica es él. */
+/**
+ * Un deslizador de [width] con etiqueta y valor, para las barras de opciones y los diálogos: si no caben, el que se achica es él. [label0]:
+ * lo que ocupa la etiqueta por lo menos, para que varios seguidos queden alineados.
+ */
 @Composable
 fun LabeledSlider(
-    label: String, value: Float, text: String, modifier: Modifier = Modifier, width: Dp = 130.dp, onChange: (Float, Boolean) -> Unit,
+    label: String, value: Float, text: String, modifier: Modifier = Modifier, width: Dp = 130.dp, label0: Dp = 0.dp, onChange: (Float, Boolean) -> Unit,
 ) {
     Layout({
-        Txt(label, size = 13.5.sp, color = Th.mu)
+        Txt(label, Modifier.widthIn(min = label0), size = 13.5.sp, color = Th.mu)
         HSlider(value, onChange = onChange)
         Txt(text, Modifier.widthIn(min = 44.dp), size = 13.5.sp)
     }, modifier.sliderRow()) { (first, slider, last), c ->

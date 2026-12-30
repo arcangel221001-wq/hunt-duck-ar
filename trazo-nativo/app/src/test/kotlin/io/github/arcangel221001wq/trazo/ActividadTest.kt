@@ -1,6 +1,7 @@
 package io.github.arcangel221001wq.trazo
 
 import android.app.Activity
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -287,6 +288,21 @@ class ActividadTest {
         back(); assertEquals("la herramienta, como «Listo»", "paint", m.tool); assertNull(m.studio.xfQuad); assertEquals("se puede deshacer", "Transformar", m.rt.get { it.info().undoLabel })
         assertEquals(Screen.CANVAS, m.screen)
         back(); m.waitFor("la galería") { m.screen == Screen.GALLERY && m.saved }
+    }
+
+    /** «Atrás» detiene la animación antes de salir del dibujo; y al esconder la app o si falta memoria, se suelta lo que no hace falta. */
+    @Test fun atrasDetieneLaAnimacion() {
+        val m = model(); val c = start(); val a = c.get(); m.start("Prueba")
+        m.act { e -> e.animate(AnimStart.ACTIVE); for (i in 1..4) { e.addFrame(); e.fillLayer(0x111111 * i) } }; m.settle()
+        fun play() { m.film.play(); m.waitFor("que se reproduzca") { m.film.playing?.ready == 1f } }
+        play(); a.onBackPressedDispatcher.onBackPressed(); m.settle()
+        assertNull(m.film.playing); assertEquals(Screen.CANVAS, m.screen)
+        play()
+        @Suppress("DEPRECATION") a.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL); m.settle()
+        assertNotNull("sigue, con menos memoria", m.film.playing)
+        c.pause().stop(); m.settle(); assertNull(m.film.playing); m.later(3000); assertTrue(m.saved)
+        c.start().resume(); a.onBackPressedDispatcher.onBackPressed()
+        m.waitFor("la galería") { m.screen == Screen.GALLERY }
     }
 
     /** La hora y la batería se leen: oscuras sobre la interfaz clara, y claras sobre la oscura y sobre la versión completa. */

@@ -135,6 +135,13 @@ object Ic {
         "fit" to "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
         "reset" to "M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4",
         "minus" to "M5 12h14",
+        // la animación: reproducir, detener, una tira de cuadros, un video, hojas una detrás de otra (el papel cebolla) y siguiente
+        "play" to "M8 5.5v13l10.5-6.5z",
+        "pause" to "M8.5 5.5v13M15.5 5.5v13",
+        "film" to "M4 5h16v14H4zM8 5v14M16 5v14M4 9.7h4M4 14.3h4M16 9.7h4M16 14.3h4",
+        "video" to "M3.5 7h11.5v10H3.5zM15 10.5l5.5-3v9l-5.5-3",
+        "onion" to "M10 10h10v10H10zM7 17V7h10M4 14V4h10",
+        "fwd" to "M9 5l7 7-7 7",
         // licuar y lo que hace su pincel (la clave es la de cada modo)
         "liquify" to "M3 8c3-4 6 4 9 0s6-4 9 0M3 14c3-4 6 4 9 0s6-4 9 0",
         "push" to "M3 12h9M9 8.5l3.5 3.5L9 15.5M15 3.5c0 3 4.5 4.5 4.5 8.5s-4.5 5.5-4.5 8.5",

@@ -273,10 +273,10 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
 
     // ---------- abrir ----------
 
-    /** Empieza un dibujo nuevo, en blanco. */
-    fun create(w: Int, h: Int, dpi: Float, paper: Int, name: String) {
+    /** Empieza un dibujo nuevo, en blanco. [animated]: ya es una animación. */
+    fun create(w: Int, h: Int, dpi: Float, paper: Int, name: String, animated: Boolean = false) {
         val id = newId()
-        loading { rt.get { e -> e.newDoc(w, h, dpi, paper, name, id) } }
+        loading { rt.get { e -> e.newDoc(w, h, dpi, paper, name, id, animated) } }
     }
 
     /**

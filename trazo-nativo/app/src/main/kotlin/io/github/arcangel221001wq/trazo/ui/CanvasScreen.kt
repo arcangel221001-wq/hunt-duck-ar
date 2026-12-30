@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -133,11 +134,14 @@ fun App(m: AppModel, act: Actions) {
     // los paneles fijos que tocan un costado también lo tapan
     val reach by remember(m) { derivedStateOf { panelReach(m) } }
     val d = LocalDensity.current.density
-    LaunchedEffect(s.hideUi, s.rightHand, reach, d) {
+    val font = LocalDensity.current.fontScale
+    SideEffect { m.film.font = font }
+    val low = m.film.height
+    LaunchedEffect(s.hideUi, s.rightHand, reach, d, low) {
         val side = if (s.hideUi) 0f else SIDE_W * d
         val (left, right) = reach ?: (0f to 0f)
         m.setInsets(maxOf(if (s.rightHand) 0f else side, left * d), if (s.hideUi) 0f else 50 * d,
-            maxOf(if (s.rightHand) side else 0f, right * d), 0f)
+            maxOf(if (s.rightHand) side else 0f, right * d), low * d)
     }
     // la interfaz está en español: aunque el sistema se lea de derecha a izquierda, cada barra queda en su lado
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalFullscreen provides m.fullscreen, LocalPenButton provides m.penKey,
@@ -222,7 +226,8 @@ fun Wordmark(size: Dp = 24.dp, text: Boolean = true, fontSize: TextUnit = 20.sp)
 
 /**
  * El lienzo ocupa toda la pantalla y las barras flotan encima: arriba, la galería y las herramientas de edición a la
- * izquierda, y los pinceles, las capas y el color a la derecha; a un costado, la barra de tamaño y opacidad.
+ * izquierda, y los pinceles, las capas y el color a la derecha; a un costado, la barra de tamaño y opacidad; y en una animación,
+ * abajo de todo, la línea de tiempo.
  */
 @Composable
 fun CanvasScreen(m: AppModel, act: Actions) {
@@ -240,29 +245,35 @@ fun CanvasScreen(m: AppModel, act: Actions) {
         val reach by remember(m) { derivedStateOf { panelReach(m) } }
         val (left, right) = reach ?: (0f to 0f)
         val free = Modifier.padding(start = left.dp, end = right.dp)
-        // hasta dónde llega la barra de la forma (px): los botones del vértice van más abajo, y la barra lateral también si aquella es tan
-        // ancha que la taparía
+        // hasta dónde llegan la barra de la forma y la de la herramienta (px): los botones del vértice van debajo de aquella, y la barra
+        // lateral, debajo de la que sea tan ancha que la taparía
         var bar by remember { mutableStateOf(Rect.Zero) }
-        val shape = bar.takeIf { m.shapes.geo != null }
-        val under = if (shape == null || (if (s.rightHand) shape.right < (s.areaW - SIDE_W) * m.dp else shape.left > SIDE_W * m.dp)) 0f else shape.bottom / m.dp
-        if (!s.hideUi) {
-            Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
-                TopBar(m, act)
-                if (reach != null) ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free))
+        var head by remember(m.tool) { mutableStateOf(Rect.Zero) }
+        fun Modifier.bounds(put: (Rect) -> Unit) = onGloballyPositioned { put(it.boundsInRoot().translate(-StageBox.x, -StageBox.y)) }
+        val under = listOfNotNull(bar.takeIf { m.shapes.geo != null }, head).filter { it.width > 0f && if (s.rightHand) it.right >= (s.areaW - SIDE_W) * m.dp else it.left <= SIDE_W * m.dp }
+            .maxOfOrNull { it.bottom / m.dp } ?: 0f
+        // todo lo que flota, encima de la línea de tiempo
+        Box(Modifier.fillMaxSize().padding(bottom = m.film.height.dp)) {
+            if (!s.hideUi) {
+                Column(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
+                    TopBar(m, act)
+                    if (reach != null) ContextTop(m, Modifier.align(Alignment.CenterHorizontally).then(free).bounds { head = it })
+                }
+                SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart), under)
+                PinnedPanels(m, act)
+                if (reach == null) ContextTop(m, Modifier.align(Alignment.TopCenter).padding(top = 50.dp).bounds { head = it })
+                BottomBars(m, left.dp, right.dp, Modifier.align(Alignment.BottomStart))
+            } else {
+                // con la interfaz oculta queda un botón pequeño para volver (y en una animación, el de reproducir)
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(46.dp).clip(CircleShape).background(Th.bar).border(1.dp, Th.ln, CircleShape)
+                    .hint("Mostrar la interfaz").tap { s.hideUi = false }, contentAlignment = Alignment.Center) { Icon("full", size = 20.dp) }
+                LonePlay(m, Modifier.align(Alignment.TopStart).padding(start = 62.dp, top = 8.dp))
+                if (m.showPerf) PerfChip(m, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp))
             }
-            SideBar(m, Modifier.align(if (s.rightHand) Alignment.CenterEnd else Alignment.CenterStart), under)
-            PinnedPanels(m, act)
-            if (reach == null) ContextTop(m, Modifier.align(Alignment.TopCenter).padding(top = 50.dp))
-            BottomBars(m, left.dp, right.dp, Modifier.align(Alignment.BottomStart))
-        } else {
-            // con la interfaz oculta queda un botón pequeño para volver
-            Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(46.dp).clip(CircleShape).background(Th.bar).border(1.dp, Th.ln, CircleShape)
-                .hint("Mostrar la interfaz").tap { s.hideUi = false }, contentAlignment = Alignment.Center) { Icon("full", size = 20.dp) }
-            if (m.showPerf) PerfChip(m, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp))
+            ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp).then(free).bounds { bar = it }.testTag("shape-bar"))
+            VertexChip(m, bar.bottom)
         }
-        ShapeBar(m, Modifier.align(Alignment.TopCenter).padding(top = 52.dp).then(free)
-            .onGloballyPositioned { bar = it.boundsInRoot().translate(-StageBox.x, -StageBox.y) }.testTag("shape-bar"))
-        VertexChip(m, bar.bottom)
+        if (!s.hideUi) Timeline(m, Modifier.align(Alignment.BottomCenter))
         Popovers(m, act)
         DragColor(m)
     }
@@ -381,8 +392,8 @@ private fun ColorDot(m: AppModel, modifier: Modifier) {
             var rest = Offset.Zero
             var x0 = 0f
             var threshold0 = 0f
-            /** El color está sobre el lienzo (y no sobre la barra de arriba). */
-            fun onStage(at: Pair<Float, Float>) = at.second - StageBox.y > 60 * m.dp
+            /** El color está sobre el lienzo (y no sobre la barra de arriba ni la línea de tiempo). */
+            fun onStage(at: Pair<Float, Float>) = (at.second - StageBox.y).let { it > 60 * m.dp && it < StageBox.h - m.film.height * m.dp }
             fun drop(at: Pair<Float, Float>, final: Boolean) = s.dropAt(at.first - StageBox.x, at.second - StageBox.y, final)
             fun still(p: Offset) {
                 rest = p
@@ -447,9 +458,9 @@ fun SideBar(m: AppModel, modifier: Modifier = Modifier, under: Float = 0f) {
     val d = m.doc
     val liquify = m.tool == "liquify"
     // el largo elegido en Preferencias, sin llegar a la barra de arriba si la ventana es baja
-    val room = if (under > 0f) s.areaH - under - 12f else s.areaH - 2 * 54f
+    val room = if (under > 0f) s.roomH - under - 12f else s.roomH - 2 * 54f
     val long = if (s.areaH > 0f) minOf(s.sideSize.toFloat(), (room - SIDE_REST) / 2).coerceAtLeast(60f).dp else s.sideSize.dp
-    val down = if (under > 0f) (under + 6f - (s.areaH - 2 * long.value - SIDE_REST) / 2).coerceAtLeast(0f).dp else 0.dp
+    val down = if (under > 0f) (under + 6f - (s.roomH - 2 * long.value - SIDE_REST) / 2).coerceAtLeast(0f).dp else 0.dp
     // el control que se está tocando: al apoyar el dedo ya dice qué es y cuánto vale
     var tip by remember { mutableStateOf<String?>(null) }
     val amount = if (liquify) s.liq.strength else b.opacity

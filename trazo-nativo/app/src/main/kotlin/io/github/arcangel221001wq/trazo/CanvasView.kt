@@ -323,7 +323,7 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
 
     /** Mantener un dedo quieto: cuentagotas con la lupa (se suelta y vuelve la herramienta). */
     private val holdPick = Runnable {
-        if (fingers.size != 1 || tapBad || penId != -1 || fingerPick != null) return@Runnable
+        if (fingers.size != 1 || tapBad || penId != -1 || fingerPick != null || m.film.playing != null) return@Runnable
         val (id, f) = fingers.entries.first()
         panning = false; tapBad = true
         fingerPickId = id
@@ -362,11 +362,11 @@ class CanvasView(ctx: Context, private val m: AppModel) : SurfaceView(ctx), Surf
         }
     }
 
-    /** Se levantaron todos: si fue un toque corto y quieto con varios dedos, es un gesto. */
+    /** Se levantaron todos: si fue un toque corto y quieto, puede ser un gesto. */
     private fun endTap() {
         val n = tapN
         tapN = 0
-        if (tapBad || n < 2 || SystemClock.uptimeMillis() - tapT0 > 400) return
+        if (tapBad || n < 1 || SystemClock.uptimeMillis() - tapT0 > 400) return
         m.fingerTap(n, tapCx, tapCy)
     }
 

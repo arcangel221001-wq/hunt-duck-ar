@@ -23,6 +23,8 @@ interface PenHandler {
 
 /** Qué hace el lápiz ahora, o null si nada. [eraser]: es la goma del otro lado; [button]: con su botón apretado. */
 fun AppModel.penHandler(eraser: Boolean, button: Boolean, x: Float, y: Float): PenHandler? {
+    // tocar el lienzo detiene la animación: para dibujar hace falta un cuadro quieto
+    if (film.playing != null) { film.pause(); return null }
     val key = if (button) PenActions.of(penButton) else null
     if (key != null) {
         if (penOnce(key, x, y)) return null

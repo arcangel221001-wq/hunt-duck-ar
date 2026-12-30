@@ -74,6 +74,7 @@ import androidx.compose.ui.zIndex
 import io.github.arcangel221001wq.trazo.AppModel
 import io.github.arcangel221001wq.trazo.Store
 import io.github.arcangel221001wq.trazo.engine.*
+import io.github.arcangel221001wq.trazo.mergeDown
 import io.github.arcangel221001wq.trazo.openEditor
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -119,7 +120,7 @@ fun Popovers(m: AppModel, act: Actions) {
                         val at = (root.localPositionOf(card, Offset.Zero) + off) / density
                         // al soltar se pega a los costados y a los otros paneles fijos
                         val b = moveBox(PanelBox(at.x, at.y, card.size.width / density, card.size.height / density + PANEL_FOOT), 0f, 0f,
-                            panelBoxes(m).values, s.areaW, s.areaH, !s.rightHand)
+                            panelBoxes(m).values, s.areaW, s.roomH, !s.rightHand)
                         s.tearOff(p, b.x, b.y, b.w, b.h)
                     }
                     off = Offset.Zero
@@ -140,14 +141,15 @@ fun Popovers(m: AppModel, act: Actions) {
 @Composable
 private fun ClipMenu(m: AppModel) {
     val s = m.studio
-    Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().padding(bottom = 28.dp + m.film.height.dp), contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.shadow(18.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(Th.pn).border(1.dp, Th.ln, RoundedCornerShape(16.dp))
             .pointerInput(Unit) { detectTapGestures { } }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Txt("Copiar y pegar", Modifier.padding(bottom = 6.dp), size = 13.sp, color = Th.mu, weight = FontWeight.SemiBold)
             Line(gap = 6.dp, align = Alignment.CenterHorizontally) {
-                for ((label, ic, f) in listOf<Triple<String, String, () -> Unit>>(
+                for ((label, ic, f) in listOfNotNull<Triple<String, String, () -> Unit>>(
                     Triple("Cortar", "cut") { s.cut() }, Triple("Copiar", "copy") { s.copy() }, Triple("Copiar todo", "copyall") { s.copy(merged = true) },
-                    Triple("Duplicar", "dup") { s.copyPaste() }, Triple("Cortar y pegar", "cutpaste") { s.cutPaste() }, Triple("Pegar", "paste") { s.paste() })) {
+                    Triple("Duplicar", "dup") { s.copyPaste() }, Triple("Cortar y pegar", "cutpaste") { s.cutPaste() }, Triple("Pegar", "paste") { s.paste() },
+                    if (m.film.anim != null) Triple("Pegar en la capa", "clip") { s.pasteInto() } else null)) {
                     Column(Modifier.width(88.dp).heightIn(min = 64.dp).clip(RoundedCornerShape(10.dp)).background(Th.bg).tap { s.pop = null; f() }.padding(vertical = 9.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                         Icon(ic, size = 22.dp); Txt(label, size = 12.sp, fit = true, align = TextAlign.Center)
@@ -292,7 +294,7 @@ fun LayersPanel(m: AppModel, docked: Boolean = false, w: Dp = 330.dp) {
             Column(Modifier.weight(1f, fill = docked).scrolls().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (i in d.layers.indices.reversed()) {
                     val l = d.layers[i]
-                    LayerRow(m, l, i == d.cur, if (dragId == l.id) dragDy else 0f,
+                    LayerRow(m, l, i == d.cur, d.anim != null, if (dragId == l.id) dragDy else 0f,
                         onThumb = { if (i == d.cur) { blendOf = -1; optionsOf = if (options == l.id) -1 else l.id } else m.onLayer(l.id) },
                         onBlend = { optionsOf = -1; blendOf = if (blendFor == l.id) -1 else l.id },
                         onDrag = { dy, end ->
@@ -338,9 +340,9 @@ private fun BackRow(onClick: () -> Unit) {
     }
 }
 
-/** Una capa: miniatura, nombre, letra del modo de fusión y la casilla para verla. Deslizar a la izquierda muestra más. */
+/** Una capa: miniatura, nombre, letra del modo de fusión y la casilla para verla. Deslizar a la izquierda muestra más. [film]: es una animación. */
 @Composable
-private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, dragDy: Float, onThumb: () -> Unit, onBlend: () -> Unit, onDrag: (Float, Boolean) -> Unit) {
+private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, film: Boolean, dragDy: Float, onThumb: () -> Unit, onBlend: () -> Unit, onDrag: (Float, Boolean) -> Unit) {
     var swipe by remember(l.id) { mutableFloatStateOf(0f) }
     val open = swipe < -40f * m.dp
     val ox by animateFloatAsState(if (open) -3 * (SWIPE_W + 2f) else 0f, label = "swipe")
@@ -379,7 +381,7 @@ private fun LayerRow(m: AppModel, l: LayerInfo, cur: Boolean, dragDy: Float, onT
             }
             Column(Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)) {
                 Txt(l.name, color = fg, weight = FontWeight.SemiBold)
-                val tags = listOfNotNull(if (l.locked) "bloqueada" else null, if (l.lockAlpha) "alfa" else null,
+                val tags = listOfNotNull(if (l.video) "video" else if (film && !l.animated) "igual en todos" else null, if (l.locked) "bloqueada" else null, if (l.lockAlpha) "alfa" else null,
                     if (l.clip) "recorte" else null, if (l.reference) "referencia" else null, if (l.opacity < .995f) "${(l.opacity * 100).roundToInt()} %" else null)
                 if (tags.isNotEmpty()) Txt(tags.joinToString(" · "), size = 12.sp, color = if (cur) Th.onAc else Th.mu)
             }
@@ -421,17 +423,19 @@ private fun LayerOptions(m: AppModel, id: Int, fill: Boolean = false, close: () 
             .then(mod).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
         @Composable fun item(label: String, danger: Boolean = false, f: () -> Unit) = row(Modifier.tap { f() }) { Txt(label, Modifier.weight(1f), color = if (danger) Th.danTx else Th.ink) }
         // lo que se prende y se apaga lleva su interruptor
-        @Composable fun switch(label: String, on: Boolean, f: () -> Unit) = row(Modifier.flip(on) { f() }) { Txt(label, Modifier.weight(1f)); Switch(on, 32.dp) }
+        @Composable fun switch(label: String, on: Boolean, f: () -> Unit) = row(Modifier.flip(on) { f() }) { Txt(label, Modifier.weight(1f), lines = 2); Switch(on, 32.dp) }
         @Composable fun line() = Box(Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Th.ln))
         item("Cambiar nombre") { close(); m.renameLayerId = id; m.dialog = "renameLayer" }
         item("Duplicar") { close(); m.onLayer(id) { it.duplicateLayer() } }
-        item("Combinar hacia abajo") { close(); m.onLayer(id) { it.mergeDown() } }
+        item("Combinar hacia abajo") { close(); m.mergeDown(id) }
         line()
         item("Seleccionar") { close(); m.studio.pop = null; m.act { it.selectFromLayer(id) }; m.selectTool("select") }
         item("Copiar") { close(); m.onLayer(id) { it.copySelection(false) } }
         item("Rellenar capa") { close(); val c = m.color; m.onLayer(id) { it.fillLayer(c) } }
         item("Invertir colores") { close(); m.onLayer(id) { it.adjustNow(AdjKind.INVERT) } }
         line()
+        // un fondo que no cambia, o algo distinto en cada cuadro
+        if (m.film.anim != null && !l.video) switch("Igual en todos los cuadros", !l.animated) { m.film.still(id, l.animated) }
         switch("Bloquear", l.locked) { m.act { it.setProps(id) { x -> x.locked = !x.locked } } }
         switch("Bloqueo alfa", l.lockAlpha) { m.act { it.setProps(id) { x -> x.lockAlpha = !x.lockAlpha } } }
         switch("Máscara de recorte", l.clip) { m.act { it.setProps(id) { x -> x.clip = !x.clip } } }

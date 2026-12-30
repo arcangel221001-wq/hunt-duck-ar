@@ -64,6 +64,7 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                     ActRow("Copiar", "copy") { close(); s.copy() }
                     ActRow("Copiar todo el lienzo", "copyall") { close(); s.copy(merged = true) }
                     ActRow("Pegar", "paste") { close(); s.paste() }
+                    if (m.film.anim != null) ActRow("Pegar en la capa elegida", "clip") { close(); s.pasteInto() }
                     ActSep()
                     ActLabel("Herramientas")
                     for ((t, ic, label) in listOf(Triple("frect", "frect", "Rectángulo"), Triple("fell", "fell", "Elipse"), Triple("flinea", "fline", "Línea"),
@@ -75,6 +76,9 @@ fun ActionsPanel(m: AppModel, act: Actions) {
                 "canvas" -> {
                     ActRow("Cambiar el nombre del dibujo", "text") { close(); m.dialog = "renameDoc" }
                     ActRow("Recortar y cambiar el tamaño", "crop") { close(); m.dialog = "canvas" }
+                    val moving = m.film.anim != null
+                    ActSwitch("Animación", "film", moving) { close(); if (moving) m.film.askEnd(back = false) else m.film.begin() }
+                    if (moving) ActRow("Ajustes de la animación", "tune") { close(); m.dialog = "anim" }
                     val guideOn = s.guide.kind != 0 || s.sym.on
                     ActSwitch("Guía de dibujo", "grid", guideOn) {
                         if (guideOn) { s.lastGuide = s.guide to s.sym; s.setGuide(s.guide.copy(kind = 0)); s.setSymmetry(Symmetry.OFF) }

@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
                     passing -> {}
                     m.wheelAt != null -> m.wheelAt = null
                     m.studio.pop != null -> m.studio.pop = null
+                    m.film.playing != null -> m.film.pause()
                     m.shapes.geo != null -> m.shapes.commit()
                     m.tool in Tools.live -> m.selectTool("paint")
                     else -> m.goHome()
@@ -182,6 +183,8 @@ class MainActivity : ComponentActivity(), Actions, FullStudio.Host {
     /** Con poca memoria, la versión completa que no se está usando se cierra (al volver se abre otra vez). */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // al esconder la app, o si falta memoria mientras se usa (hasta Android 13 avisa antes)
+        @Suppress("DEPRECATION") if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) m.film.trim()
         if (!isFull && level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) closeStudio()
     }
 

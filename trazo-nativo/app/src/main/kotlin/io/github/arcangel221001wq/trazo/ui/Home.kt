@@ -45,6 +45,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -79,12 +81,15 @@ fun fitCanvas(w: Int, h: Int, max: Int): Pair<Int, Int> {
 }
 
 /** Crea un dibujo nuevo con un tamaño de la lista. */
-fun newFromPreset(m: AppModel, p: Preset, dpi: Float = if (p.mm) 300f else 132f, paper: Int = 0xFFFFFF, name: String = "Sin título") {
+fun newFromPreset(m: AppModel, p: Preset, dpi: Float = if (p.mm) 300f else 132f, paper: Int = 0xFFFFFF, name: String = "Sin título", animated: Boolean = false) {
     val (w0, h0) = p.px(dpi)
     val (w, h) = fitCanvas(w0, h0, m.maxSide)
     if (maxOf(w0, h0) > m.maxSide) m.say("El lienzo quedó en $w × $h px (el máximo es ${m.maxSide} px por lado)")
-    m.newDrawing(w, h, dpi, paper, name)
+    m.newDrawing(w, h, dpi, paper, name, animated)
 }
+
+/** El tamaño con que empieza una animación: el de un video. */
+private val FILM = PRESETS.last()
 
 /** La galería: tus dibujos en cuadrícula, con la barra de arriba para seleccionar, importar y crear. */
 @Composable
@@ -230,6 +235,11 @@ private fun NewCanvasMenu(m: AppModel, close: () -> Unit) = Menu(close, Modifier
         Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Icon("plus", size = 22.dp, color = Th.acTx) }
         Txt("Tamaño personalizado…", color = Th.acTx, weight = FontWeight.SemiBold)
     }
+    row({ close(); newFromPreset(m, FILM, animated = true) }) {
+        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Icon("film", size = 22.dp, color = Th.acTx) }
+        Txt("Animación", Modifier.weight(1f), color = Th.acTx, weight = FontWeight.SemiBold)
+        Txt(FILM.label, size = 12.5.sp, color = Th.mu)
+    }
     Sep(vertical = false)
     Column(Modifier.heightIn(max = 500.dp).scrolls().padding(bottom = 6.dp)) {
         for (p in PRESETS) row({ close(); newFromPreset(m, p) }) {
@@ -241,6 +251,14 @@ private fun NewCanvasMenu(m: AppModel, close: () -> Unit) = Menu(close, Modifier
             Txt(p.label, size = 12.5.sp, color = Th.mu)
         }
     }
+}
+
+/** Lo que distingue a una animación en la galería: cuántos cuadros tiene. */
+@Composable
+private fun FilmBadge(n: Int, modifier: Modifier) = Row(modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xE617181B)).padding(horizontal = 7.dp, vertical = 3.dp)
+    .clearAndSetSemantics { contentDescription = if (n == 1) "Animación de 1 cuadro" else "Animación de $n cuadros" },
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Icon("film", size = 15.dp, color = Color.White); Txt("$n", size = 12.sp, color = Color.White, weight = FontWeight.SemiBold)
 }
 
 /** Un dibujo de la galería: la miniatura con sombra, el nombre, el tamaño y la fecha. Mantenerlo apretado, o «⋯», abre su menú. */
@@ -260,6 +278,7 @@ fun ArtworkCard(m: AppModel, d: DrawingMeta, selecting: Boolean, selected: Boole
             Box(Modifier.size(bw, bh).shadow(10.dp, RoundedCornerShape(4.dp)).clip(RoundedCornerShape(4.dp)).background(Color.White)
                 .then(if (selected) Modifier.border(3.dp, Th.ac, RoundedCornerShape(4.dp)) else Modifier)) {
                 if (t != null) Image(t, d.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (d.frames > 0) FilmBadge(d.frames, Modifier.align(Alignment.BottomStart).padding(8.dp))
                 if (selecting) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(26.dp).clip(CircleShape)
                     .background(if (selected) Th.ac else Color.Black.copy(alpha = .45f)).border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
                     if (selected) Icon("check", size = 16.dp, color = Th.onAc, stroke = 2.6f)

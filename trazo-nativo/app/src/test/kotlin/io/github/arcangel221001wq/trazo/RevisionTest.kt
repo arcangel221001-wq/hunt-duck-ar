@@ -77,7 +77,7 @@ abstract class Recorrido {
         m.rt.setSurface(fakeSurface(), v.width, v.height)
         m.waitFor("el dibujo") { rule.waitForIdle(); m.doc != null }
         for (c in listOf(0xCC4444, 0x44AA66, 0x4466CC)) { m.act { it.fillLayer(c); it.addLayer() }; rest() }
-        canvas(); dialogs()
+        canvas(); dialogs(); film()
         m.goHome(); m.waitFor("la galería") { rule.waitForIdle(); m.screen == Screen.GALLERY && m.gallery.isNotEmpty() }
         look("galería")
         press("Opciones de «Prueba»"); look("menú de un dibujo"); back()
@@ -140,6 +140,33 @@ abstract class Recorrido {
         m.createBrush(); m.waitFor("el editor") { rule.waitForIdle(); m.editBrush != null }; rest()
         for (t in listOf("Trazo", "Afilado", "Grano", "Presión", "General")) { tap(t); look("editor, $t") }
         m.dialog = "deleteBrush"; look("eliminar un pincel"); m.dialog = null; m.editBrush = null; rest()
+    }
+
+    /** Lo que cambia en una animación, que tiene su línea de tiempo abajo. */
+    private fun film() {
+        val s = m.studio; val f = m.film
+        m.dialog = "animate"; look("animar un dibujo"); m.dialog = null; rest()
+        m.onLayer(m.doc!!.layers[1].id); rest()
+        f.begin(AnimStart.ACTIVE); m.waitFor("la animación") { rule.waitForIdle(); f.anim != null }
+        look("línea de tiempo, un cuadro")
+        m.act { e ->
+            for (i in 1..13) { e.addFrame(); e.selectRect(20f * i, 60f, 20f * i + 40f, 160f, SelMode.REPLACE); e.fillLayer(0x4466CC); e.selectNone() }
+            e.holdFrame(3, 2); e.holdFrame(5, 12); e.showFrame(4)
+        }
+        m.waitFor("las miniaturas") { rule.waitForIdle(); f.at == 4 && f.shots.size >= 5 }
+        look("línea de tiempo")
+        rule.onAllNodesWithContentDescription("Cuadro 5 de 14", substring = true).onFirst().performClick(); look("opciones de un cuadro"); back()
+        if (s.areaW < 760f) { press("Más de la animación"); look("más de la animación"); back() }
+        f.low = true; look("línea de tiempo achicada"); f.low = false; rest()
+        for (d in listOf("anim", "animEnd")) { m.dialog = d; look("cuadro $d"); m.dialog = null; rest() }
+        for (t in listOf("add", "canvas")) { m.setPref("actTab", t); s.pop = "actions"; look("acciones $t, en una animación"); s.pop = null; rest() }
+        s.pop = "clip"; look("copiar y pegar, en una animación"); s.pop = "layers"; look("capas de una animación")
+        press("Opciones de la capa"); look("opciones de una capa de la animación"); s.pop = null; rest()
+        // las barras de abajo y los paneles, encima de la línea de tiempo
+        m.act { it.selectRect(20f, 20f, 200f, 150f, SelMode.REPLACE) }; m.selectTool("select"); look("seleccionar, en una animación"); s.deselect(); m.selectTool("paint"); rest()
+        s.adjustStart(AdjKind.CURVES); look("curvas, en una animación"); s.adjustFinish(false); m.selectTool("paint"); rest()
+        for (p in s.pinnable) s.pin(p, true); look("paneles fijos, en una animación"); for (p in s.pinnable) s.pin(p, false); rest()
+        s.hideUi = true; look("una animación, sin interfaz"); s.hideUi = false; rest()
     }
 
     // ---------- lo que se revisa ----------

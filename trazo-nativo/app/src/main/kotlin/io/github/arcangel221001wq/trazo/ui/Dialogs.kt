@@ -70,6 +70,9 @@ fun Dialogs(m: AppModel, act: Actions) {
         "guide" -> GuideDialog(m, close)
         "info" -> CanvasInfoDialog(m, close)
         "gpu" -> GpuDialog(m, act, close)
+        "animate" -> AnimateDialog(m, close)
+        "anim" -> AnimDialog(m, close)
+        "animEnd" -> AnimEndDialog(m, close)
         "renameLayer" -> {
             val l = m.doc?.layers?.firstOrNull { it.id == m.renameLayerId }
             if (l == null) SideEffect(close) else TextDialog("Nombre de la capa", l.name, close) { n -> m.act { it.setProps(l.id) { x -> x.name = n } } }
@@ -211,6 +214,7 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
     var mm by remember { mutableStateOf(false) }
     var paper by remember { mutableIntStateOf(0xFFFFFF) }
     var name by remember { mutableStateOf("Sin título") }
+    var film by remember { mutableStateOf(false) }
     fun pick(i: Int) {
         pi = i; val q = PRESETS[i]; mm = q.mm
         w = if (q.mm) "%.1f".format(q.w) else q.w.toInt().toString(); h = if (q.mm) "%.1f".format(q.h) else q.h.toInt().toString()
@@ -222,7 +226,7 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
     val (fw, fh) = fitCanvas(pw, ph, m.maxSide)
     // en milímetros se escriben decimales
     val keys = if (mm) KeyboardType.Decimal else KeyboardType.Number
-    val create = { close(); m.newDrawing(fw, fh, d, paper, name.trim().ifEmpty { "Sin título" }) }
+    val create = { close(); m.newDrawing(fw, fh, d, paper, name.trim().ifEmpty { "Sin título" }, film) }
     Dlg("Nuevo dibujo", close, width = 560.dp, actions = { Btn("Cancelar", onClick = close); Btn("Crear", icon = "plus", pri = true, onClick = create) }) {
         Line {
             Txt("Ancho", color = Th.mu, size = 13.5.sp); Field(w, { w = numeric(it, 7); pi = -1 }, "Ancho", Modifier.width(86.dp), keys)
@@ -248,6 +252,7 @@ fun NewDialog(m: AppModel, close: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt("Nombre", color = Th.mu, size = 13.5.sp); Field(name, { name = it.take(60) }, "Nombre del dibujo", Modifier.weight(1f))
         }
+        Toggle("Es una animación, con varios cuadros", film, icon = "film") { film = it }
         Title("Tamaños listos")
         BoxWithConstraints {
             // de a dos, o de a uno si la ventana es angosta o la letra, grande
@@ -409,6 +414,12 @@ private val HELP = listOf(
         "Toca para poner vértices, y toca el primero para cerrar la figura. Se pinta con el último pincel que elegiste.",
         "En cada vértice la línea hace una punta o pasa en curva: «Punta» y «Curva», en la barra, cambian todos (y los que pongas después).",
         "Toca un vértice para elegirlo: a su lado salen los botones para dejarlo en punta o en curva y para quitarlo. En el primero o el último de una línea abierta, dejan el extremo redondo o en punta. Tocarlo dos veces seguidas también lo cambia."),
+    Topic("film", "Animación",
+        "Para empezar, en la galería toca «+» y «Animación»; o en un dibujo que ya tienes, enciende «Animación» en Acciones → Lienzo.",
+        "Abajo está la línea de tiempo. «Agregar» pone un cuadro vacío después del que ves, y «Duplicar», uno igual. Toca un cuadro para verlo; toca otra vez el que ves para elegir cuánto dura, llevarlo a otro lugar o eliminarlo. También puedes mantenerlo apretado y arrastrarlo.",
+        "Papel cebolla: mientras dibujas ves los cuadros de al lado, en naranja los de antes y en azul los de después. En «Ajustes» eliges cuántos se ven, la velocidad y qué pasa al llegar al final.",
+        "Un fondo que no se mueve va en su propia capa, con «Igual en todos los cuadros» encendido en las opciones de la capa.",
+        "Al reproducir, toca el lienzo para detenerte en el cuadro que estás viendo. Con dos dedos puedes acercarte sin detenerla."),
     Topic("lasso", "Seleccionar y transformar",
         "A mano alzada, arrastra para dibujar el lazo o toca para poner puntos; toca el primero para cerrarlo.",
         "Automática: toca una zona y, sin soltar, desliza a los lados para cambiar el umbral.",

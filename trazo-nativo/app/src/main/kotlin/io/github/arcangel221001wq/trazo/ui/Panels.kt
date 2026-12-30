@@ -220,7 +220,7 @@ fun panelBoxes(m: AppModel): Map<String, PanelBox> {
     val s = m.studio
     val d = m.doc
     if (s.pinned.isEmpty() || s.hideUi || d == null || m.screen != Screen.CANVAS) return emptyMap()
-    return layoutPanels(s.pinned.toList(), s.folded.toSet(), s.places.toMap(), s.areaW, s.areaH, s.rightHand, d.layers.size)
+    return layoutPanels(s.pinned.toList(), s.folded.toSet(), s.places.toMap(), s.areaW, s.roomH, s.rightHand, d.layers.size)
 }
 
 /**
@@ -296,10 +296,10 @@ private fun FloatingPanel(m: AppModel, act: Actions, p: String, home: PanelBox, 
                     val start = cur
                     val first = awaitTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() } ?: return@awaitEachGesture
                     var acc = (first.position - down.position) / density
-                    moveTo = moveBox(start, acc.x, acc.y, others, s.areaW, s.areaH, !s.rightHand)
+                    moveTo = moveBox(start, acc.x, acc.y, others, s.areaW, s.roomH, !s.rightHand)
                     drag(first.id) { ch ->
                         acc += ch.positionChange() / density; ch.consume()
-                        moveTo = moveBox(start, acc.x, acc.y, others, s.areaW, s.areaH, !s.rightHand)
+                        moveTo = moveBox(start, acc.x, acc.y, others, s.areaW, s.roomH, !s.rightHand)
                     }
                     moveTo?.let { commit(it.copy(h = tall)) }
                     moveTo = null
@@ -317,7 +317,7 @@ private fun FloatingPanel(m: AppModel, act: Actions, p: String, home: PanelBox, 
         }
         if (!fold) ResizeBar(p) { handle, dx, dy, end ->
             val st = resizeFrom[0] ?: cur.also { resizeFrom[0] = it; s.raise(p) }
-            val n = resizeBox(st, dx, dy, handle, others, s.areaW, s.areaH, !s.rightHand, minPanelH(p))
+            val n = resizeBox(st, dx, dy, handle, others, s.areaW, s.roomH, !s.rightHand, minPanelH(p))
             if (end) { commit(n); sizeTo = null; resizeFrom[0] = null } else sizeTo = n
         }
     }
