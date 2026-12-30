@@ -2,6 +2,7 @@ package io.github.arcangel221001wq.trazo
 
 import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.PorterDuff
@@ -59,13 +60,26 @@ internal fun Store.readTrazo(f: File, head: JSONObject): FromFile {
     val k = min(1f, rt.get { it.maxSide }.toFloat() / max(w0, h0))
     val w = max(1, (w0 * k).roundToInt()); val h = max(1, (h0 * k).roundToInt())
     val damaged = LinkedHashSet<String>()
+    val anim = head.optJSONObject("anim")
+    val strip = AnimJson.strip(anim)
+    // las pistas de la animación: cuál es la capa de cada una y lo que tiene en los otros cuadros
+    val tracks = HashMap<Int, Pair<Int, String>>()
+    val cels = HashMap<Int, HashMap<Int, Cel>>()
     loading {
         rt.get { e ->
             e.beginDoc(w, h, head.optDouble("dpi", 72.0).toFloat(), Store.parseHex(head.optString("paper"), 0xFFFFFF), head.optBoolean("paperOn", true),
                 head.optString("name", "Sin título").take(60), newId())
+            strip?.let { e.loadFrames(it.holds, anim!!.optInt("cur"), it.fps, it.loop) }
         }
         try {
-            TrazoFile.layers(f) { o ->
+            TrazoFile.read(f, cel@{ o ->
+                if (strip == null) return@cel
+                val t = o.optInt("t", -1)
+                val c = readCel(o)
+                if (c == null) { damaged += tracks[t]?.second ?: "Animación"; return@cel }
+                val placed = if (k == 1f) c else Cel(c.box, c.place.scaled(w.toFloat() / w0, h.toFloat() / h0))
+                for (i in AnimJson.frames(o)) cels.getOrPut(t) { HashMap() }[i] = placed
+            }) { o ->
                 // cada imagen se lee y pasa a la GPU antes de leer la siguiente
                 fun pixels(url: String?) = TrazoFile.decodeDataUrl(url, w, h)?.let { bm -> Images.pixels(bm, w, h).also { bm.recycle() } }
                 val name = o.optString("name", "Capa").take(60)
@@ -78,13 +92,32 @@ internal fun Store.readTrazo(f: File, head: JSONObject): FromFile {
                 val ll = LoadedLayer(name, o.optDouble("op", 1.0).toFloat(), o.optBoolean("vis", true), Blend.of(o.optString("blend")), o.optBoolean("lock"),
                     o.optBoolean("clip"), px, if (m != null) mask ?: Images.solid(w, h) else null, m?.optBoolean("on", true) ?: true,
                     // achicado, el texto y la escena 3D ya no coinciden con sus medidas
-                    extra, o.optBoolean("locked"), source.takeIf { k == 1f })
-                rt.get { e -> e.appendLayer(ll) }
+                    extra, o.optBoolean("locked"), source.takeIf { k == 1f }, if (strip != null && o.has("track")) emptyMap() else null, o.optBoolean("video"))
+                val id = rt.get { e -> e.appendLayer(ll); e.doc.layers.last().id }
+                if (ll.cels != null) tracks[o.optInt("track")] = id to name
             }
         } catch (x: IOException) { throw Problem(NOT_A_PROJECT, x) } catch (x: IllegalStateException) { throw Problem(NOT_A_PROJECT, x) }
-        rt.get { e -> e.finishDoc(head.optInt("cur", 0)) }
+        rt.get { e ->
+            for ((t, m) in cels) tracks[t]?.let { e.loadCels(it.first, m) }
+            e.finishDoc(head.optInt("cur", 0))
+        }
     }
     return FromFile(damaged.toList(), k < 1f)
+}
+
+/** Lo de un cuadro que está en un .trazo: su imagen pasa tal cual a un archivo. null si no se puede leer. */
+private fun Store.readCel(o: JSONObject): Cel? {
+    val url = o.optString("png")
+    val s = TrazoFile.openDataUrl(url) ?: return null
+    val f = cels.fresh(if (url.startsWith("data:image/jpeg")) "jpg" else "png")
+    try { s.use { i -> disk.create(f) { i.copyTo(it, 1 shl 16) } } }
+    // el texto no es base64
+    catch (x: IllegalArgumentException) { return null } catch (x: IOException) { if (noSpace(x)) throw x; return null }
+    val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(f.path, b)
+    val p = if (b.outWidth in 1..Store.MAX_IMAGE && b.outHeight in 1..Store.MAX_IMAGE) AnimJson.place(o, b.outWidth, b.outHeight) else null
+    if (p == null) { f.delete(); return null }
+    return Cel(cels.adopt(f, b.outWidth, b.outHeight), p, Web.split(o).first)
 }
 
 private const val NOT_A_PROJECT = "Ese archivo no es un proyecto de Trazo válido"
@@ -137,20 +170,35 @@ private fun Store.addLayer(w: Int, h: Int, name: String, px: ByteBuffer) = rt.ge
 
 // ---------- salir ----------
 
-/** Una capa para exportar: cuál es y cómo estaba al empezar. */
-private class Out(val id: Int, val info: LayerInfo, val hasMask: Boolean, val json: JSONObject)
+/** Una capa para exportar: cuál es y cómo estaba al empezar. [cels]: lo que tiene en cada cuadro (por su lugar), si es animada. */
+private class Out(val id: Int, val info: LayerInfo, val hasMask: Boolean, val json: JSONObject, val cels: Map<Int, Cel>?)
 
 /** Lo que se exporta es un dibujo entero en un momento: si cambia la lista de capas mientras se leen, se para. */
 private class Sheet(e: Engine) {
     val doc = e.also { check(it.ready) { "no hay un dibujo abierto" } }.doc
     private val epoch = doc.epoch
     val w = doc.w; val h = doc.h; val dpi = doc.dpi; val paper = doc.paper.takeIf { doc.paperOn }
-    val head = Store.headOf(doc)
-    val layers = doc.layers.zip(e.info().layers).map { (l, i) -> Out(l.id, i, l.mask != null, layerJson(l)) }
+    val anim = doc.anim
+    val head = Store.headOf(doc).also { h -> anim?.let { a -> h.put("anim", AnimJson.strip(a).put("cur", a.at)) } }
+    val layers = doc.layers.zip(e.info().layers).map { (l, i) ->
+        Out(l.id, i, l.mask != null, layerJson(l), e.celsOf(l)?.let { m -> anim!!.frames.withIndex().mapNotNull { (n, f) -> m[f.id]?.let { n to it } }.toMap() })
+    }
 
     fun layer(e: Engine, o: Out): Layer {
         if (e.doc !== doc || doc.epoch != epoch) throw Problem("El dibujo cambió mientras se exportaba: vuelve a intentarlo")
         return doc.layer(o.id) ?: throw IllegalStateException("falta la capa ${o.id}")
+    }
+
+    /** Lo que tenía una capa (en una animación, en el cuadro que se veía al empezar). */
+    fun pixels(e: Engine, o: Out): ByteBuffer { val l = layer(e, o); return if (o.cels == null) l.tex.read() else e.readCel(o.cels[anim!!.at]) }
+
+    /** Lo de los otros cuadros, cada imagen una vez aunque esté en varios. */
+    fun cels(): Sequence<TrazoFile.Cel>? = if (anim == null) null else layers.asSequence().filter { it.cels != null }.flatMap { o ->
+        o.cels!!.entries.filter { it.key != anim.at }.groupBy({ it.value }, { it.key }).asSequence().map { (c, at) ->
+            val b = c.box as CelFiles.CelFile
+            TrazoFile.Cel(JSONObject().put("t", o.id).also { j -> AnimJson.cel(at, c, b.w, b.h).let { x -> for (k in x.keys()) j.put(k, x.get(k)) } },
+                if (b.jpeg) "image/jpeg" else "image/png", b::copyTo)
+        }
     }
 
     /** Los datos de una capa como los escribe la versión completa. */
@@ -159,6 +207,8 @@ private class Sheet(e: Engine) {
             .put("blend", l.blend.key).put("lock", l.lockAlpha).put("clip", l.clip)
             .put("em", false).put("text", JSONObject.NULL).put("fx", JSONObject.NULL).put("d3", JSONObject.NULL)
         if (l.locked) o.put("locked", true)
+        if (l.animated) o.put("track", l.id)
+        if (l.video) o.put("video", true)
         Web.join(l.source, l.extra)?.let { x -> for (k in x.keys()) o.put(k, x.get(k)) }
         return o.put("mask", if (l.mask != null) JSONObject().put("a", JSONObject.NULL).put("on", l.maskOn) else JSONObject.NULL)
     }
@@ -193,9 +243,9 @@ internal fun Store.writeTrazo(f: File, r: Store.Ready) {
 }
 
 private fun Store.write(f: File, s: Sheet) {
-    TrazoFile.write(FileOutputStream(f), s.head, s.layers.size, s.w, s.h) { i ->
+    TrazoFile.write(FileOutputStream(f), s.head, s.layers.size, s.w, s.h, s.cels()) { i ->
         val o = s.layers[i]
-        rt.get { e -> val l = s.layer(e, o); TrazoFile.Layer(o.json, l.tex.read(), l.mask?.read()) }
+        rt.get { e -> TrazoFile.Layer(o.json, s.pixels(e, o), s.layer(e, o).mask?.read()) }
     }
 }
 
@@ -205,7 +255,7 @@ fun Store.exportPsd(out: () -> OutputStream) = deliver("psd.tmp", out) { f ->
     val layers = ArrayList<PsdLayer>()
     if (s.paper != null) layers += PsdLayer("Color de fondo", 1f, true, Blend.NORMAL, false, false, solid = s.paper)
     for (o in s.layers) layers += PsdLayer(o.info.name, o.info.opacity, o.info.visible, o.info.blend, o.info.clip, o.info.lockAlpha,
-        pixels = { rt.get { e -> s.layer(e, o).tex.read() } },
+        pixels = { rt.get { e -> s.pixels(e, o) } },
         mask = if (o.hasMask) ({ rt.get { e -> s.layer(e, o).mask?.read() } }) else null, maskOn = o.info.maskOn)
     val channels = File(ctx.cacheDir, "psd-canales.tmp")
     try {

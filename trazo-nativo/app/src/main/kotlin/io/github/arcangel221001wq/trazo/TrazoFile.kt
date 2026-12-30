@@ -24,13 +24,18 @@ import java.nio.ByteBuffer
  * El formato .trazo (el mismo de la versión completa): un JSON con los datos del dibujo y sus capas, cada una con su
  * imagen como «data:image/png;base64,…». Se lee y se escribe por partes, capa por capa: un proyecto puede pesar lo que
  * sea sin tener que caber entero en la memoria.
+ *
+ * En una animación, los datos llevan «anim» (los cuadros y la velocidad), las capas que cambian llevan su número de pista
+ * («track») y la imagen del cuadro que se estaba viendo, y después de las capas va «cels»: lo de los otros cuadros, cada
+ * imagen con su pista («t»), sus cuadros («f») y su lugar en el lienzo. Una versión sin animación abre ese cuadro, como un
+ * dibujo cualquiera, y guarda lo demás sin tocarlo.
  */
 internal object TrazoFile {
     private fun reader(f: File) = JsonReader(InputStreamReader(BufferedInputStream(FileInputStream(f), 1 shl 16), Charsets.UTF_8))
 
     /**
-     * Los datos del dibujo (todo menos las capas, y sin objetos ni listas). null si no es un .trazo: le falta «app»:
-     * «trazo» o la lista de capas. Las capas no se leen: se saltan.
+     * Los datos del dibujo (todo menos las capas, y sin objetos ni listas, salvo «anim»). null si no es un .trazo: le falta
+     * «app»: «trazo» o la lista de capas. Las capas no se leen: se saltan.
      */
     fun head(f: File): JSONObject? {
         val head = JSONObject()
@@ -41,6 +46,7 @@ internal object TrazoFile {
                 val k = r.nextName()
                 when {
                     k == "layers" -> { hasLayers = r.peek() == JsonToken.BEGIN_ARRAY; r.skipValue() }
+                    k == "anim" -> head.put(k, readJson(r))
                     r.peek() == JsonToken.BEGIN_OBJECT || r.peek() == JsonToken.BEGIN_ARRAY -> r.skipValue()
                     else -> head.put(k, readJson(r))
                 }
@@ -49,12 +55,16 @@ internal object TrazoFile {
         return head.takeIf { it.optString("app") == "trazo" && hasLayers }
     }
 
-    /** Cada capa del archivo, de a una y en orden (lo que no es un objeto se salta). */
-    fun layers(f: File, each: (JSONObject) -> Unit) {
+    /**
+     * Cada capa del archivo ([layer]) y cada imagen de los otros cuadros de la animación ([cel]), de a una y en orden (lo que no
+     * es un objeto se salta).
+     */
+    fun read(f: File, cel: (JSONObject) -> Unit = {}, layer: (JSONObject) -> Unit) {
         reader(f).use { r ->
             r.beginObject()
             while (r.hasNext()) {
-                if (r.nextName() != "layers") { r.skipValue(); continue }
+                val each = when (r.nextName()) { "layers" -> layer; "cels" -> cel; else -> null }
+                if (each == null || r.peek() != JsonToken.BEGIN_ARRAY) { r.skipValue(); continue }
                 r.beginArray()
                 while (r.hasNext()) (readJson(r) as? JSONObject)?.let(each)
                 r.endArray()
@@ -82,12 +92,15 @@ internal object TrazoFile {
 
     /** Una capa para escribir: sus datos (con «mask» si tiene máscara), su imagen y la de su máscara. */
     class Layer(val json: JSONObject, val px: ByteBuffer, val mask: ByteBuffer?)
+    /** Lo de un cuadro, para escribir: sus datos y su imagen, que ya está en un archivo. */
+    class Cel(val json: JSONObject, val type: String, val copy: (OutputStream) -> Unit)
 
     /**
-     * Escribe un .trazo en [out] (y lo cierra): [head] (los datos del dibujo) y [count] capas de [w]×[h], que [layer] va
-     * dando de a una (null: esa ya no está). Cada imagen va directo al archivo, sin armar el texto en la memoria.
+     * Escribe un .trazo en [out] (y lo cierra): [head] (los datos del dibujo), [count] capas de [w]×[h], que [layer] va
+     * dando de a una (null: esa ya no está), y en una animación, [cels]. Cada imagen va directo al archivo, sin armar el
+     * texto en la memoria.
      */
-    fun write(out: OutputStream, head: JSONObject, count: Int, w: Int, h: Int, layer: (Int) -> Layer?) {
+    fun write(out: OutputStream, head: JSONObject, count: Int, w: Int, h: Int, cels: Sequence<Cel>? = null, layer: (Int) -> Layer?) {
         BufferedOutputStream(out, 1 shl 16).use { o ->
             fun raw(t: String) = o.write(t.toByteArray(Charsets.UTF_8))
             // un objeto JSON sin su «}» final, para seguir agregándole campos
@@ -113,22 +126,44 @@ internal object TrazoFile {
                 }
                 raw("}")
             }
-            raw("]}")
+            raw("]")
+            if (cels != null) {
+                raw(",\"cels\":[")
+                cels.forEachIndexed { i, c ->
+                    if (i > 0) raw(",")
+                    open(c.json); raw("\"png\":\""); writeDataUrl(o, c.type, c.copy); raw("\"}")
+                }
+                raw("]")
+            }
+            raw("}")
         }
     }
 
     /** La imagen como «data:image/png;base64,…», escrita directo en [o]. */
-    fun writePngDataUrl(o: OutputStream, px: ByteBuffer, w: Int, h: Int) {
+    fun writePngDataUrl(o: OutputStream, px: ByteBuffer, w: Int, h: Int) = writeDataUrl(o, "image/png") {
         val bm = Images.bitmap(px, w, h)
-        o.write("data:image/png;base64,".toByteArray())
+        val ok = bm.compress(Bitmap.CompressFormat.PNG, 100, it)
+        bm.recycle()
+        if (!ok) throw IOException("no se pudo escribir la imagen de una capa")
+    }
+
+    /** Lo que escribe [image], como «data:[type];base64,…». */
+    private fun writeDataUrl(o: OutputStream, type: String, image: (OutputStream) -> Unit) {
+        o.write("data:$type;base64,".toByteArray())
         // el base64 se cierra (escribe su final) sin cerrar el archivo
         val keep = object : FilterOutputStream(o) {
             override fun write(b: ByteArray, off: Int, len: Int) = out.write(b, off, len)
             override fun close() = flush()
         }
-        val ok = Base64OutputStream(keep, Base64.NO_WRAP).use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bm.recycle()
-        if (!ok) throw IOException("no se pudo escribir la imagen de una capa")
+        Base64OutputStream(keep, Base64.NO_WRAP).use(image)
+    }
+
+    /** Lo que hay dentro de un «data:image/…;base64,…», sin copiar el texto. null si no es una imagen. */
+    fun openDataUrl(url: String?): InputStream? {
+        if (url == null || !url.startsWith("data:image/")) return null
+        val comma = url.indexOf(',')
+        if (comma < 0 || !url.substring(0, comma).endsWith(";base64")) return null
+        return Base64InputStream(TextBytes(url, comma + 1), Base64.DEFAULT)
     }
 
     /**
@@ -136,10 +171,8 @@ internal object TrazoFile {
      * que [w]×[h], se achica al leerla (queda de al menos ese tamaño). null si no es una imagen.
      */
     fun decodeDataUrl(url: String?, w: Int, h: Int): Bitmap? {
-        if (url == null || !url.startsWith("data:image/")) return null
-        val comma = url.indexOf(',')
-        if (comma < 0 || !url.substring(0, comma).endsWith(";base64")) return null
-        fun stream() = Base64InputStream(TextBytes(url, comma + 1), Base64.DEFAULT)
+        openDataUrl(url)?.close() ?: return null
+        fun stream() = openDataUrl(url)!!
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         stream().use { BitmapFactory.decodeStream(it, null, o) }
         if (o.outWidth <= 0 || o.outHeight <= 0) return null

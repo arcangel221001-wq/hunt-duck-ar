@@ -45,8 +45,8 @@ internal class Pass(val id: String, val marks: List<String>) {
 
 /**
  * Un resumen de lo que tiene un dibujo guardado ([doc], su doc.json): cambia con cualquier cambio del dibujo. La vista, la capa
- * activa, las fechas y los números de las capas (cambian al volver a abrirlo) no cuentan. Los píxeles, sí: una capa que cambia pasa
- * a otro archivo.
+ * activa, el cuadro que se está viendo, las fechas y los números de las capas (cambian al volver a abrirlo) no cuentan. Los píxeles,
+ * sí: una capa que cambia pasa a otro archivo.
  */
 internal fun contentSum(doc: JSONObject): String {
     val out = StringBuilder()
@@ -67,6 +67,6 @@ internal fun contentSum(doc: JSONObject): String {
         }
     }
     // (escrito y vuelto a leer: así da lo mismo desde el disco que recién armado)
-    add(JSONObject(doc.toString()), setOf("updated", "view", "cur", Pass.KEY, Pass.SUM))
+    add(JSONObject(doc.toString()), setOf("updated", "view", "cur", Store.FRAME, Pass.KEY, Pass.SUM))
     return MessageDigest.getInstance("SHA-256").digest(out.toString().toByteArray()).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }.take(32)
 }

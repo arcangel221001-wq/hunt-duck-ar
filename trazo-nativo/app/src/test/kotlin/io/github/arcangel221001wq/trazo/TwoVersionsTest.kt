@@ -52,22 +52,15 @@ class TwoVersionsTest {
 
     // ---------- el formato .trazo, por partes ----------
 
-    /**
-     * Un patrón distinto por capa: opaco, con la primera fila y columna transparentes. Se arma con colores ARGB y se
-     * copian los bytes tal cual los guarda Android (en la tableta, RGBA como los lee la GPU; en la JVM, en otro orden).
-     */
+    /** Un patrón distinto por capa: opaco, con la primera fila y columna transparentes. */
     private fun pattern(w: Int, h: Int, seed: Int): ByteBuffer {
         val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         for (y in 1 until h) for (x in 1 until w)
             bm.setPixel(x, y, android.graphics.Color.argb(255, (x * 7 + seed * 40) and 255, (y * 5 + seed * 13) and 255, (x + y + seed) and 255))
-        val b = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        bm.copyPixelsToBuffer(b); b.position(0); bm.recycle()
-        return b
+        return Images.pixels(bm, w, h).also { bm.recycle() }
     }
 
-    private fun pixels(bm: Bitmap): ByteArray {
-        val b = ByteBuffer.allocate(bm.width * bm.height * 4); bm.copyPixelsToBuffer(b); return b.array()
-    }
+    private fun pixels(bm: Bitmap): ByteArray = bytes(Images.pixels(bm, bm.width, bm.height))
 
     private fun bytes(b: ByteBuffer): ByteArray { val a = ByteArray(b.capacity()); b.position(0); b.get(a); b.position(0); return a }
 
@@ -90,7 +83,7 @@ class TwoVersionsTest {
         assertEquals("Prueba «ñ»", back.getString("name"))
         assertEquals(w, back.getInt("w")); assertEquals(300.0, back.getDouble("dpi"), 0.0); assertEquals("trazo", back.getString("app"))
         val read = ArrayList<JSONObject>()
-        TrazoFile.layers(f) { read += it }
+        TrazoFile.read(f) { read += it }
         assertEquals(3, read.size)
         assertEquals("Tinta \"1\" «ñ»", read[1].getString("name")); assertEquals("multiply", read[1].getString("blend"))
         assertFalse(read[1].getJSONObject("mask").getBoolean("on"))
@@ -114,7 +107,7 @@ class TwoVersionsTest {
         val f = File(app.cacheDir, "capas.trazo")
         TrazoFile.write(f.outputStream(), head(8, 8), n, 8, 8) { i -> TrazoFile.Layer(JSONObject().put("name", "Capa $i"), pattern(8, 8, i), null) }
         var count = 0; var last = ""
-        TrazoFile.layers(f) { count++; last = it.getString("name") }
+        TrazoFile.read(f) { count++; last = it.getString("name") }
         assertEquals(n, count); assertEquals("Capa ${n - 1}", last)
     }
 
@@ -140,7 +133,7 @@ class TwoVersionsTest {
         assertEquals("De la completa", h.getString("name"))
         val w = h.getInt("w"); val hh = h.getInt("h")
         val read = ArrayList<JSONObject>()
-        TrazoFile.layers(f) { read += it }
+        TrazoFile.read(f) { read += it }
         assertEquals(listOf("Fondo", "Rojo"), read.map { it.getString("name") })
         val red = TrazoFile.decodeDataUrl(read[1].getString("png"), w, hh)!!
         assertEquals(0xFFFF0000.toInt(), red.getPixel(w / 2, hh / 2))

@@ -3,6 +3,7 @@ package io.github.arcangel221001wq.trazo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
@@ -19,8 +20,23 @@ import kotlin.math.roundToInt
 object Images {
     fun buffer(w: Int, h: Int): ByteBuffer = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
 
-    fun bitmap(px: ByteBuffer, w: Int, h: Int): Bitmap =
-        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { px.position(0); it.copyPixelsFromBuffer(px); px.position(0) }
+    /** Las tabletas guardan los colores de un Bitmap en RGBA; el simulador donde se prueba la app, en BGRA. */
+    private val bgra by lazy {
+        val b = buffer(1, 1)
+        Bitmap.createBitmap(intArrayOf(Color.RED), 1, 1, Bitmap.Config.ARGB_8888).copyPixelsToBuffer(b)
+        b.get(0).toInt() == 0
+    }
+    private fun swap(px: ByteBuffer) { for (i in 0 until px.limit() step 4) { val r = px.get(i); px.put(i, px.get(i + 2)); px.put(i + 2, r) } }
+
+    fun bitmap(px: ByteBuffer, w: Int, h: Int): Bitmap {
+        val bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        px.position(0)
+        if (bgra) swap(px)
+        bm.copyPixelsFromBuffer(px)
+        px.position(0)
+        if (bgra) swap(px)
+        return bm
+    }
 
     /** Los píxeles de [src] estirada a [w] × [h]; con [fit], sin deformarla: al centro, y achicada solo si no entra. */
     fun pixels(src: Bitmap, w: Int, h: Int, fit: Boolean = false): ByteBuffer {
@@ -37,6 +53,7 @@ object Images {
         val px = buffer(w, h)
         bm.copyPixelsToBuffer(px)
         px.position(0)
+        if (bgra) swap(px)
         if (bm !== src) bm.recycle()
         return px
     }

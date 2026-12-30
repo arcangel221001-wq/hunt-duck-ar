@@ -16,12 +16,12 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/** Un dibujo de la galería. */
-data class DrawingMeta(val id: String, val name: String, val w: Int, val h: Int, val updated: Long, val thumb: File?)
+/** Un dibujo de la galería. [frames]: cuántos cuadros tiene, si es una animación (si no, 0). */
+data class DrawingMeta(val id: String, val name: String, val w: Int, val h: Int, val updated: Long, val thumb: File?, val frames: Int = 0)
 
 /**
  * Los dibujos en la memoria de la app: una carpeta por dibujo con doc.json, los píxeles de cada capa (RGBA premultiplicado y
- * comprimido) y una miniatura.
+ * comprimido) y una miniatura. En una animación, las capas que cambian tienen una imagen por cuadro ([CelFiles]).
  *
  * Los archivos de las capas nunca se escriben encima: una capa que cambió va a un archivo nuevo, y recién cuando todos están
  * enteros en el disco se reemplaza doc.json, que dice cuáles valen. Así, si algo falla o la app se cierra a la mitad, el dibujo
@@ -31,6 +31,8 @@ data class DrawingMeta(val id: String, val name: String, val w: Int, val h: Int,
  */
 class Store(internal val ctx: Context, internal val rt: RenderThread, internal val disk: Disk = Disk()) {
     val root = File(ctx.filesDir, "drawings").also { it.mkdirs() }
+    /** Los cuadros de la animación abierta. */
+    internal val cels = CelFiles(ctx, disk)
 
     /** Un solo hilo de disco: los guardados no se pisan. (Si pasa un rato sin nada que hacer, el hilo se va.) */
     val io: ExecutorService = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
@@ -56,17 +58,27 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
     /** Los archivos de capas que nombra un doc.json. */
     private fun filesOf(j: JSONObject): Set<String> {
         val out = HashSet<String>()
+        fun add(o: JSONObject?) { o?.optString("file")?.takeIf { it.isNotEmpty() }?.let(out::add) }
         val a = j.optJSONArray("layers") ?: return out
         for (i in 0 until a.length()) {
             val l = a.optJSONObject(i) ?: continue
-            for (o in listOf(l, l.optJSONObject("mask"))) o?.optString("file")?.takeIf { it.isNotEmpty() }?.let(out::add)
+            add(l); add(l.optJSONObject("mask"))
+            l.optJSONArray("cels")?.let { c -> for (k in 0 until c.length()) add(c.optJSONObject(k)) }
         }
         return out
     }
 
+    /** Borra de la carpeta de un dibujo lo que su doc.json ([j]) no nombra, menos lo que todavía haga falta. */
+    private fun tidy(dir: File, j: JSONObject, needed: (String) -> Boolean = { false }) {
+        // (si se cortó al reemplazar doc.json, el bueno puede ser el otro)
+        val keep = filesOf(j) + DOC + (DOC + Disk.TMP) + THUMB
+        dir.listFiles()?.forEach { if (it.name !in keep && !needed(it.name)) it.delete() }
+    }
+
     fun list(): List<DrawingMeta> = (root.listFiles() ?: if (root.exists()) throw IOException("no se pudo leer $root") else emptyArray()).mapNotNull { d ->
         val j = readDoc(d) ?: return@mapNotNull null
-        DrawingMeta(d.name, j.optString("name", "Sin título"), j.optInt("w"), j.optInt("h"), j.optLong("updated"), File(d, THUMB).takeIf { it.exists() })
+        DrawingMeta(d.name, j.optString("name", "Sin título"), j.optInt("w"), j.optInt("h"), j.optLong("updated"), File(d, THUMB).takeIf { it.exists() },
+            AnimJson.strip(j.optJSONObject("anim"))?.holds?.size ?: 0)
     }.sortedByDescending { it.updated }
 
     fun delete(id: String) {
@@ -115,7 +127,8 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
 
     /** El documento en un momento (se arma en el hilo de dibujo, en un instante). */
     private class Snapshot(e: Engine) {
-        class L(val id: Int, val version: Long, val source: String?, val maskVersion: Long?, val json: JSONObject)
+        /** [cels]: lo que tiene en cada cuadro (por su lugar), si es animada. */
+        class L(val id: Int, val version: Long, val source: String?, val maskVersion: Long?, val json: JSONObject, val cels: List<Pair<Int, Cel>>?)
         val doc = e.doc
         private val epoch = doc.epoch
         val json: JSONObject = headOf(doc).put("native", 1).put("view", e.view.saved().let { v ->
@@ -123,17 +136,22 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
             JSONObject().put("s", v.s.toDouble()).put("r", v.r.toDouble()).put("f", v.f.toDouble())
                 .put("cx", v.cx.toDouble()).put("cy", v.cy.toDouble()).put("fit", v.fitted)
         })
+        private val anim = doc.anim?.also { json.put("anim", AnimJson.strip(it)).put(FRAME, it.at) }
         val layers = doc.layers.map { l ->
+            val cels = e.celsOf(l)?.let { m -> anim!!.frames.mapIndexedNotNull { i, f -> m[f.id]?.let { i to it } } }
             val j = JSONObject().put("id", l.id).put("name", l.name).put("op", l.opacity.toDouble()).put("vis", l.visible).put("blend", l.blend.key)
                 .put("lock", l.lockAlpha).put("clip", l.clip)
             if (l.locked) j.put("locked", true)
+            if (l.video) j.put("video", true)
             if (l.mask != null) j.put("mask", JSONObject().put("on", l.maskOn))
             val now = e.look(l)
-            Web.join(now.source, l.extra)?.let { j.put("extra", it.toString()) }
-            L(l.id, now.version, now.source, if (l.mask != null) l.maskVersion else null, j)
+            // en una animada, de dónde salen los píxeles va con cada cuadro
+            Web.join(now.source.takeIf { cels == null }, l.extra)?.let { j.put("extra", it.toString()) }
+            L(l.id, now.version, now.source, if (l.mask != null) l.maskVersion else null, j, cels)
         }
-        /** Dos momentos con el mismo texto tienen el mismo dibujo (la vista no cuenta). */
-        val content = listOf(doc.name, doc.dpi, doc.paper, doc.paperOn, doc.cur).toString() + layers.map { listOf(it.version, it.maskVersion, it.json) }
+        /** Dos momentos con el mismo texto tienen el mismo dibujo (la vista, y cuál de los cuadros se está viendo, no cuentan). */
+        val content = listOf(doc.name, doc.dpi, doc.paper, doc.paperOn, doc.cur, json.opt("anim")).toString() +
+            layers.map { l -> listOf(l.cels?.map { (i, c) -> "$i:${c.version}" } ?: l.version, l.maskVersion, l.json) }
         fun check(e: Engine) { if (e.doc !== doc || doc.epoch != epoch) throw Changed() }
     }
 
@@ -162,7 +180,12 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         repeat(20) {
             rt.get { it.finishPending() }
             val s = saved(gentle)
-            if (rt.get { e -> (s == null || e.doc !== s.doc || !e.ready || Snapshot(e).content == s.content).also { if (it) e.closeDoc() } }) { opened = null; return }
+            if (rt.get { e -> (s == null || e.doc !== s.doc || !e.ready || Snapshot(e).content == s.content).also { if (it) e.closeDoc() } }) {
+                forget()
+                // los cuadros que solo hacían falta para deshacer
+                if (s != null) runCatching { tidy(dir(s.doc.id), s.json) }
+                return
+            }
         }
         throw IOException("el dibujo no deja de cambiar")
     }
@@ -172,17 +195,27 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("no se pudo crear $dir")
         val on = opened?.takeIf { it.doc === s.doc } ?: OnDisk(s.doc).also { opened = it }
         // 1) las capas que cambiaron, en archivos nuevos
+        var moved = false
         for (l in s.layers) {
             val f = on.layers.getOrPut(l.id) { LayerFiles() }
-            if (f.px?.version != l.version) f.px = store(dir, "L${l.id}", s, l.id, gentle) { e, x ->
+            if (l.cels != null) {
+                f.px = null
+                // el mismo contenido puede estar en varios cuadros: va una sola vez
+                l.json.put("cels", JSONArray(l.cels.groupBy({ it.second }, { it.first }).map { (c, at) ->
+                    val b = c.box as CelFiles.CelFile
+                    if (b.into(dir)) moved = true
+                    AnimJson.cel(at, c, b.w, b.h).put("file", b.name).put("iw", b.w).put("ih", b.h)
+                }))
+            } else if (f.px?.version != l.version) f.px = store(dir, "L${l.id}", s, l.id, gentle) { e, x ->
                 // el texto o la escena 3D se anotaron para otros píxeles
                 e.look(x).also { if (it.source != l.source) throw Changed() }.let { it.tex to it.version }
             }
             if (l.maskVersion != null && f.mask?.version != l.maskVersion)
                 f.mask = store(dir, "M${l.id}", s, l.id, gentle) { _, x -> (x.mask ?: throw Changed()) to x.maskVersion }
-            l.json.put("file", f.px!!.file)
+            f.px?.let { l.json.put("file", it.file) }
             if (l.maskVersion != null) l.json.getJSONObject("mask").put("file", f.mask!!.file)
         }
+        if (moved) disk.syncFolder(dir)
         val thumb = runCatching { thumb(s, gentle) }.getOrNull()
         // 2) doc.json, que desde ahora nombra a los nuevos
         s.json.put("updated", System.currentTimeMillis()).put("layers", JSONArray(s.layers.map { it.json }))
@@ -192,8 +225,7 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         on.arrived = null
         // 3) ya está guardado: lo que sigue puede fallar sin que se pierda nada
         if (thumb != null) runCatching { disk.replace(File(dir, THUMB)) { thumb.compress(Bitmap.CompressFormat.PNG, 100, it) }; thumb.recycle() }
-        val keep = filesOf(s.json) + DOC + THUMB
-        dir.listFiles()?.forEach { if (it.name !in keep) it.delete() }
+        tidy(dir, s.json, cels::uses)
         // las capas que ya no están (se borraron) también perdieron sus archivos: si vuelven al deshacer, se escriben otra vez
         val ids = s.layers.associateBy { it.id }
         on.layers.keys.retainAll(ids.keys)
@@ -259,10 +291,15 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         val side = rt.get { it.maxSide }
         if (maxOf(w, h) > side) throw Problem("Ese dibujo mide $w × $h px, y la GPU de esta tableta llega a $side px por lado")
         val damaged = ArrayList<String>()
+        val strip = AnimJson.strip(j.optJSONObject("anim"))
+        // lo de un dibujo que no se llegó a cerrar bien
+        forget()
+        runCatching { tidy(dir, j) }
         loading {
             val doc = rt.get { e ->
                 e.beginDoc(w, h, j.optDouble("dpi", 72.0).toFloat(), parseHex(j.optString("paper"), 0xFFFFFF), j.optBoolean("paperOn", true),
                     j.optString("name", "Sin título"), id, j.optLong("created", System.currentTimeMillis()))
+                strip?.let { e.loadFrames(it.holds, j.optInt(FRAME), it.fps, it.loop) }
                 e.doc
             }
             val on = OnDisk(doc)
@@ -282,13 +319,14 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
                     if (!disk.readPixels(file, to)) whole = false
                     return Stored(file.name, 0L)
                 }
-                f.px = load(o, px)
+                val frames = o.optJSONArray("cels")?.takeIf { strip != null }?.let { a -> celsIn(dir, a) { whole = false } }
+                if (frames == null) f.px = load(o, px)
                 if (m != null) f.mask = load(m, mpx)
                 val (source, extra) = Web.split(o.optString("extra").takeIf { it.isNotEmpty() }?.let { runCatching { JSONObject(it) }.getOrNull() })
                 val name = o.optString("name", "Capa")
                 val ll = LoadedLayer(name, o.optDouble("op", 1.0).toFloat(), o.optBoolean("vis", true), Blend.of(o.optString("blend")), o.optBoolean("lock"),
                     o.optBoolean("clip"), px.takeIf { f.px != null }, if (m == null) null else if (f.mask != null) mpx else Images.solid(w, h),
-                    m?.optBoolean("on", true) ?: true, extra, o.optBoolean("locked"), source)
+                    m?.optBoolean("on", true) ?: true, extra, o.optBoolean("locked"), source, frames, o.optBoolean("video"))
                 val l = rt.get { e -> e.appendLayer(ll); e.doc.layers.last().let { Triple(it.id, it.version, it.maskVersion) } }
                 on.layers[l.first] = LayerFiles(f.px?.let { Stored(it.file, l.second) }, f.mask?.let { Stored(it.file, l.third) })
                 if (!whole) damaged += name
@@ -299,6 +337,20 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
             opened = on
         }
         return damaged
+    }
+
+    /** Lo que tiene una capa animada en cada cuadro, sin leer las imágenes todavía. Las que falten se dicen en [lost]. */
+    private fun celsIn(dir: File, a: JSONArray, lost: () -> Unit): Map<Int, Cel> {
+        val out = HashMap<Int, Cel>()
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val f = File(dir, o.optString("file")); val iw = o.optInt("iw"); val ih = o.optInt("ih")
+            val p = if (iw in 1..MAX_IMAGE && ih in 1..MAX_IMAGE) AnimJson.place(o, iw, ih) else null
+            if (p == null || !f.isFile) { lost(); continue }
+            val c = Cel(cels.adopt(f, iw, ih), p, Web.split(o).first)
+            for (k in AnimJson.frames(o)) out[k] = c
+        }
+        return out
     }
 
     /** La vista con que se dejó el dibujo. */
@@ -312,7 +364,10 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         try { f() } catch (t: Throwable) { runCatching { rt.get { it.closeDoc() } }; throw t }
 
     /** Cierra el documento abierto (al volver a la galería: la GPU queda libre y nada lo puede volver a guardar). */
-    fun close() { opened = null; rt.get { it.closeDoc() } }
+    fun close() { rt.get { it.closeDoc() }; forget() }
+
+    /** Ya no hay ningún documento abierto. */
+    private fun forget() { opened = null; cels.clear() }
 
     // ---------- el mismo dibujo en las dos versiones (ver [Pass]) ----------
 
@@ -402,6 +457,10 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
         private const val THUMB = "thumb.png"
         private const val THUMB_SIDE = 360
         private const val APART = " (tablet)"
+        /** (doc.json) Cuál de los cuadros se estaba viendo. */
+        internal const val FRAME = "frame"
+        /** Lo más que puede medir la imagen de un cuadro, por lado. */
+        internal const val MAX_IMAGE = 8192
 
         /** Los datos del documento que van igual en doc.json y en un .trazo. */
         internal fun headOf(d: Doc): JSONObject = JSONObject().put("app", "trazo").put("v", 2).put("name", d.name).put("w", d.w).put("h", d.h)
@@ -422,7 +481,7 @@ class Store(internal val ctx: Context, internal val rt: RenderThread, internal v
 internal object Web {
     private val SOURCE = setOf("text", "d3")
     /** Lo que sí se usa aquí (no va en los datos extra). */
-    private val OWN = setOf("id", "name", "a", "op", "vis", "blend", "lock", "clip", "mask", "png", "locked", "file", "extra")
+    private val OWN = setOf("id", "name", "a", "op", "vis", "blend", "lock", "clip", "mask", "png", "locked", "file", "extra", "track", "video", "cels")
 
     /** De una capa (o de sus datos extra) a (origen, resto). */
     fun split(o: JSONObject?): Pair<String?, String?> {

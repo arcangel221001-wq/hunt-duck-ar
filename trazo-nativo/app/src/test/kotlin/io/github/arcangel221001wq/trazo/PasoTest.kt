@@ -330,7 +330,7 @@ class PasoTest {
         m.studio.adjustStart(AdjKind.INVERT); m.settle()
         val f = File(app.cacheDir, "paso.trazo")
         val r = m.store.io.submit<Store.Ready> { m.store.mark().also { m.store.writeTrazo(f, it) } }.get()
-        var png = ""; TrazoFile.layers(f) { png = it.getString("png") }
+        var png = ""; TrazoFile.read(f) { png = it.getString("png") }
         val px = Images.pixels(TrazoFile.decodeDataUrl(png, 80, 60)!!, 80, 60)
         assertEquals("al revés", listOf(0xEF, 0xDF, 0xCF, 255), List(4) { px.get(it).toInt() and 255 }); assertEquals(0xEFDFCF, color())
         assertTrue(m.store.still(r)); assertEquals(r.pass.toString(), TrazoFile.head(f)!!.getString("passes"))

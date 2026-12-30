@@ -267,6 +267,7 @@ class AppModel(val ctx: Context, gl: Gpu = EglGpu(), disk: Disk = Disk(), before
 
     override fun onEngine(e: Engine) {
         e.workspace = stage
+        e.boxes = store.cels
         // las puntas y texturas propias se leen del disco cuando se pinta con ellas (pueden ser cientos)
         e.tipSource = { k -> brushLib.tip(k) }
         e.grainSource = { k -> brushLib.grain(k) }

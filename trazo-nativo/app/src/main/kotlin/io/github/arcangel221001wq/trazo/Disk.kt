@@ -11,8 +11,10 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
@@ -29,7 +31,8 @@ fun explain(t: Throwable, otherwise: String): String = when {
     else -> otherwise
 }
 
-private fun noSpace(t: Throwable): Boolean =
+/** No queda espacio en la tableta. */
+internal fun noSpace(t: Throwable): Boolean =
     generateSequence(t) { it.cause }.take(5).any { (it is ErrnoException && it.errno == OsConstants.ENOSPC) || it.message?.contains("ENOSPC") == true }
 
 /**
@@ -57,6 +60,9 @@ open class Disk {
         create(tmp, w)
         try { Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.ATOMIC_MOVE) } catch (t: Throwable) { tmp.delete(); throw t }
     }
+
+    /** Espera a que lo que se movió a la carpeta [dir] quede anotado en el disco. */
+    fun syncFolder(dir: File) { runCatching { FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) } } }
 
     /** Escribe píxeles comprimidos (el nivel más rápido). */
     fun createPixels(f: File, px: ByteBuffer) = create(f) { out ->
