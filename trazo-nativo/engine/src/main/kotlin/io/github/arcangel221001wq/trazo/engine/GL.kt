@@ -105,12 +105,15 @@ interface GL {
         const val REPEAT = 0x2901
         const val RGBA = 0x1908
         const val RGBA8 = 0x8058
+        const val RGB = 0x1907
+        const val RGB565 = 0x8D62
         const val RED = 0x1903
         const val R8 = 0x8229
         const val R16F = 0x822D
         const val RGBA16F = 0x881A
         const val HALF_FLOAT = 0x140B
         const val UNSIGNED_BYTE = 0x1401
+        const val UNSIGNED_SHORT_5_6_5 = 0x8363
         const val FLOAT = 0x1406
 
         const val FRAMEBUFFER = 0x8D40

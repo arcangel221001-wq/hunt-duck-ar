@@ -9,6 +9,10 @@ class Thumb(val id: Int, val version: Long, val w: Int, val h: Int, val px: Byte
 private const val DOC = -1
 private const val LAYER_SIDE = 96
 private const val DOC_SIDE = 256
+private const val FRAME_SIDE = 160
+
+/** Tiempo (ms) que no salta si cambia la hora de la tableta. */
+private fun now() = System.nanoTime() / 1_000_000L
 
 /**
  * Las miniaturas que faltan hacer para la interfaz. Esperan un momento después de cada cambio (si se sigue dibujando, se hace una
@@ -23,9 +27,6 @@ internal class ThumbQueue(private val e: Engine) {
 
     val pending get() = due.isNotEmpty() || reading.isNotEmpty()
     val inFlight get() = reading.isNotEmpty()
-
-    /** Tiempo que no salta si cambia la hora de la tableta. */
-    private fun now() = System.nanoTime() / 1_000_000L
 
     fun add(id: Int, delay: Long) {
         due[id] = now() + delay
@@ -55,6 +56,59 @@ internal class ThumbQueue(private val e: Engine) {
     }
 }
 
+/**
+ * Las miniaturas de los cuadros de la animación que la interfaz tiene a la vista. Se hacen de a una, cuando no se está dibujando, y solo
+ * las que cambiaron; las que hay que traer del disco se piden antes, para no frenar el lienzo.
+ */
+internal class FrameThumbs(private val e: Engine) {
+    /** Los que se ven, y cómo es la miniatura que la interfaz tiene de cada uno (ver [Engine.frameKey]). */
+    private var want: List<Int> = emptyList()
+    private val had = HashMap<Int, Long>()
+    private var due = NEVER
+    /** Veces que se esperó al disco. */
+    private var waited = 0
+
+    val pending get() = due != NEVER
+    /** Hay una para hacer ya. */
+    val busy get() = pending && now() >= due
+
+    fun show(ids: List<Int>, have: Map<Int, Long>) {
+        want = ids
+        had.clear(); had.putAll(have)
+        changed(0L)
+    }
+
+    /** Puede haber cambiado alguna. */
+    fun changed(delay: Long) { if (want.isNotEmpty() && e.animated) due = now() + delay }
+    fun clear() { want = emptyList(); had.clear(); due = NEVER }
+
+    fun step() {
+        val out = e.listener ?: return
+        if (!busy || e.stroking || e.playing) return
+        val a = e.doc.anim
+        val todo = if (a == null) emptyList() else want.filter { a.indexOf(it) >= 0 }.map { it to e.frameKey(it) }.filter { (id, k) -> had[id] != k }
+        if (todo.isEmpty()) { due = NEVER; waited = 0; return }
+        fun far(id: Int) = e.doc.layers.mapNotNull { l -> l.cels?.get(id)?.takeIf { !e.cels.near(it) }?.box }
+        var one = todo.firstOrNull { (id, _) -> far(id).isEmpty() }
+        if (one == null) {
+            e.boxes.expect(todo.take(6).flatMap { far(it.first) })
+            if (waited++ < 40) return
+            one = todo[0]
+        }
+        waited = 0
+        val (id, k) = one
+        // si no se puede (falta memoria), no se insiste con ese
+        had[id] = k
+        e.g.scope {
+            val t = tex(e.doc.w, e.doc.h)
+            e.paintFrame(id, t, e.doc.paperOn)
+            out.onFrameThumb(e.small(t, FRAME_SIDE) { Thumb(id, k, it.w, it.h, it.read()) })
+        }
+    }
+
+    private companion object { const val NEVER = Long.MAX_VALUE }
+}
+
 /** [src] reducida hasta que su lado mayor mida [side], para leerla con [f]. */
 internal inline fun <T> Engine.small(src: Tex, side: Int, f: (Tex) -> T): T {
     val k = side.toFloat() / max(src.w, src.h)
@@ -64,13 +118,7 @@ internal inline fun <T> Engine.small(src: Tex, side: Int, f: (Tex) -> T): T {
 }
 
 /** Miniatura del documento con papel (para la galería): su lado mayor mide [side] px. */
-fun Engine.docThumb(side: Int): Thumb {
-    flushComposite()
-    return small(comp.comp!!, side) { Thumb(DOC, hist.serial, it.w, it.h, it.read()) }
-}
+fun Engine.docThumb(side: Int): Thumb = plain { t -> small(t, side) { Thumb(DOC, hist.serial, it.w, it.h, it.read()) } }
 
 /** Como [docThumb], sin esperar a la GPU: [PendingRead.take] da los píxeles cuando estén. */
-fun Engine.docThumbRead(side: Int): PendingRead {
-    flushComposite()
-    return small(comp.comp!!, side) { it.readAsync() }
-}
+fun Engine.docThumbRead(side: Int): PendingRead = plain { t -> small(t, side) { it.readAsync() } }

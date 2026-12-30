@@ -8,7 +8,7 @@ import kotlin.math.min
 data class LayerInfo(
     val id: Int, val name: String, val opacity: Float, val visible: Boolean, val blend: Blend,
     val lockAlpha: Boolean, val clip: Boolean, val hasMask: Boolean, val maskOn: Boolean, val version: Long,
-    val locked: Boolean = false, val reference: Boolean = false,
+    val locked: Boolean = false, val reference: Boolean = false, val animated: Boolean = false, val video: Boolean = false,
 )
 
 /** Estado del documento para la interfaz (inmutable: se puede pasar a otro hilo). */
@@ -18,6 +18,8 @@ data class DocInfo(
     val canUndo: Boolean, val canRedo: Boolean, val undoLabel: String?, val redoLabel: String?,
     val zoom: Float, val rotation: Float, val flipped: Boolean, val serial: Long,
     val hasSel: Boolean = false, val selVersion: Long = 0L,
+    /** Los cuadros, si es una animación. */
+    val anim: Anim? = null,
 )
 
 /** Avisos del motor a la interfaz. Se llaman en el hilo de dibujo. */
@@ -27,13 +29,20 @@ interface EngineListener {
     fun onToast(msg: String) {}
     /** El motor cerró por su cuenta el ajuste, la transformación o el licuado que estaba abierto: otra operación necesitaba que terminara. */
     fun onLiveClosed() {}
+    /** La miniatura de un cuadro (su número es [Thumb.id]) de los que pidió [Engine.watchFrames]. */
+    fun onFrameThumb(t: Thumb) {}
+    /** La animación se está reproduciendo, y cómo va. null: ya no. */
+    fun onPlaying(p: Playing?) {}
 }
 
-/** Una capa leída de un archivo: píxeles RGBA premultiplicados del tamaño del documento. */
+/**
+ * Una capa leída de un archivo: píxeles RGBA premultiplicados del tamaño del documento. En una animada, [cels] es lo que tiene en cada
+ * cuadro (por su lugar en la tira); lo del cuadro que se ve puede venir ahí o en [px].
+ */
 class LoadedLayer(
     val name: String, val opacity: Float, val visible: Boolean, val blend: Blend, val lockAlpha: Boolean, val clip: Boolean,
     val px: ByteBuffer?, val maskPx: ByteBuffer? = null, val maskOn: Boolean = true, val extra: String? = null, val locked: Boolean = false,
-    val source: String? = null,
+    val source: String? = null, val cels: Map<Int, Cel>? = null, val video: Boolean = false,
 )
 
 /**
@@ -41,7 +50,7 @@ class LoadedLayer(
  * Android, el hilo de dibujo; en las pruebas, el de JUnit).
  *
  * Aquí está el estado y lo que comparten todas las operaciones; cada tema tiene su archivo, con funciones de extensión: Painting
- * (trazos, formas, rellenos), LayerOps, Selection, Clipboard, Adjust, Transform, Liquify, CanvasOps…
+ * (trazos, formas, rellenos), LayerOps, Selection, Clipboard, Adjust, Transform, Liquify, CanvasOps, Frames (la animación)…
  *
  * Cómo se hace una operación: [settle] termina lo que esté a medias, se prepara todo lo nuevo, y recién entonces se cambia el
  * documento y se guarda el paso con [record]. Si algo falla antes, no cambió nada.
@@ -65,6 +74,10 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     internal val adj = Adjuster(this)
     internal val xf = Transformer(this)
     internal val liq = Liquifier(this)
+    internal val cels = CelCache(this)
+    internal val player = Player(this)
+    internal val frameThumbs = FrameThumbs(this)
+    private val skin = OnionSkin(this)
     private val painter = ScreenPainter(this)
     private val thumbQueue = ThumbQueue(this)
     private val ctx get() = EditCtx(doc, g)
@@ -92,6 +105,15 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     var selVisible = true
     /** Dibujo extra sobre el lienzo (formas, vértices…), en px de pantalla. */
     var overlay: ((Overlay) -> Unit)? = null
+    /** El papel cebolla de las animaciones. */
+    var onion = Onion()
+        set(v) { field = v; redraw() }
+    /** Dónde se guarda lo de los cuadros que no se ven. */
+    var boxes: Boxes = MemBoxes()
+    /** Memoria de la GPU para tener a mano los cuadros guardados, y para los que se preparan al reproducir. */
+    fun frameMemory(near: Long, play: Long) { cels.budget = near; player.budget = play }
+    /** La hora (ns) con que se reproduce. */
+    internal var clock: () -> Long = System::nanoTime
 
     // ---------- lo que está a medias ----------
 
@@ -105,8 +127,14 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
 
     internal var clipboard: Clip? = null
     internal var pxCache: PixelCache? = null
+    /** Lo último que se guardó de algo en curso (ver [celsOf]). */
+    internal var lookCel: Cel? = null
 
-    init { g.freeMemory = { hist.free() } }
+    // lo que se puede volver a hacer va primero; los pasos del historial, al final
+    init { g.freeMemory = { player.drop() || cels.drop() || hist.free() } }
+
+    /** La app no se ve, o la tableta necesita memoria: se suelta lo que se puede volver a hacer. */
+    fun trimMemory() { player.drop(); cels.clear() }
 
     val maxSide get() = min(g.maxTex, MAX_DOC)
 
@@ -141,15 +169,31 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         redraw()
     }
 
+    /** El dibujo que se está abriendo es una animación: cuánto dura cada cuadro, cuál se ve… Va antes que las capas. */
+    fun loadFrames(holds: List<Int>, at: Int, fps: Int, loop: Loop) {
+        val n = holds.take(Anim.MAX_FRAMES).ifEmpty { listOf(1) }
+        doc.anim = Anim(n.map { doc.newFrame(it.coerceIn(1, Anim.MAX_HOLD)) }, at.coerceIn(n.indices), fps.coerceIn(1, Anim.MAX_FPS), loop)
+    }
+
+    /** Lo que tiene en los otros cuadros (por su lugar en la tira) la capa [id], que ya se agregó con lo del que se ve. */
+    fun loadCels(id: Int, cels: Map<Int, Cel>) {
+        val a = doc.anim ?: return
+        doc.layer(id)?.takeIf { it.animated }?.cels = cels.filterKeys { it in a.frames.indices && it != a.at }.mapKeys { a.frames[it.key].id }
+    }
+
     fun appendLayer(ll: LoadedLayer) {
+        val frames = doc.anim?.frames
+        val m = if (frames == null) null else ll.cels?.filterKeys { it in frames.indices }?.mapKeys { frames[it.key].id }
         val l = doc.newLayer(ll.name)
         try {
+            if (m != null) { if (ll.px == null) filled(l, m) else l.cels = m - doc.anim!!.frame.id }
             ll.px?.let { l.tex.write(doc.full, it) }
             ll.maskPx?.let { px -> l.mask = g.tex(doc.w, doc.h); l.mask!!.write(doc.full, px) }
         } catch (e: RuntimeException) { l.release(); throw e }
         l.opacity = if (ll.opacity.isFinite()) ll.opacity.coerceIn(0f, 1f) else 1f
         l.visible = ll.visible; l.blend = ll.blend; l.lockAlpha = ll.lockAlpha; l.clip = ll.clip; l.maskOn = ll.maskOn; l.locked = ll.locked
-        l.source = ll.source; l.extra = ll.extra
+        if (l.home == null) l.source = ll.source
+        l.extra = ll.extra; l.video = ll.video && l.animated
         doc.layers.add(l)
     }
 
@@ -168,13 +212,15 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     /** Cierra el documento: suelta su memoria y todo lo que dependía de él (también si no se pudo terminar de abrir). */
     fun closeDoc() {
         ready = false
+        player.stop(); player.clear()
         strokeCancel()
         if (live != null) { closeLive(false); listener?.onLiveClosed() }
         pendingProps = null; pxCache = null; refLayerId = -1
         clipboard?.tex?.release(); clipboard = null
         sel.reset()
         hist.clear()
-        thumbQueue.clear()
+        thumbQueue.clear(); frameThumbs.clear()
+        skin.clear(); cels.clear(); lookCel = null; unread = false
         blurs.release()
         doc.release()
     }
@@ -208,6 +254,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
      * transformación o el licuado (se aplican), la selección que se está ajustando (salvo [keepDraft]) y los controles de una capa.
      */
     internal fun settle(keepDraft: Boolean = false) {
+        if (playing) pause()
         if (stroke.active) strokeEnd()
         if (live != null) { closeLive(true); listener?.onLiveClosed() }
         if (!keepDraft) { selectCommit(); pxCache = null }
@@ -260,7 +307,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     }
 
     /** Guarda en el historial un paso ya hecho y pone al día la pantalla y las miniaturas. */
-    internal fun record(e: Edit, thumbDelay: Long = 350L) { hist.push(e); changed(e, thumbDelay) }
+    internal fun record(e: Edit, thumbDelay: Long = 350L) { e.frame = doc.anim?.frame?.id ?: 0; hist.push(e); changed(e, thumbDelay) }
 
     private fun changed(e: Edit, thumbDelay: Long) {
         val a = e.area
@@ -268,17 +315,21 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         val t = e.touched
         if (e !is PixelEdit && t.isNotEmpty()) doc.epoch++
         if (t.isNotEmpty()) t.forEach { queueThumb(it.id, thumbDelay) } else if (a == null) queueThumb(-1, thumbDelay)
+        frameThumbs.changed(thumbDelay)
         publish()
     }
 
     /** Deshace el último paso; mientras se licúa, el último trazo de licuar. */
-    fun undo() = travel({ it.undo() }) { hist.undo(it) }
-    fun redo() = travel({ it.redo() }) { hist.redo(it) }
+    fun undo() = travel({ it.undo() }, { hist.last }) { hist.undo(it) }
+    fun redo() = travel({ it.redo() }, { hist.next }) { hist.redo(it) }
 
-    private inline fun travel(inside: (LiveEdit) -> Unit, step: (EditCtx) -> Edit?) {
+    private inline fun travel(inside: (LiveEdit) -> Unit, which: () -> Edit?, step: (EditCtx) -> Edit?) {
         if (stroke.active) return
         live?.let { inside(it); return }
         settle()
+        // si es de un cuadro de la animación, primero se muestra ese: así se ve qué se deshizo
+        val e = which() ?: return
+        if (e.framed) doc.anim?.indexOf(e.frame)?.let { if (it >= 0) turnTo(it) }
         changed(step(ctx) ?: return, 150L)
     }
 
@@ -288,6 +339,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
      */
     fun recover() {
         g.recover()
+        player.stop()
         runCatching { strokeCancel() }
         if (live != null) { runCatching { closeLive(false) }; listener?.onLiveClosed() }
         runCatching { sel.preview(null) }
@@ -304,8 +356,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     /** Hace falta dibujar otro cuadro. */
     var needsFrame = true
         private set
-    /** Hay algo que se mueve en pantalla (el borde de la selección): la app pide cuadros cada tanto. */
-    val animating get() = sel.has && selVisible
+    /** En cuántos ms hay que dibujar otro cuadro aunque no cambie nada: se está reproduciendo, o se mueve el borde de la selección. −1: no. */
+    val nextIn: Long get() = if (playing) player.wait else if (sel.has && selVisible) 66L else -1L
 
     /** Cambió algo que afecta a todo el lienzo. */
     fun invalidate() = dirtyRect(doc.full)
@@ -323,9 +375,9 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         return DocInfo(
             doc.id, doc.name, doc.w, doc.h, doc.dpi, doc.paper, doc.paperOn,
             doc.layers.map { LayerInfo(it.id, it.name, it.opacity, it.visible, it.blend, it.lockAlpha, it.clip, it.mask != null, it.maskOn,
-                it.version, it.locked, it.id == refLayerId) },
+                it.version, it.locked, it.id == refLayerId, it.animated, it.video) },
             doc.cur, idle && (own?.canUndo ?: hist.canUndo), idle && (own?.canRedo ?: hist.canRedo), hist.undoLabel, hist.redoLabel,
-            view.s, view.r, view.f < 0, hist.serial, sel.has, sel.version,
+            view.s, view.r, view.f < 0, hist.serial, sel.has, sel.version, doc.anim,
         )
     }
 
@@ -351,9 +403,10 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         needsFrame = false
         if (view.setScreen(sw, sh)) stateDirty = true
         screenM = view.m()
-        flushComposite()
-        updateMips()
-        painter.draw(sw, sh, fbo)
+        val shot = player.step()
+        if (shot == null) { flushComposite(); updateMips() }
+        painter.draw(sw, sh, fbo, shot ?: comp.comp)
+        if (playing && player.wait == 0L) needsFrame = true
         if (stateDirty && ready) { stateDirty = false; listener?.onState(info()) }
         thumbs()
     }
@@ -370,6 +423,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     /** Pone al día la composición (el trazo en curso y las zonas que cambiaron). */
     fun flushComposite() {
         if (!ready) return
+        if (skin.refresh()) dirty = doc.full
         stroke.render()?.let(::composite)
         live?.refresh()
         val r = dirty?.clip(doc.w, doc.h) ?: return
@@ -381,9 +435,28 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     }
 
     private fun composite(r: IRect) {
-        comp.recomposite(doc, r, shownLayer, shownTex)
+        comp.recomposite(doc, r, ghost = skin.ghost) { shown(it) }
         mipDirty = r.union(mipDirty)
     }
+
+    /** Lo que tiene [l], con el trazo o la edición en curso. */
+    private fun shown(l: Layer): Tex = (if (l === shownLayer) shownTex else null) ?: l.tex
+
+    /** El dibujo ya compuesto, sin el papel cebolla (que es solo para la pantalla), para leer lo que hay en [r]. */
+    internal inline fun <T> plain(r: IRect = doc.full, f: (Tex) -> T): T {
+        flushComposite()
+        if (skin.ghost == null) return f(comp.comp!!)
+        return g.scope {
+            stroke.syncLive(r)
+            val t = tex(doc.w, doc.h)
+            comp.recomposite(doc, r, t) { shown(it) }
+            f(t)
+        }
+    }
+
+    private var unread = false
+    /** Un cuadro guardado no se pudo leer (se avisa una vez). */
+    internal fun unreadable() { if (!unread) { unread = true; toast("Hay un cuadro que no se pudo leer: se ve vacío") } }
 
     /** La capa que se está editando y la textura con la que se ve. */
     private val shownLayer get() = if (stroke.active) stroke.layer else live?.layer
@@ -395,8 +468,8 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
     fun pickAt(sx: Float, sy: Float): Int? {
         val x = floor(view.toDocX(sx, sy)).toInt(); val y = floor(view.toDocY(sx, sy)).toInt()
         if (!ready || !doc.contains(x, y)) return null
-        flushComposite()
-        val px = Fill.pixels(comp.comp!!.read(IRect(x, y, x + 1, y + 1)))
+        val r = IRect(x, y, x + 1, y + 1)
+        val px = Fill.pixels(plain(r) { it.read(r) })
         fun c(i: Int) = px[i].toInt() and 255
         return if (c(3) == 0) null else (c(0) shl 16) or (c(1) shl 8) or c(2)
     }
@@ -411,7 +484,7 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
         flushComposite()
         stroke.syncLive(doc.full)
         val t = tex(doc.w, doc.h)
-        comp.recomposite(doc, doc.full, shownLayer, shownTex, t, paper && doc.paperOn)
+        comp.recomposite(doc, doc.full, t, paper && doc.paperOn) { shown(it) }
         t.read()
     }
 
@@ -423,12 +496,17 @@ class Engine(val gl: GL, var listener: EngineListener? = null) {
      */
     var asyncReads = false
     /** Hay miniaturas pendientes (la app vuelve a llamar a [thumbs] más tarde). */
-    val thumbsPending get() = thumbQueue.pending
-    /** Hay miniaturas en camino desde la GPU (conviene mirar pronto, no hace falta dibujar). */
-    val thumbsInFlight get() = thumbQueue.inFlight
+    val thumbsPending get() = thumbQueue.pending || frameThumbs.pending
+    /** Conviene volver pronto: hay miniaturas en camino desde la GPU, o de cuadros para hacer (no hace falta dibujar). */
+    val thumbsInFlight get() = thumbQueue.inFlight || (frameThumbs.busy && !stroking && !playing)
     internal fun queueThumb(id: Int, delay: Long = 350L) { thumbQueue.add(id, delay); redraw() }
     /** Hace las miniaturas que tocan (y entrega las que ya llegaron de la GPU). No dibuja en la pantalla. */
-    fun thumbs() { if (ready) thumbQueue.step(asyncReads) }
+    fun thumbs() { if (ready) { thumbQueue.step(asyncReads); frameThumbs.step() } }
+    /**
+     * Los cuadros de la animación que se ven en la interfaz: sus miniaturas llegan a [EngineListener.onFrameThumb] y se rehacen cuando
+     * cambian. [have]: la versión de las que ya tiene.
+     */
+    fun watchFrames(ids: List<Int>, have: Map<Int, Long>) { frameThumbs.show(ids, have); redraw() }
 
     fun release() {
         closeDoc()

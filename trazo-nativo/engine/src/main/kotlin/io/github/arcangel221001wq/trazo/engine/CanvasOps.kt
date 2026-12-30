@@ -23,14 +23,18 @@ fun Engine.flipCanvas(horizontal: Boolean) {
 private class FlipEdit(private val e: Engine, private val horizontal: Boolean) : Edit("") {
     /** Los textos y las escenas 3D de la versión completa ya no corresponden a los píxeles volteados. */
     private var sources: List<Pair<Layer, String?>> = emptyList()
+    /** Lo de los demás cuadros: se cambia dónde va, sin tocar las imágenes. */
+    private val others = Others(e.doc.framed().placed { it.flipped(horizontal, e.doc.w, e.doc.h) })
 
     override fun redo(c: EditCtx) {
         flip(c)
+        others.swap()
         sources = c.doc.layers.map { it to it.source }
         c.doc.layers.forEach { it.source = null }
     }
     override fun undo(c: EditCtx) {
         flip(c)
+        others.swap()
         sources.forEach { (l, s) -> l.source = s }
     }
 
@@ -47,6 +51,14 @@ private class FlipEdit(private val e: Engine, private val horizontal: Boolean) :
     }
 
     override val touched get() = e.doc.layers.toList()
+}
+
+/** Lo que tienen las capas animadas en cada cuadro. */
+private fun Doc.framed(): Map<Layer, Map<Int, Cel>> = layers.filter { it.animated }.associateWith { it.cels!! }
+
+/** Lo mismo antes o después de un paso: guarda lo que no está puesto y lo intercambia con lo que está. */
+private class Others(private var cels: Map<Layer, Map<Int, Cel>>) {
+    fun swap() { val now = cels.mapValues { it.key.cels!! }; for ((l, m) in cels) l.cels = m; cels = now }
 }
 
 private fun Gfx.flip(src: Tex, dst: Tex, horizontal: Boolean) {
@@ -79,15 +91,19 @@ fun Engine.resizeCanvas(nw0: Int, nh0: Int, ox: Int, oy: Int, scale: Boolean) {
         all.forEach { keep(it.tex); it.mask?.let(::keep) }
         all
     }
+    val kx = nw.toFloat() / doc.w; val ky = nh.toFloat() / doc.h
+    val others = doc.framed().placed { if (scale) it.scaled(kx, ky) else it.moved(ox, oy, nw, nh) }
     val steps = ArrayList<() -> Edit>()
     sel.saved?.let { s -> steps.add { perform(SelEdit("", sel, s, null)) } }
-    steps.add { perform(CanvasEdit(this, nw, nh, sheets)) }
+    steps.add { perform(CanvasEdit(this, nw, nh, sheets, others)) }
     record(together("Recortar y redimensionar", steps), 100L)
 }
 
 /** Cambio del tamaño del lienzo: guarda las capas del otro tamaño ([w] × [h]) y las intercambia con las que están puestas. */
-private class CanvasEdit(private val e: Engine, private var w: Int, private var h: Int, private val sheets: List<Sheet>) : Edit("") {
+private class CanvasEdit(private val e: Engine, private var w: Int, private var h: Int, private val sheets: List<Sheet>,
+                         others: Map<Layer, Map<Int, Cel>>) : Edit("") {
     class Sheet(val layer: Layer, var tex: Tex, var mask: Tex?) { var source: String? = null }
+    private val others = Others(others)
 
     override fun undo(c: EditCtx) = swap(c.doc)
     override fun redo(c: EditCtx) = swap(c.doc)
@@ -101,6 +117,7 @@ private class CanvasEdit(private val e: Engine, private var w: Int, private var 
                 val m = l.mask; l.mask = s.mask; s.mask = m
                 val o = l.source; l.source = s.source; s.source = o
             }
+            others.swap()
         }
         w = ow; h = oh
     }

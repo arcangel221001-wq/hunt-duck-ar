@@ -14,6 +14,8 @@ enum class TexFmt(val internal: Int, val format: Int, val type: Int, val bpp: In
     R8(GL.R8, GL.RED, GL.UNSIGNED_BYTE, 1),
     /** Desplazamientos: números con signo y con decimales. */
     RGBA16F(GL.RGBA16F, GL.RGBA, GL.HALF_FLOAT, 8),
+    /** Imágenes sin transparencia que ocupan la mitad (los cuadros listos para reproducir). */
+    RGB565(GL.RGB565, GL.RGB, GL.UNSIGNED_SHORT_5_6_5, 2),
 }
 
 /** Los primeros [n] bytes de [px] en memoria directa, como los pide OpenGL. */

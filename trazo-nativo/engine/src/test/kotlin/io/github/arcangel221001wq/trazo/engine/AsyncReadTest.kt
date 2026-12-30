@@ -114,6 +114,7 @@ class AsyncReadTest {
             else assertEquals(2, rec.thumbs.size)
             allThumbs(e, rec)
             val out = rec.thumbs.associateBy { it.id }
+            for ((id, t) in out) assertEquals("de lo que hay ahora", e.doc.layer(id)?.version ?: e.hist.serial, t.version)
             e.release()
             return out
         }
@@ -124,7 +125,7 @@ class AsyncReadTest {
         val lid = s.keys.first { it != -1 }
         for ((id, t) in s) {
             val u = a.getValue(id)
-            assertEquals(t.w, u.w); assertEquals(t.h, u.h); assertEquals(t.version, u.version)
+            assertEquals(t.w, u.w); assertEquals(t.h, u.h)
             val n = t.w * t.h * 4
             assertTrue("miniatura $id igual", bytes(t.px, n).contentEquals(bytes(u.px, n)))
         }

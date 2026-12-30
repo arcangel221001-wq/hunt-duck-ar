@@ -78,13 +78,13 @@ internal fun Engine.insertLayer(label: String, l: Layer, at: Int): Edit {
 fun Engine.addLayer(): Layer {
     settle()
     val at = doc.cur + 1
-    val l = doc.newLayer(doc.nextLayerName())
+    val l = animatedLayer(doc.nextLayerName())
     l.clip = doc.layers.getOrNull(at)?.clip == true
     record(insertLayer("Nueva capa", l, at), 0L)
     return l
 }
 
-/** Una capa nueva con estos píxeles (RGBA premultiplicado del tamaño del documento), encima de la activa. */
+/** Una capa nueva con estos píxeles (RGBA premultiplicado del tamaño del documento), encima de la activa. En una animación, se ve en todos los cuadros. */
 fun Engine.addImageLayer(name: String, px: ByteBuffer) {
     settle()
     val l = doc.newLayer(name)
@@ -100,6 +100,7 @@ fun Engine.duplicateLayer() {
     g.copyRect(s.tex, l.tex, doc.full)
     LayerProps.of(s).copy(name = l.name, locked = false).applyTo(l)
     l.extra = s.extra; l.source = s.source
+    if (s.animated) { l.home = stow(s); l.back(s.version); l.cels = s.cels; l.video = s.video }
     record(insertLayer("Duplicar capa", l, doc.cur + 1), 0L)
 }
 
@@ -151,36 +152,62 @@ internal fun Engine.commitProps() {
 
 // ---------- combinar ----------
 
-/** Combina la capa activa con la de abajo (con su modo, opacidad, máscara y recorte). */
-fun Engine.mergeDown() {
-    settle()
-    val i = doc.cur
-    if (i <= 0) { toast("No hay una capa debajo"); return }
-    val up = doc.layers[i]; val lo = doc.layers[i - 1]
-    if (up.locked || lo.locked) { toast("Desbloquea las dos capas para combinarlas"); return }
-    val upBase = doc.baseOf(i); val loBase = doc.baseOf(i - 1)
-    // si las dos se recortan con la misma base, el resultado también: entre ellas no se recortan
+/** Cómo se combinan dos capas: [up], con la que tiene debajo, [lo]. */
+internal class MergePlan(val up: Layer, val lo: Layer, upBase: Layer?, private val loBase: Layer?) {
+    /** Si las dos se recortan con la misma base, el resultado también: entre ellas no se recortan. */
     val together = upBase != null && upBase === loBase
-    if (!up.visible || !lo.visible || (!together && loBase?.visible == false)) {
-        toast("Las dos capas tienen que verse para combinarlas"); return
-    }
-    // lo que la capa de abajo tenía de propio y el resultado no puede conservar se aplica a sus píxeles
-    val fade = lo.blend == Blend.NORMAL
-    val out = g.scope {
-        val t = tex(doc.w, doc.h)
+    private val cut = loBase.takeIf { !together }
+    private val cutUp = upBase.takeIf { !together }
+    /** Lo que la capa de abajo tenía de propio y el resultado no puede conservar se aplica a sus píxeles. */
+    private val fade = lo.blend == Blend.NORMAL
+
+    val visible get() = up.visible && lo.visible && cut?.visible != false
+    /** Cómo quedan las propiedades de la de abajo. */
+    val props get() = LayerProps.of(lo).copy(opacity = if (fade) 1f else lo.opacity, clip = lo.clip && (together || loBase == null))
+
+    /** Combinar cada una con nada la deja como está. */
+    val loPlain get() = cut == null && lo.shownMask == null && (!fade || lo.opacity == 1f)
+    val upPlain get() = cutUp == null && up.shownMask == null && up.opacity == 1f
+
+    /** Las dos juntas, en una textura nueva. [img]: lo que tiene cada capa (null: nada). */
+    fun merged(e: Engine, img: (Layer) -> Tex?): Tex = e.g.scope {
+        val t = tex(e.doc.w, e.doc.h)
         t.clear()
-        val cut = loBase.takeIf { !together }
-        comp.drawLayer(t, lo.tex, lo.shownMask, cut?.tex, cut?.shownMask, Blend.NORMAL, if (fade) lo.opacity else 1f, doc.full)
-        val cutUp = upBase.takeIf { !together }
-        comp.drawLayer(t, up.tex, up.shownMask, cutUp?.tex, cutUp?.shownMask, up.blend, up.opacity, doc.full)
+        fun put(l: Layer, base: Layer?, mode: Blend, op: Float) {
+            val src = img(l) ?: return
+            val b = if (base == null) null else img(base) ?: return
+            e.comp.drawLayer(t, src, l.shownMask, b, base?.shownMask, mode, op, e.doc.full)
+        }
+        put(lo, cut, Blend.NORMAL, if (fade) lo.opacity else 1f)
+        put(up, cutUp, up.blend, up.opacity)
         keep(t)
     }
-    val steps = ArrayList<() -> Edit>()
-    steps.add { replacePixels("", lo, out, doc.full) }
+}
+
+/** El paso de combinar, con lo que [pixels] hace en la capa de abajo. */
+internal fun Engine.mergeEdit(p: MergePlan, pixels: () -> Edit): Edit {
+    val lo = p.lo; val i = doc.layers.indexOf(p.up)
+    val steps = arrayListOf(pixels)
     if (lo.mask != null) steps.add { perform(MaskEdit("", lo, null)) }
-    val before = LayerProps.of(lo)
-    val after = before.copy(opacity = if (fade) 1f else lo.opacity, clip = lo.clip && (together || loBase == null))
+    val before = LayerProps.of(lo); val after = p.props
     if (after != before) steps.add { perform(PropsEdit("", lo, before, after)) }
-    steps.add { doc.layers.removeAt(i); doc.cur = i - 1; DeleteLayerEdit("", up, i, i - 1) }
-    record(together("Combinar hacia abajo", steps))
+    steps.add { doc.layers.removeAt(i); doc.cur = i - 1; DeleteLayerEdit("", p.up, i, i - 1) }
+    return together("Combinar hacia abajo", steps)
+}
+
+/** Combina la capa activa con la de abajo (con su modo, opacidad, máscara y recorte). */
+fun Engine.mergeDown() { val m = mergeBegin() ?: return; for (i in 0 until m.size) m.step(i); m.finish() }
+
+/** Como [mergeDown], pero si alguna es animada devuelve el trabajo, que va cuadro por cuadro. null: ya está hecho (o no se puede). */
+fun Engine.mergeBegin(): FrameMerge? {
+    settle()
+    val i = doc.cur
+    if (i <= 0) { toast("No hay una capa debajo"); return null }
+    val up = doc.layers[i]; val lo = doc.layers[i - 1]
+    if (up.locked || lo.locked) { toast("Desbloquea las dos capas para combinarlas"); return null }
+    val p = MergePlan(up, lo, doc.baseOf(i), doc.baseOf(i - 1))
+    if (!p.visible) { toast("Las dos capas tienen que verse para combinarlas"); return null }
+    if (up.animated || lo.animated) return FrameMerge(this, p)
+    record(mergeEdit(p) { replacePixels("", lo, p.merged(this) { it.tex }, doc.full) })
+    return null
 }

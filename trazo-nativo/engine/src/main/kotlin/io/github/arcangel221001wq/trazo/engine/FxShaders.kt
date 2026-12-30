@@ -429,4 +429,50 @@ void main(){
   }
   o = u_col * (a * u_col.a);
 }"""
+
+    /**
+     * Una parte de una imagen (u_part, en sus píxeles, que llegan en v_t) estirada en el lienzo. Los lados se funden con lo transparente
+     * que tienen al lado, menos los que están en el borde del lienzo (u_firm: izquierda, arriba, derecha, abajo).
+     */
+    const val PLACE_FS = """#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec4 u_part;
+uniform vec4 u_firm;
+in vec2 v_t;
+out vec4 o;
+void main(){
+  vec2 a = max(clamp(v_t - u_part.xy + 0.5, 0.0, 1.0), u_firm.xy);
+  vec2 b = max(clamp(u_part.zw - v_t + 0.5, 0.0, 1.0), u_firm.zw);
+  vec2 p = min(max(v_t, u_part.xy + 0.5), u_part.zw - 0.5);
+  o = texture(u_tex, p / vec2(textureSize(u_tex, 0))) * (a.x * a.y * b.x * b.y);
+}"""
+
+    /** Una imagen teñida: u_tint es el color y cuánto. */
+    const val TINTED_FS = """#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec4 u_tint;
+uniform float u_op;
+in vec2 v_t;
+out vec4 o;
+void main(){
+  vec4 c = texture(u_tex, v_t);
+  o = vec4(mix(c.rgb, u_tint.rgb * c.a, u_tint.a), c.a) * u_op;
+}"""
+
+    /** Para una textura de 16 bits: los tonos que no tiene se imitan alternando los dos más cercanos, en una trama de 4 × 4. */
+    const val DITHER_FS = """#version 300 es
+precision highp float;
+uniform sampler2D u_tex;
+in vec2 v_t;
+out vec4 o;
+const float M[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+void main(){
+  ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+  float d = (M[p.y * 4 + p.x] + 0.5) / 16.0 - 0.5;
+  // el tono justo de los 32 o 64 que hay (apenas pasado: algunas GPU, en vez de redondear, cortan)
+  const vec3 n = vec3(31.0, 63.0, 31.0);
+  o = vec4((floor(texture(u_tex, v_t).rgb * n + 0.5 + d) + 0.04) / n, 1.0);
+}"""
 }

@@ -9,8 +9,9 @@ import java.util.Random
 import kotlin.math.sin
 
 /**
- * Operaciones al azar, una detrás de otra. Lo que tiene que cumplirse siempre: deshacer todo vuelve exactamente al principio y
- * rehacer todo, al final; no se pierde ninguna textura; y si a mitad de algo la GPU se queda sin memoria, no cambia nada.
+ * Operaciones al azar, una detrás de otra, en dibujos comunes y en animaciones. Lo que tiene que cumplirse siempre: deshacer todo
+ * vuelve exactamente al principio y rehacer todo, al final; no se pierde ninguna textura; y si a mitad de algo la GPU se queda sin
+ * memoria, no cambia nada.
  */
 class AzarTest {
     private val W = 96
@@ -26,8 +27,26 @@ class AzarTest {
         b.flip(); return b
     }
 
-    private fun open(rnd: Random, gl: GL): Engine {
+    /** [frames] > 0: una animación con esos cuadros. */
+    private fun open(rnd: Random, gl: GL, frames: Int = 0): Engine {
         val e = Engine(gl)
+        // poca memoria: los cuadros se sueltan y se vuelven a leer
+        if (rnd.nextBoolean()) e.frameMemory(W * H * 4L * rnd.nextInt(6), W * H * 4L * 20)
+        e.onion = Onion(rnd.nextInt(3) > 0, rnd.nextInt(3), rnd.nextInt(3))
+        if (frames > 0) {
+            e.beginDoc(W, H)
+            e.loadFrames(List(frames) { 1 + rnd.nextInt(2) }, rnd.nextInt(frames), 12, Loop.REPEAT)
+            val boxes = MemBoxes()
+            repeat(1 + rnd.nextInt(3)) { i ->
+                val some = if (rnd.nextInt(3) == 0) null else (0 until frames).filter { rnd.nextInt(4) > 0 }.associateWith { Cel(boxes.put(art(rnd), W, H), Place.at(IRect(0, 0, W, H)), if (rnd.nextInt(3) == 0) "t$it" else null) }
+                e.appendLayer(LoadedLayer("c$i", .5f + rnd.nextFloat() / 2, true, Blend.entries[rnd.nextInt(16)], false, i > 0 && rnd.nextBoolean(), if (some == null) art(rnd) else null,
+                    if (rnd.nextInt(3) == 0) art(rnd) else null, extra = "x$i", cels = some))
+            }
+            e.finishDoc(0)
+            e.view.s = 1f; e.view.x = 0f; e.view.y = 0f
+            e.flushComposite()
+            return e
+        }
         val n = 1 + rnd.nextInt(3)
         e.loadDoc(W, H, List(n) { i ->
             LoadedLayer("c$i", .5f + rnd.nextFloat() / 2, true, Blend.entries[rnd.nextInt(16)], rnd.nextInt(4) == 0, i > 0 && rnd.nextBoolean(), art(rnd),
@@ -43,10 +62,23 @@ class AzarTest {
     /** Todo lo que se puede deshacer (y lo que se ve). */
     private fun print(e: Engine): String {
         e.flushComposite()
-        val d = e.doc
-        return "${d.w}×${d.h} papel ${d.paper} ${d.paperOn} capa ${d.cur} sel ${e.sel.saved?.let { "${it.area} ${hash(it.tex.read())}" }} ve ${hash(e.comp.comp!!.read())}\n" +
-            d.layers.joinToString("\n") { l -> "${l.id} ${LayerProps.of(l)} ${hash(l.tex.read())} ${l.mask?.let { hash(it.read()) }} ${l.source} ${l.extra}" }
+        val d = e.doc; val a = d.anim
+        // lo que se ve es lo que hay, hecho todo de nuevo (también el papel cebolla)
+        val seen = hash(e.comp.comp!!.read())
+        e.invalidate(); e.flushComposite()
+        assertEquals("la pantalla está al día", hash(e.comp.comp!!.read()), seen)
+        val see = if (a == null) "$seen" else a.frames.map { "${it.id}·${it.hold}:${hash(e.readFrame(a.indexOf(it.id), d.w, d.h))}" }.toString() + " ${a.fps} ${a.loop}"
+        // de una capa animada, lo que tiene en cada cuadro (el que se está viendo no importa)
+        fun has(l: Layer): String {
+            if (a == null || !l.animated) { assertTrue(!l.animated); return "${hash(l.tex.read())} ${l.source}" }
+            val now = a.frame.id
+            return a.frames.map { f -> e.cels.use { e.texAt(l, f.id)?.let { hash(it.read()) } }.takeIf { it != EMPTY[d.w to d.h] } to if (f.id == now) l.source else l.cels!![f.id]?.source }.toString()
+        }
+        EMPTY.getOrPut(d.w to d.h) { hash(ByteBuffer.allocateDirect(d.w * d.h * 4)) }
+        return "${d.w}×${d.h} papel ${d.paper} ${d.paperOn} capa ${d.cur} sel ${e.sel.saved?.let { "${it.area} ${hash(it.tex.read())}" }} ve $see\n" +
+            d.layers.joinToString("\n") { l -> "${l.id} ${LayerProps.of(l)} ${l.video} ${has(l)} ${l.mask?.let { hash(it.read()) }} ${l.extra}" }
     }
+    private val EMPTY = HashMap<Pair<Int, Int>, Int>()
 
     private val W2 = 128f
 
@@ -57,7 +89,10 @@ class AzarTest {
         val brush = Brushes.all[r.nextInt(Brushes.all.size)].id
         fun mode() = SelMode.entries[r.nextInt(SelMode.entries.size)].let { if (it == SelMode.INVERT) SelMode.ADD else it }
         e.color = r.nextInt(0x1000000); e.symmetry = Symmetry(r.nextInt(5), r.nextBoolean())
-        when (r.nextInt(35)) {
+        // en una animación, una de cada tres es de los cuadros
+        if (e.animated && r.nextInt(3) == 0) return frames(e, r)
+        when (r.nextInt(36)) {
+            35 -> { if (r.nextBoolean()) e.animate(AnimStart.entries[r.nextInt(3)]) else video(e, r); return "animar" }
             0, 1, 2 -> {
                 if (e.strokeBegin(x(), y(), .8f, 0L, brush)) {
                     val cx = x(); val cy = y()
@@ -125,11 +160,41 @@ class AzarTest {
         }
     }
 
-    @Test fun deshacerYRehacerTodo() {
-        for (seed in 1L..14L) {
+    private fun video(e: Engine, r: Random) {
+        val boxes = MemBoxes()
+        val n = 1 + r.nextInt(5)
+        e.addVideo("Video", List(n) { boxes.put(art(r), W, H) }, Place.of(r.nextInt(20) - 10f, r.nextInt(20) - 10f, W * (.5f + r.nextFloat()), H * (.5f + r.nextFloat()), W, H), 8)
+    }
+
+    private fun frames(e: Engine, r: Random): String {
+        fun any() = r.nextInt(e.doc.anim!!.frames.size)
+        when (r.nextInt(16)) {
+            0, 1, 2, 3 -> { e.showFrame(any()); return "mostrar un cuadro" }
+            4, 5 -> { e.addFrame(); return "agregar cuadro" }
+            6 -> { e.duplicateFrame(); return "duplicar cuadro" }
+            7, 8 -> { e.deleteFrame(any()); return "eliminar cuadro" }
+            9 -> { e.moveFrame(any(), any()); return "mover cuadro" }
+            10 -> { e.holdFrame(any(), 1 + r.nextInt(3)); return "duración" }
+            11 -> { val l = e.doc.layers[r.nextInt(e.doc.layers.size)]; e.setAnimated(l.id, !l.animated); return "capa fija o animada" }
+            12 -> { e.setSpeed(1 + r.nextInt(30), Loop.entries[r.nextInt(3)]); return "velocidad" }
+            13 -> { if (r.nextInt(3) == 0) e.stopAnimating() else video(e, r); return "quitar la animación o video" }
+            14 -> {
+                val out = Tex(TestGL.gl, 32, 24)
+                try { e.play(); repeat(1 + r.nextInt(4)) { e.frame(32, 24, out.fbo()); Thread.sleep(3) }; if (r.nextBoolean()) e.pause() } finally { out.release(); e.view.s = 1f; e.view.x = 0f; e.view.y = 0f }
+                return "reproducir"
+            }
+            else -> { e.onion = Onion(r.nextBoolean(), r.nextInt(4), r.nextInt(4), tint = r.nextBoolean()); return "papel cebolla" }
+        }
+    }
+
+    @Test fun deshacerYRehacerTodo() = deshacerYRehacer(1L..14L) { 0 }
+    @Test fun deshacerYRehacerUnaAnimacion() = deshacerYRehacer(101L..112L) { 1 + (it % 5).toInt() }
+
+    private fun deshacerYRehacer(seeds: LongRange, frames: (Long) -> Int) {
+        for (seed in seeds) {
             val rnd = Random(seed)
             val mem = MemGL(TestGL.gl)
-            val e = open(rnd, mem)
+            val e = open(rnd, mem, frames(seed))
             e.hist.maxSteps = 1000
             val names = ArrayList<String>()
             // cómo estaba todo con cada cantidad de pasos (elegir otra capa no es un paso: no se compara)
@@ -153,17 +218,20 @@ class AzarTest {
         }
     }
 
-    @Test fun sinMemoriaTodoONada() {
+    @Test fun sinMemoriaTodoONada() = sinMemoria(1L..14L) { 0 }
+    @Test fun sinMemoriaTodoONadaEnUnaAnimacion() = sinMemoria(101L..112L) { 1 + (it % 5).toInt() }
+
+    private fun sinMemoria(seeds: LongRange, frames: (Long) -> Int) {
         var failed = 0
-        for (seed in 1L..14L) {
+        for (seed in seeds) {
             val rnd = Random(seed * 77)
             val mem = MemGL(TestGL.gl)
-            val e = open(rnd, mem)
+            val e = open(rnd, mem, frames(seed))
             repeat(45) {
                 val before = print(e)
                 val free = longArrayOf(0L, 500L, 7_000L, 30_000L, 60_000L, 200_000L)[rnd.nextInt(6)]
                 val limited = rnd.nextInt(3) != 0
-                if (limited) { e.hist.clear(); mem.limit = mem.used + free }
+                if (limited) { e.hist.clear(); e.trimMemory(); mem.limit = mem.used + free }
                 var name = "?"
                 val error = try { name = step(e, rnd); null } catch (x: GpuMemoryException) { x }
                 mem.limit = Long.MAX_VALUE

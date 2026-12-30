@@ -21,6 +21,11 @@ abstract class Edit(val label: String) {
     open val area: IRect? get() = null
     /** Capas a las que les cambia el contenido (para sus miniaturas). */
     open val touched: List<Layer> get() = emptyList()
+    /** El cuadro de la animación en que se hizo (0: no era una animación). */
+    var frame = 0
+        internal set
+    /** Cambia algo que está solo en su cuadro: para deshacerlo o rehacerlo, ese cuadro tiene que ser el que se ve. */
+    open val framed: Boolean get() = touched.any { it.animated }
 }
 
 /**
@@ -30,6 +35,7 @@ abstract class Edit(val label: String) {
 class PixelEdit(label: String, val layer: Layer, val rect: IRect, private var data: Tex) : Edit(label) {
     /** El texto o 3D del que salían los píxeles de antes (los nuevos ya no salen de ahí). */
     private var source = layer.source
+    private var version = layer.version
 
     init { layer.source = null; layer.touch() }
 
@@ -46,7 +52,8 @@ class PixelEdit(label: String, val layer: Layer, val rect: IRect, private var da
             data = now
         }
         val s = layer.source; layer.source = source; source = s
-        layer.touch()
+        // vuelven a ser exactamente los de antes: no hay que guardarlos otra vez
+        val v = layer.version; layer.back(version); version = v
     }
 
     override fun bytes(applied: Boolean) = data.bytes
@@ -149,6 +156,7 @@ class CompoundEdit(label: String, private val parts: List<Edit>) : Edit(label) {
             return r
         }
     override val touched get() = parts.flatMap { it.touched }.distinct()
+    override val framed get() = parts.any { it.framed }
 }
 
 /** Cambiar la máscara de una capa por [other] (null: quitarla). Guarda la que no está puesta. */
@@ -180,6 +188,9 @@ class History(var budget: Long = 320L shl 20, var maxSteps: Int = 100) {
     val canRedo get() = undone.isNotEmpty()
     val undoLabel get() = done.lastOrNull()?.label
     val redoLabel get() = undone.lastOrNull()?.label
+    /** El paso que se desharía, y el que se reharía. */
+    internal val last get() = done.lastOrNull()
+    internal val next get() = undone.lastOrNull()
     val size get() = done.size
     val bytes get() = done.sumOf { it.bytes(true) } + undone.sumOf { it.bytes(false) }
 

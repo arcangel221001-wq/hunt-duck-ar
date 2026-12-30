@@ -27,7 +27,7 @@ fun Engine.copySelection(merged: Boolean = false): Boolean {
 private fun Engine.takeCopy(merged: Boolean): Boolean {
     val c = g.scope {
         val src = if (!merged) doc.curLayer.tex else
-            tex(doc.w, doc.h).also { flushComposite(); comp.recomposite(doc, doc.full, target = it, paper = false) }
+            tex(doc.w, doc.h).also { flushComposite(); comp.recomposite(doc, doc.full, it, paper = false) { l -> l.tex } }
         val cut = tex(doc.w, doc.h)
         cut.clear()
         drawSelected(src, cut, sel.area ?: doc.full)
@@ -67,7 +67,8 @@ private fun Engine.pasteEdit(label: String, c: Clip): Edit {
     val dy = if (same) c.rect.y0 else (doc.h - c.rect.h) / 2
     // la parte que entra en el lienzo
     val r = IRect(dx, dy, dx + c.rect.w, dy + c.rect.h).clip(doc.w, doc.h)
-    val l = doc.newLayer("Pegado")
+    // en una animación, solo en el cuadro que se ve
+    val l = animatedLayer("Pegado")
     g.blit(c.tex, IRect(r.x0 - dx, r.y0 - dy, r.x1 - dx, r.y1 - dy), l.tex, r.x0, r.y0)
     return insertLayer(label, l, doc.aboveGroup())
 }

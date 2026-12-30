@@ -17,6 +17,7 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
 
 /**
  * El hilo de dibujo: tiene el contexto de OpenGL y el motor. Las órdenes que se le mandan con [post] se ejecutan al comienzo del
@@ -215,11 +216,13 @@ class RenderThread(private val ctx: Context, private val gpu: Gpu, private val h
     private fun next(e: Engine) {
         if (e.needsFrame) { requestFrame(); return }
         if (e.thumbsPending) later(e)
-        // el borde de la selección se mueve (hormigas): unos 15 cuadros por segundo, sin gastar de más
-        if (e.animating) { handler.removeCallbacks(ants); handler.postDelayed(ants, 66) }
+        // lo que se mueve solo (la animación que se reproduce, el borde de la selección): se dibuja cuando le toca, sin gastar de más
+        val ms = e.nextIn
+        // un poco antes: el cuadro sale con la pantalla siguiente
+        if (ms >= 0) { handler.removeCallbacks(again); handler.postDelayed(again, max(0L, ms - 8L)) }
     }
 
-    private val ants = Runnable { engine?.let { if (it.animating) { it.redraw(); requestFrame() } } }
+    private val again = Runnable { engine?.let { if (it.nextIn >= 0) { it.redraw(); requestFrame() } } }
 
     /** Las miniaturas se hacen fuera de los cuadros: no hace falta volver a dibujar la pantalla para eso. */
     private val thumbs = Runnable {

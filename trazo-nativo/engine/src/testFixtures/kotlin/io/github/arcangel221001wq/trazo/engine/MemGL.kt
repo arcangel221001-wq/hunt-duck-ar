@@ -23,7 +23,7 @@ class MemGL(private val d: GL) : GL by d {
     override fun activeTexture(unit: Int) { this.unit = unit - GL.TEXTURE0; d.activeTexture(unit) }
     override fun bindTexture(target: Int, id: Int) { bound[unit] = id; d.bindTexture(target, id) }
     override fun texStorage2D(target: Int, levels: Int, internalFormat: Int, w: Int, h: Int) {
-        val bpp = when (internalFormat) { GL.R8 -> 1; GL.R16F -> 2; GL.RGBA16F -> 8; else -> 4 }
+        val bpp = when (internalFormat) { GL.R8 -> 1; GL.R16F, GL.RGB565 -> 2; GL.RGBA16F -> 8; else -> 4 }
         val n = w.toLong() * h * bpp * (if (levels > 1) 4 else 3) / 3
         if (used + n > limit) { denied++; error = GL.OUT_OF_MEMORY; return }
         d.texStorage2D(target, levels, internalFormat, w, h)

@@ -16,12 +16,13 @@ internal class ScreenPainter(private val e: Engine) {
     /** El lienzo que se está viendo en píxeles (de cerca); los demás se ven suaves. */
     private var crisp: Tex? = null
 
-    fun draw(sw: Int, sh: Int, fbo: Int) {
+    /** [c]: el dibujo, como se tiene que ver. */
+    fun draw(sw: Int, sh: Int, fbo: Int, c: Tex?) {
         gl.bindFramebuffer(GL.FRAMEBUFFER, fbo)
         gl.viewport(0, 0, sw, sh)
         gl.clearColor(Rgb.r(e.workspace), Rgb.g(e.workspace), Rgb.b(e.workspace), 1f)
         gl.clear(GL.COLOR_BUFFER_BIT)
-        val c = e.comp.comp ?: return
+        if (c == null) return
         // del cuadrado unidad (el lienzo) a la pantalla
         val m = Affine.screenToClip(sw, sh) * e.view.m() * Affine.unitTo(e.doc.full)
         fun canvas(p: Program) { p.m("u_m", m); p.m("u_t", Affine.I); g.quad.draw() }
@@ -36,6 +37,8 @@ internal class ScreenPainter(private val e: Engine) {
         if (near != (crisp === c)) { c.setMag(if (near) GL.NEAREST else GL.LINEAR); crisp = if (near) c else null }
         g.blendNormal()
         g.copy.use().let { p -> g.sampler(p, "u_tex", 0, c); p.f("u_op", 1f); canvas(p) }
+        // mientras se reproduce se ve solo la animación
+        if (e.playing) { g.noBlend(); return }
 
         val gd = e.guide
         if (gd.kind != 0) {

@@ -25,23 +25,36 @@ class Compositor(private val g: Gfx) {
     }
 
     /**
-     * Recompone [r0]. [liveLayer]/[liveTex]: la capa que se está editando y cómo se ve ahora. [target]: dónde (si no, la
-     * textura de pantalla); [paper]: incluir el color del papel.
+     * Recompone [r0]. [target]: dónde (si no, la textura de pantalla); [paper]: incluir el color del papel; [ghost]: el papel
+     * cebolla; [only]: solo estas capas (las otras siguen recortando). [img]: lo que tiene cada capa (null: nada).
      */
-    fun recomposite(doc: Doc, r0: IRect, liveLayer: Layer? = null, liveTex: Tex? = null, target: Tex? = null, paper: Boolean = doc.paperOn) {
+    fun recomposite(doc: Doc, r0: IRect, target: Tex? = null, paper: Boolean = doc.paperOn, ghost: Ghost? = null,
+                    only: ((Layer) -> Boolean)? = null, img: (Layer) -> Tex?) {
         val dst = target ?: comp ?: return
         val r = r0.clip(doc.w, doc.h)
         if (r.empty) return
         if (paper) dst.clear(r, doc.paperR, doc.paperG, doc.paperB, 1f) else dst.clear(r)
-        fun img(l: Layer) = if (l === liveLayer && liveTex != null) liveTex else l.tex
         var base: Layer? = null
         for (l in doc.layers) {
+            if (l === ghost?.under) over(ghost.tex, dst, r)
             val b = if (l.clip) base else null
             if (b == null) base = l
-            if (!l.visible || l.opacity <= 0f || (b != null && !b.visible)) continue
-            drawLayer(dst, img(l), l.shownMask, b?.let { img(it) }, b?.shownMask, l.blend, l.opacity, r)
+            if (!l.visible || l.opacity <= 0f || (b != null && !b.visible) || (only != null && !only(l))) continue
+            val src = img(l) ?: continue
+            // si la base no tiene nada, lo que recorta no se ve
+            val cut = if (b == null) null else img(b) ?: continue
+            drawLayer(dst, src, l.shownMask, cut, b?.shownMask, l.blend, l.opacity, r)
         }
         dst.mipsDirty = true
+    }
+
+    /** Dibuja [src] tal cual sobre [dst]. */
+    private fun over(src: Tex, dst: Tex, r: IRect) {
+        dst.target(); g.blendNormal()
+        val p = g.copy.use()
+        g.sampler(p, "u_tex", 0, src); p.f("u_op", 1f)
+        g.docPass(p, r, dst.w, dst.h)
+        g.noBlend()
     }
 
     /** Mezcla una capa (con su máscara y la base que la recorta, con la suya) sobre [dst] en [r]. */

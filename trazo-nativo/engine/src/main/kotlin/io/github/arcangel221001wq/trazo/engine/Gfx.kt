@@ -33,6 +33,9 @@ class Gfx(val gl: GL) {
     val liquified by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.LIQUIFIED_FS) }
     val grid by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.GRID_FS) }
     val any by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.ANY_FS) }
+    val place by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.PLACE_FS) }
+    val tinted by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.TINTED_FS) }
+    val dither by lazy { Program(gl, Shaders.QUAD_VS, FxShaders.DITHER_FS) }
 
     val dabs = quad.instanced(8, 4096)
     val dots = quad.instanced(8, 1024)

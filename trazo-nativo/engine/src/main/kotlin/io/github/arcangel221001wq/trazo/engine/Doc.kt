@@ -1,5 +1,7 @@
 package io.github.arcangel221001wq.trazo.engine
 
+import java.util.concurrent.atomic.AtomicLong
+
 /** Modos de mezcla de capa (mismos nombres que la versión completa, para abrir y guardar .trazo). */
 enum class Blend(val key: String, val label: String, val code: Int) {
     NORMAL("source-over", "Normal", 0),
@@ -47,21 +49,46 @@ class Layer(val id: Int, var name: String, var tex: Tex) {
     /** Otros datos de la versión completa que aquí no se usan (estilos de capa…): se guardan tal cual. */
     var extra: String? = null
 
-    /** Sube cada vez que cambian sus píxeles (para guardar y para la miniatura). */
-    var version = 1L
+    /**
+     * Cuál es este contenido (para guardar, para la miniatura…): es otra cada vez que cambian sus píxeles, y no se repite en ninguna
+     * capa ni en ningún cuadro. Donde esté la misma, los píxeles son los mismos.
+     */
+    var version = nextVersion()
         private set
-    /** Igual, para la máscara. */
+    /** Sube cada vez que cambia la máscara. */
     var maskVersion = 1L
         private set
+
+    /**
+     * Lo que tiene en cada cuadro de la animación, por el número del cuadro (en el que falta, nada). null: es fija, tiene lo mismo en
+     * todos. En el cuadro que se ve vale lo que está en [tex]: lo de aquí puede ser lo que tenía antes de cambiarla.
+     */
+    var cels: Map<Int, Cel>? = null
+        internal set
+    /** Es el video sobre el que se dibuja: no se ve en el papel cebolla. */
+    var video = false
+    /** Lo último que se guardó o se trajo de ella. Mientras tenga la misma versión, es igual a [tex]. */
+    internal var home: Cel? = null
+
+    val animated get() = cels != null
 
     /** La máscara, si se está usando. */
     val shownMask get() = if (maskOn) mask else null
     /** Memoria de la GPU que ocupa. */
     val bytes: Long get() = tex.bytes + (mask?.bytes ?: 0L)
 
-    fun touch() { version++ }
+    fun touch() { version = nextVersion() }
+    /** Sus píxeles volvieron a ser los de la versión [v]. */
+    internal fun back(v: Long) { version = v }
+    /** Pasa a tener lo de [c], que está en [t]. */
+    internal fun show(c: Cel, t: Tex) { tex = t; source = c.source; version = c.version; home = c }
     fun touchMask() { maskVersion++ }
     fun release() { tex.release(); mask?.release() }
+
+    companion object {
+        private val versions = AtomicLong()
+        internal fun nextVersion() = versions.incrementAndGet()
+    }
 }
 
 /** Documento en la GPU. Sus métodos se llaman solo desde el hilo de dibujo. */
@@ -86,7 +113,11 @@ class Doc(private val g: Gfx, w: Int, h: Int) {
      */
     var epoch = 0L
         internal set
+    /** Los cuadros, si es una animación. */
+    var anim: Anim? = null
+        internal set
     private var nextId = 1
+    private var nextFrame = 1
 
     /** Ya tiene capas (recién creado, o a medio abrir, todavía no). */
     val ready get() = layers.isNotEmpty()
@@ -96,6 +127,7 @@ class Doc(private val g: Gfx, w: Int, h: Int) {
     fun contains(x: Int, y: Int) = x in 0 until w && y in 0 until h
 
     fun newLayer(name: String): Layer = Layer(nextId++, name, g.tex(w, h).also { it.clear() })
+    fun newFrame(hold: Int = 1) = Frame(nextFrame++, hold)
 
     fun nextLayerName(): String {
         var n = layers.size + 1
@@ -121,7 +153,7 @@ class Doc(private val g: Gfx, w: Int, h: Int) {
     /** El lienzo pasa a medir [nw] × [nh] (las texturas las cambia quien llama). */
     internal fun resizeTo(nw: Int, nh: Int) { w = nw; h = nh }
 
-    fun release() { layers.forEach { it.release() }; layers.clear() }
+    fun release() { layers.forEach { it.release() }; layers.clear(); anim = null }
 
     val paperR get() = Rgb.r(paper)
     val paperG get() = Rgb.g(paper)
